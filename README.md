@@ -19,7 +19,7 @@ A modern, cross-platform packet radio node and BBS with a desktop UI, for sysops
 - **FX.25** — FEC framing for HF is not implemented
 - **ROSE/X.25 routing** — not implemented
 - **INP3** — the library supports it; wiring is not done
-- **Linux/Pi packaging** — `packaging/build-deb.sh` builds a `.deb` for `amd64` and `arm64`, both built end to end on Ubuntu 24.04 (`qspacket_0.1.0-dev_amd64.deb`, 39 MB, 266 files; `qspacket_0.1.0-dev_arm64.deb`, 36 MB, 265 files, `ARM aarch64` executables). The amd64 package was extracted and launched on a virtual X display, where its main window maps and no error is printed; neither package has been installed with `dpkg` on a machine with a physical desktop, and the arm64 one has not been run on ARM hardware. Windows and macOS have no installer
+- **Linux/Pi packaging** — `packaging/build-deb.sh` builds a `.deb` for `amd64` and `arm64`, both built end to end on Ubuntu 24.04 (`qspacket_0.1.0-dev_amd64.deb`, 39 MB, 266 files; `qspacket_0.1.0-dev_arm64.deb`, 36 MB, 265 files, `ARM aarch64` executables). The amd64 package installs with `apt` against the Ubuntu 24.04 archive (`Depends` resolve, direwolf 1.7 included), and the installed `/usr/share/qspacket/QSPacket` maps its main window on a virtual X display with nothing on stderr; it has not been exercised on a desktop with real audio devices or a radio attached, and the arm64 package has not been run on ARM hardware. There is no `/usr/bin` entry, so launch it from the desktop menu or by full path. Windows and macOS have no installer
 - **BBS user passwords** — anyone who can connect can read any bulletin
 
 ## Quick start

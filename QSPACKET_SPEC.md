@@ -328,7 +328,7 @@ Each is enforced by a test.
 | 6 | Built-in modem (Dire Wolf, PTT config, UI) | **Done** |
 | 7 | BBS forwarding (FBB B2F), idle timeout, sysop commands | **Done** |
 | 8 | FX.25, ROSE, packaging, installers | Not started |
-| 9 | Linux/Pi packaging, .deb | **Built for amd64 and arm64** — both built on Ubuntu 24.04 and checked by extraction (265-266 files, no bundled weights, `ldd` clean on amd64); the amd64 build maps its main window under Xvfb. Not installed via `dpkg` on a desktop, and arm64 not run on ARM hardware |
+| 9 | Linux/Pi packaging, .deb | **Built and installed for amd64, built for arm64** — both built on Ubuntu 24.04 (265-266 files, no bundled weights, `ldd` clean on amd64); the amd64 package installs via `apt` with `Depends` resolved and its installed binary maps the main window under Xvfb. Not run with real audio/radio hardware, and arm64 not run on ARM hardware. No `/usr/bin` entry |
 | 10 | Live radio test | Not started |
 
 ### Interop targets

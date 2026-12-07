@@ -9,7 +9,11 @@
 #      step below runs the assistant's prompt tests, which load it. Without it
 #      two tests fail with "native library cannot be correctly loaded" and the
 #      build stops before packaging.
-#    - direwolf runtime dependency (not needed to build)
+#    - direwolf runtime dependency (not needed to build). The control file
+#      asks for direwolf with no version floor on purpose: the node runs it as
+#      a subprocess by path and uses no version-specific flag, while Ubuntu
+#      24.04 (noble) ships 1.7, so `direwolf (>= 1.8)` made the package
+#      uninstallable on the distribution it is built on.
 #
 #  Both architectures build from an x86_64 host: the arm64 runtime packs are
 #  ordinary NuGet packages, so no cross-compiler is involved. The restore,

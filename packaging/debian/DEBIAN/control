@@ -4,7 +4,7 @@ Section: hamradio
 Priority: optional
 Architecture: amd64
 Depends: libc6 (>= 2.31), libgomp1, libfontconfig1, libglib2.0-0t64 | libglib2.0-0,
- libx11-6, libice6, libsm6, libxcursor1, libxi6, libxrandr2, direwolf (>= 1.8)
+ libx11-6, libice6, libsm6, libxcursor1, libxi6, libxrandr2, direwolf
 Recommends: pulseaudio, alsa-utils
 Maintainer: QSPacket Project <qspacket@packet-radio.net>
 Description: Modern packet radio node and BBS
