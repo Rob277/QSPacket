@@ -125,9 +125,6 @@ public sealed partial class LicenseSettingsViewModel : ObservableObject
 
     // ------------------------------------------------------------ operations
 
-    /// <summary>Raised when a file or folder picker should be shown.</summary>
-    public event EventHandler<PickerRequest>? PickerRequested;
-
     /// <summary>Asks the view for a path, returning null when cancelled.</summary>
     public Func<PickerRequest, Task<string?>>? RequestPathAsync { get; set; }
 
@@ -311,9 +308,6 @@ public sealed partial class LicenseSettingsViewModel : ObservableObject
             IsFolder = isFolder,
         });
     }
-
-    /// <summary>Raised when a confirmation should be shown.</summary>
-    public event EventHandler<ConfirmRequest>? ConfirmRequested;
 
     /// <summary>Asks the view to confirm, returning false when declined.</summary>
     public Func<ConfirmRequest, Task<bool>>? ConfirmAsync { get; set; }

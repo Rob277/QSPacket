@@ -1,10 +1,11 @@
 # QSPacket — Specification
 
 **Status:** Current. Supersedes `QSPacket_Full_Spec.md`, `QSPacket/QSPACKET_FULL_SPEC.md`
-and `QSPacket/FULL_SWAP_SPEC.md`, all of which describe a .NET 8, from-scratch
-protocol stack that is no longer the plan.
+and `QSPacket/FULL_SWAP_SPEC.md`, which describe a .NET 8, from-scratch protocol
+stack that is no longer the plan. Those three documents and the prototype they
+describe have been removed from the tree and remain in git history.
 
-**Last corrected:** 5 December 2026
+**Last corrected:** 7 December 2026
 
 ---
 
@@ -290,8 +291,8 @@ src/QSPacket.Core/           protocol-independent core (no UI dependency)
   Node/                      node state, routing, tables
   Ports/                     transports and port manager
 tests/QSPacket.Core.Tests/   xUnit
-QSPacket/                    superseded reference implementation
-QSPacket_console_backup/     superseded console version
+packaging/                   Debian .deb build for linux-x64 and linux-arm64
+models/                      downloaded weights, plus MODEL-NOTICE.txt
 _spike/                      throwaway feasibility spike
 ```
 

@@ -1,0 +1,78 @@
+QSPacket — model notice
+=======================
+
+The QSPacket package contains no model weights. The assistant stays switched
+off until a GGUF is present, and the node runs without one. A model arrives in
+one of three ways:
+
+  1. Setup -> Models downloads it on request from the URL pinned in the
+     catalogue (src/QSPacket.Core/Config/ModelCatalog.cs).
+  2. An offline installer carries a GGUF in this folder.
+  3. A sysop drops a GGUF here by hand.
+
+A file placed here is found automatically. So is one beside the configuration
+file. Nothing here is covered by QSPacket's own licence: QSPacket is AGPL-3.0,
+while each model below keeps the licence its authors gave it.
+
+
+Suggested models
+----------------
+
+Every download is pinned to a repository commit and checked against the
+recorded SHA-256 before it is installed, so the bytes are the ones this build
+was tested against. A catalogue entry without both a URL and a hash is refused
+rather than guessed at.
+
+Qwen2.5 0.5B Instruct, Q4_K_M          File: qwen2.5-0.5b-instruct-q4_k_m.gguf
+  Licence:      Apache-2.0
+  Upstream:     Qwen team (Alibaba Cloud)
+  Repository:   https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF
+  Pinned at:    9217f5db79a29953eb74d5343926648285ec7e67
+  SHA-256:      74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db
+  Approx size:  469 MB
+  Licence text: https://www.apache.org/licenses/LICENSE-2.0
+  The hardware floor. Offered for a Pi 4.
+
+Qwen2.5 1.5B Instruct, Q4_K_M          File: qwen2.5-1.5b-instruct-q4_k_m.gguf
+  Licence:      Apache-2.0
+  Upstream:     Qwen team (Alibaba Cloud)
+  Repository:   https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF
+  Pinned at:    91cad51170dc346986eccefdc2dd33a9da36ead9
+  SHA-256:      6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e
+  Approx size:  1.04 GB
+  Licence text: https://www.apache.org/licenses/LICENSE-2.0
+  The default the catalogue suggests.
+
+Qwen3 1.7B, Q4_K_M                     File: qwen3-1.7b-q4_k_m.gguf
+  Licence:      Apache-2.0
+  Upstream:     Qwen team (Alibaba Cloud)
+  Repository:   https://huggingface.co/unsloth/Qwen3-1.7B-GGUF
+  Pinned at:    d7f544eead698dbd1f15126ef60b45a1e1933222
+  SHA-256:      b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897
+  Approx size:  1.03 GB
+  Licence text: https://www.apache.org/licenses/LICENSE-2.0
+  The pinned file is the unsloth Q4_K_M conversion: Qwen publish only Q8_0
+  for this size. The unsloth conversion is distributed under the same
+  Apache-2.0 terms as the weights it converts.
+
+Gemma 3 1B Instruct, Q4_K_M            File: gemma-3-1b-it-q4_k_m.gguf
+  Licence:      Gemma Terms of Use (not an open-source licence)
+  Upstream:     Google DeepMind
+  Repository:   https://huggingface.co/ggml-org/gemma-3-1b-it-GGUF
+  Pinned at:    f9c28bcd85737ffc5aef028638d3341d49869c27
+  SHA-256:      8ccc5cd1f1b3602548715ae25a66ed73fd5dc68a210412eea643eb20eb75a135
+  Approx size:  769 MB
+  Licence text: https://ai.google.dev/gemma/terms
+  The pinned file is the ggml-org Q4_K_M conversion, because Google's own
+  repository is gated and cannot be fetched without an account. The Gemma
+  Terms of Use still apply to it; they are shown before the download starts,
+  and the weights are never bundled with QSPacket.
+
+
+Adding a model of your own
+--------------------------
+
+A GGUF that is not in the catalogue works normally: put it here, or point the
+model override in Setup at its path. QSPacket has no licence or provenance
+information for such a file, and reports none — the choice, and the terms that
+come with it, are the sysop's.

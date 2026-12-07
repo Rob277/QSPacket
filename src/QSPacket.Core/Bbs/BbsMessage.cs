@@ -114,12 +114,14 @@ public sealed class BbsMessage
         Number = number,
         Mid = b2.Mid,
         Type = b2.Type,
-        From = b2.From,
+        // The FBB type marks these three optional, but a stored message always
+        // carries them: a listing and a forward both assume a value.
+        From = b2.From ?? "",
         To = [.. b2.To],
         Cc = [.. b2.Cc],
-        Subject = b2.Subject,
+        Subject = b2.Subject ?? "",
         Body = System.Text.Encoding.ASCII.GetString(b2.Body.Span),
-        Date = b2.Date,
+        Date = b2.Date ?? "",
         StoredAt = DateTimeOffset.UtcNow,
     };
 

@@ -28,7 +28,6 @@ public sealed class DireWolfProcess : IPortTransport
     private TcpClient? _client;
     private NetworkStream? _stream;
     private CancellationTokenSource? _cts;
-    private Task? _receiveTask;
     private bool _disposed;
 
     /// <summary>The KISS port Dire Wolf listens on. Defaults to 8001.</summary>
