@@ -1,0 +1,123 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>QSPacket.App</RootNamespace>
+    <AssemblyName>QSPacket</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+
+    <!-- Publish properties: self-contained, trimmed, and AOT-friendly.
+         Single-file and ReadyToRun are intentionally NOT set here because
+         LLamaSharp's native libraries cannot be bundled into a single file.
+         Fully trimming is also incompatible with LLamaSharp's reflection.
+         PublishNativeLibrariesForSelfContained (the default) works. -->
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>false</PublishSingleFile>
+    <PublishTrimmed>false</PublishTrimmed>
+    <DebugType>embedded</DebugType>
+    <IncludeSourceRevisionInInformationalVersion>true</IncludeSourceRevisionInInformationalVersion>
+
+    <!-- Versioning: set by CI or default to 0.1.0-dev locally -->
+    <AssemblyVersion>0.1.0.0</AssemblyVersion>
+    <FileVersion>0.1.0.0</FileVersion>
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <VersionSuffix>dev</VersionSuffix>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Controls.ColorPicker" Version="12.2.1" />
+    <!-- DataGrid releases lag the core Avalonia package. 12.1.2 depends on
+         Avalonia >= 12.1.0, which 12.2.1 satisfies, so the newer core is fine. -->
+    <PackageReference Include="Avalonia.Controls.DataGrid" Version="12.1.2" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\QSPacket.Core\QSPacket.Core.csproj" />
+    <Content Include="..\..\models\qwen2.5-1.5b-instruct-q4_k_m.gguf"
+             Link="models\qwen2.5-1.5b-instruct-q4_k_m.gguf"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+             Condition="Exists('..\..\models\qwen2.5-1.5b-instruct-q4_k_m.gguf')" />
+    <!-- The notices travel with the model they describe. Each is guarded on its
+         own existence, the same way the GGUF above is: a source export does
+         not carry models/ (the weights are 1.1 GB), and a half-populated
+         models/ must not fail the copy for the file that is missing. -->
+    <Content Include="..\..\models\MODEL-NOTICE.txt"
+             Link="models\MODEL-NOTICE.txt" CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest"
+             Condition="Exists('..\..\models\MODEL-NOTICE.txt')" />
+    <Content Include="..\..\models\APACHE-2.0.txt"
+             Link="models\APACHE-2.0.txt" CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest"
+             Condition="Exists('..\..\models\APACHE-2.0.txt')" />
+  </ItemGroup>
+
+  <!--
+    A package carries the assistant's weights only when models/ holds them
+    (the offline installer); the default package carries none and the sysop
+    downloads a model from Setup -> Models. Publishing without the GGUF is
+    therefore the normal case, so it is reported and never fails the build.
+    The weights are 1.1 GB and are not part of the repository.
+  -->
+  <Target Name="ReportMissingBundledModel" BeforeTargets="Publish"
+          Condition="!Exists('..\..\models\qwen2.5-1.5b-instruct-q4_k_m.gguf')">
+    <Message Importance="high"
+             Text="No bundled model: this package installs without the assistant's weights. Setup -> Models downloads a pinned model on request, or put a GGUF in models/ beside the executable for an offline install." />
+  </Target>
+
+  <!--
+    LLamaSharp 0.30's CPU backend ships its native libraries under
+    LLamaSharpRuntimes/<rid>/native/{noavx,avx,avx2,avx512}/. Its props file
+    copies every runtime identifier's folder when $(RuntimeIdentifier) is not
+    yet set at props evaluation time, which is the case for a normal
+    `dotnet publish -r <rid>`: a win-x64 package would otherwise carry the
+    linux and arm64 libraries as well, and every x64 SIMD level.
+
+    So two things are dropped: any RID other than the one being published, and
+    the x64 SIMD levels other than avx2. avx2 is the right choice for x86-64 —
+    it covers every CPU made since roughly 2013, and on a machine without it the
+    runtime still loads, because the native loader probes for what the CPU
+    supports rather than requiring a directory to be present. Other
+    architectures ship one folder with no SIMD split, so nothing there is
+    dropped.
+
+    The filter is on FullPath, not RelativePath: the relative path is the
+    flattened file name, so only the source path says which RID and SIMD level
+    a file came from. Paths are normalised first, because a Linux build
+    separates them with '/'.
+
+    This runs before _HandleFileConflictsForPublish, which is the SDK target
+    that raises NETSDK1152 for repeated relative paths. It has to live here, in
+    the project being published: a target in a referenced project does not run
+    for the referencing project's publish.
+  -->
+  <Target Name="PruneLlmNativeFiles"
+          AfterTargets="ComputeFilesToPublish"
+          BeforeTargets="_HandleFileConflictsForPublish">
+    <ItemGroup>
+      <_LlmNativeFile Include="@(ResolvedFileToPublish)"
+                      Condition="$([System.String]::Copy('%(FullPath)').Contains('llamasharp.backend.cpu'))" />
+      <_LlmNativeToDrop Include="@(_LlmNativeFile)"
+                        Condition="'$(RuntimeIdentifier)' != ''
+                                   And !$([System.String]::Copy('%(FullPath)').Replace('\','/').Contains('/$(RuntimeIdentifier)/'))" />
+      <_LlmNativeToDrop Include="@(_LlmNativeFile)"
+                        Condition="$([System.String]::Copy('%(FullPath)').Replace('\','/').Contains('/native/avx/'))
+                                   Or $([System.String]::Copy('%(FullPath)').Replace('\','/').Contains('/native/avx512/'))
+                                   Or $([System.String]::Copy('%(FullPath)').Replace('\','/').Contains('/native/noavx/'))" />
+      <ResolvedFileToPublish Remove="@(_LlmNativeToDrop)" />
+    </ItemGroup>
+
+    <Message Importance="normal"
+             Text="Pruned @(_LlmNativeToDrop->Count()) LLamaSharp native file(s) for other RIDs or SIMD levels from publish." />
+  </Target>
+
+</Project>

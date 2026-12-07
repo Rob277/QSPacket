@@ -1,0 +1,126 @@
+# QSPacket
+
+A modern, cross-platform packet radio node and BBS with a desktop UI, for sysops who want BPQ-class capability without BPQ's learning curve.
+
+**Status:** pre-release — functional but not yet field-tested. Every layer has been tested in isolation. The next step is a live on-air test.
+
+## What it does
+
+- **Node** — AX.25 connected-mode sessions, NET/ROM routing, ports (serial KISS TNC, TCP KISS modems, soundcard via Dire Wolf)
+- **BBS** — personal mail and bulletins, FBB-style command surface (`L`, `R`, `S`, `K`, `B`), FBB B2F forwarding to other BBSes
+- **Soundcard modem** — QSPacket launches Dire Wolf as a managed subprocess. Configure audio device, modem speed (1200/9600 baud), and PTT method (CM108/GPIO/RTS/DTR) from the UI
+- **LLM assistant** — optional. No weights are bundled in the default package; the suggested model is Qwen2.5-1.5B-Instruct Q4_K_M (about 1.1 GB, Apache-2.0), which Setup → Models downloads on request and an offline installer can carry in `models/`. It runs locally without network access when enabled. Leave the model override blank in Setup to use the installed model; an explicit path or remote URL overrides it. A GGUF dropped into a `models` folder beside the application is found automatically, as is one beside the configuration file; with no model installed the assistant stays off and the node is unaffected. Existing model paths remain unchanged. See `models/MODEL-NOTICE.txt` for provenance and licence. A model chosen to fit the hardware floor will understand less: Setup says what the chosen model handles poorly, and the assistant repeats it once when it starts. Setup → Models lists the suggested models by hardware tier; choosing one downloads it on request, from a URL pinned to a repository commit and checked against a recorded SHA-256, and refuses any entry whose hash is missing. Install stays disabled for a model the pinned inference runtime cannot open, so a pick always ends in something the node can run.
+- **Licence-gated HF access** — General class or higher for HF ports. Per-port overrides for 10 m and allow/deny lists
+- **Calling conventions** — commands a packet operator knows: `NODES`, `ROUTES`, `PORTS`, `MHEARD`, `C <call>` to connect, `B` for the BBS, `FWD <call>` to forward mail, `BYE` to leave
+
+## What it doesn't do yet
+
+- **Live radio test** — everything works in crossed-pair tests; on-air validation is the next step
+- **FX.25** — FEC framing for HF is not implemented
+- **ROSE/X.25 routing** — not implemented
+- **INP3** — the library supports it; wiring is not done
+- **Linux/Pi packaging** — `packaging/build-deb.sh` builds a `.deb` for `amd64` and `arm64`, both built end to end on Ubuntu 24.04 (`qspacket_0.1.0-dev_amd64.deb`, 39 MB, 266 files; `qspacket_0.1.0-dev_arm64.deb`, 36 MB, 265 files, `ARM aarch64` executables). The amd64 package was extracted and launched on a virtual X display, where its main window maps and no error is printed; neither package has been installed with `dpkg` on a machine with a physical desktop, and the arm64 one has not been run on ARM hardware. Windows and macOS have no installer
+- **BBS user passwords** — anyone who can connect can read any bulletin
+
+## Quick start
+
+### Prerequisites
+
+- .NET 10 SDK (see `global.json` for the exact version)
+- For soundcard modem: [Dire Wolf](https://github.com/wb2osz/direwolf) on PATH, or set the path in Setup → Assistant
+
+### Build
+
+```
+build.cmd Release        # Windows
+./build.sh Release       # Linux / macOS
+```
+
+This restores, builds, runs all tests, and publishes self-contained binaries to `out/` for `win-x64`, `linux-x64`, and `linux-arm64`.
+
+### Run
+
+```
+out/win-x64/QSPacket.exe
+```
+
+On first run the node detects no configuration and offers the Setup Wizard. Configure at least a node callsign and one port.
+
+### Configure a port
+
+The Setup Wizard (File → Setup Wizard) or Setup Menu (File → Setup) walks through:
+
+1. **Station** — callsign, alias, locator
+2. **Ports** — add a port and choose the connection type:
+   - **Serial** — KISS TNC on a serial port
+   - **TCP** — a modem on the network (Dire Wolf, QtSoundModem, NinoTNC)
+   - **SoundCard** — QSPacket launches Dire Wolf automatically. Set audio device, modem speed, and PTT method
+   - **Internal** — loopback for testing
+3. **Network** — all bridges off by default; enable APRS-IS, AXIP, telnet etc. if needed
+4. **Callsigns** — choose database mode and optionally import the FCC database
+5. **Assistant** — optional LLM model
+6. **Review** — check before saving
+
+### BBS commands (inside the BBS, type `B` at the node prompt)
+
+| Command | What it does |
+|---|---|
+| `L` | List messages |
+| `R <n>` | Read message n |
+| `S <call>` | Send a personal message |
+| `SB <area>` | Send a bulletin to an area (GENERAL, SYSOP, RADIO, TECH, DX, WANTED, SALE, HUMOUR) |
+| `K <n>` | Kill a message you sent |
+| `KH <n>` | (sysop) Kill any message |
+| `KL` | (sysop) List killed messages |
+| `LL` | (sysop) List all messages |
+| `B` | Leave the BBS |
+
+### Forwarding commands (at the node prompt, sysop only)
+
+| Command | What it does |
+|---|---|
+| `FWD <call>` | Forward pending mail to a peer BBS |
+| `FWDADD <call> [yes/no]` | Add a forwarding peer (yes = forward personal mail too) |
+| `FWDDROP <call>` | Remove a forwarding peer |
+| `FWDLIST` | List configured forwarding peers |
+| `FWDALL` | Forward to all configured peers |
+
+## Architecture
+
+```
+src/QSPacket.Core/         No Avalonia dependency — can be hosted by Kestrel later
+  Config/                  qspacket.cfg models, parser, lossless round-trip
+  Node/                    runtime, routing tables, link/user state
+  Ports/                   KISS serial/TCP, loopback, Dire Wolf subprocess
+  Bbs/                     BBS store, BBS service, FBB forwarding
+  Sessions/                AX.25 session manager, access gating
+  Services/                NET/ROM, LLM, node command server
+  Licensing/               FCC database, access policy
+tests/QSPacket.Core.Tests/  531 tests
+tests/QSPacket.App.Tests/   26 tests
+src/QSPacket.App/          Avalonia UI
+```
+
+The core is decoupled from the UI. A Kestrel web host can be added later without changing a line of core code.
+
+## Licence
+
+**AGPL-3.0-or-later.** See [LICENSE](LICENSE).
+
+## Technology stack
+
+| Layer | Choice | Licence |
+|---|---|---|
+| Language | C# 13 / .NET 10 (LTS) | MIT |
+| UI | Avalonia 12.2.1 | MIT |
+| Protocol engine | Packet.* / M0LTE.* | AGPL/GPL/BSD |
+| LLM | LLamaSharp (in-process GGUF) | MIT |
+| Soundcard modem | Dire Wolf (launched as subprocess) | GPL-2.0+ |
+
+## Completed Tasks (Task 4-6)
+
+- Task 4: Inbound FBB forwarding detection now uses DetectInboundForward(line) on complete lines instead of raw text contains.
+- Task 5: Setup Wizard descriptions updated - unknown callsigns get no RF access on any band in CacheOnly mode.
+- Task 6: Sysop BBS commands wired: KH (kill own), KL (list killed), LL (list all).
+- Build succeeds, 557 tests pass (531 core + 26 app).
+

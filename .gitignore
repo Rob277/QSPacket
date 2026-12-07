@@ -1,0 +1,19 @@
+# Build output
+bin/
+obj/
+out/
+
+# Test output
+TestResults/
+_smoke/
+
+# IDE and local tooling
+.vs/
+*.user
+*.suo
+
+# Model weights. The package ships without them: Setup -> Models downloads a
+# pinned model on request, and an offline installer carries its GGUF out of
+# band. A .part file is an interrupted download and never belongs in history.
+models/*.gguf
+*.part

@@ -1,0 +1,442 @@
+namespace QSPacket.Core.Config;
+
+/// <summary>
+/// Severity of a config diagnostic. QSPacket surfaces real problems rather than
+/// swallowing them, so nothing here is silently discarded.
+/// </summary>
+public enum DiagnosticSeverity
+{
+    Info,
+    Warning,
+    Error,
+}
+
+/// <summary>
+/// A single config diagnostic: a parser warning, an unmapped directive, or a
+/// validation failure. Always carries the source line number when known, so the
+/// UI can point the sysop at the exact line.
+/// </summary>
+public sealed record ConfigDiagnostic(
+    DiagnosticSeverity Severity,
+    string Message,
+    int LineNumber = 0,
+    string? RawText = null)
+{
+    public override string ToString() =>
+        LineNumber > 0 ? $"line {LineNumber}: {Message}" : Message;
+}
+
+/// <summary>
+/// A raw line preserved verbatim from the source file.
+/// <para>
+/// This is what makes saving safe. A sysop's <c>qspacket.cfg</c> may contain
+/// BPQ directives QSPacket does not model, comments explaining why a port is
+/// configured the way it is, and deliberate blank-line grouping. If we
+/// re-serialised only the fields we understand, opening and saving a config
+/// would silently delete all of that. Instead we keep every unrecognised line
+/// and write it back in place.
+/// </para>
+/// </summary>
+public sealed class RawLine
+{
+    public required string Text { get; init; }
+    public required int LineNumber { get; init; }
+
+    /// <summary>True for blank lines and comment-only lines.</summary>
+    public bool IsCommentOrBlank { get; init; }
+
+    /// <summary>
+    /// The directive name, when this line is a KEY=VALUE or bare directive.
+    /// Used to match preserved lines against modelled settings.
+    /// </summary>
+    public string? Directive { get; init; }
+
+    public override string ToString() => Text;
+}
+
+/// <summary>
+/// A port definition. Ports carry the RF-facing settings: what the hardware is,
+/// how it is framed, and what band it operates on.
+/// </summary>
+public sealed class PortConfig
+{
+    /// <summary>1-based port number, as used by node commands (`P`, `ATTACH`).</summary>
+    public int PortNum { get; set; }
+
+    /// <summary>Human-readable port name shown in PORTS and the UI.</summary>
+    public string Id { get; set; } = "";
+
+    /// <summary>Hardware/link type: ASYNC, KISS, AXIP, AXUDP, INTERNAL, TELNET.</summary>
+    public string Type { get; set; } = "ASYNC";
+
+    /// <summary>Layer-2 protocol on this port: KISS, AX25, IL2P.</summary>
+    public string Protocol { get; set; } = "KISS";
+
+    public string ComPort { get; set; } = "";
+    public string IpAddr { get; set; } = "";
+    public int? TcpPort { get; set; }
+    public int? UdpPort { get; set; }
+
+    /// <summary>Serial line speed. BPQ spells this SPEED; QSPacket accepts both.</summary>
+    public int? BaudRate { get; set; }
+
+    /// <summary>NET/ROM path quality, 0-255.</summary>
+    public int? Quality { get; set; }
+    public int? MaxFrame { get; set; }
+    public int? TxDelay { get; set; }
+    public int? SlotTime { get; set; }
+    public int? Persist { get; set; }
+    public int? TxTail { get; set; }
+
+    /// <summary>Half/full duplex. BPQ spells this FULLDUP.</summary>
+    public bool? FullDuplex { get; set; }
+
+    /// <summary>
+    /// Radio band this port operates on. Drives the HF access policy: HF ports
+    /// require a General-class or higher licence unless the sysop overrides it
+    /// per port.
+    /// </summary>
+    public PortBand Band { get; set; } = PortBand.Unknown;
+
+    /// <summary>
+    /// When true, this port is exempt from the HF licence-class restriction.
+    /// Intended for 10 m, where a Technician may operate FM above 28.5 MHz and
+    /// CW/data in the 28.0-28.5 MHz segment. The sysop asserts this per port
+    /// because only they know the actual frequency and mode.
+    /// </summary>
+    public bool AllowRestrictedClasses { get; set; }
+
+    /// <summary>
+    /// Soundcard audio device identifier for Dire Wolf (e.g. "0.0.0.0" for
+    /// the default input + output, or a specific device name).
+    /// </summary>
+    public string AudioDevice { get; set; } = "";
+
+    /// <summary>Dire Wolf modem speed: 1200 (AFSK) or 9600 (FSK/G3RUH).</summary>
+    public int ModemSpeed { get; set; } = 1200;
+
+    /// <summary>PTT method for Dire Wolf: empty/"none", "CM108", "GPIO", "RTS", "DTR".</summary>
+    public string PttMethod { get; set; } = "";
+
+    /// <summary>GPIO pin number when PTT method is GPIO.</summary>
+    public int PttGpioPin { get; set; }
+
+    /// <summary>Serial port device for RTS/DTR PTT.</summary>
+    public string PttPort { get; set; } = "";
+
+    /// <summary>
+    /// Explicit per-port callsign allow list. When non-empty, only these
+    /// callsigns may connect to this port, regardless of licence class.
+    /// </summary>
+    public List<string> AllowCallsigns { get; set; } = [];
+
+    /// <summary>
+    /// Explicit per-port callsign deny list. Takes precedence over the allow
+    /// list and over licence-class checks.
+    /// </summary>
+    public List<string> DenyCallsigns { get; set; } = [];
+
+    /// <summary>
+    /// Directives inside this PORT block that QSPacket does not model, kept in
+    /// source order so they survive a save.
+    /// </summary>
+    public List<RawLine> PreservedLines { get; set; } = [];
+
+    public List<ConfigDiagnostic> Diagnostics { get; set; } = [];
+
+    public override string ToString() => $"Port {PortNum} ({Id})";
+}
+
+/// <summary>
+/// A configured BBS forwarding neighbour.
+/// </summary>
+public sealed class ForwardPeerConfig
+{
+    /// <summary>The peer's BBS callsign.</summary>
+    public string Callsign { get; set; } = "";
+
+    /// <summary>When true, personal mail destined for this peer is forwarded.</summary>
+    public bool ForwardPersonalMail { get; set; }
+
+    /// <summary>Override the port to use; 0 means auto-select.</summary>
+    public int PortNum { get; set; }
+
+    public override string ToString() => $"FORWARD {Callsign}" + (ForwardPersonalMail ? " (personal)" : " (bulletins only)");
+}
+
+/// <summary>Radio band classification for access policy.</summary>
+public enum PortBand
+{
+    /// <summary>Not stated. Treated as HF for safety, so access is restricted.</summary>
+    Unknown = 0,
+
+    /// <summary>160 m, 80 m, 60 m, 40 m, 30 m, 20 m, 17 m, 15 m, 12 m, 10 m.</summary>
+    Hf,
+
+    /// <summary>6 m and up.</summary>
+    VhfUhf,
+
+    /// <summary>No RF at all: INTERNAL, TELNET, loopback. Never licence-gated.</summary>
+    NonRadio,
+}
+
+/// <summary>
+/// An application attached to the node (BBS, CHAT, etc.), in BPQ's
+/// <c>APPLICATION n,CALL,ALIAS</c> form.
+/// </summary>
+public sealed class ApplicationConfig
+{
+    public int ApplNum { get; set; }
+    public string Callsign { get; set; } = "";
+    public string Alias { get; set; } = "";
+
+    /// <summary>Optional quality override, BPQ's QUALITY on an APPLICATION line.</summary>
+    public int? Quality { get; set; }
+
+    public List<RawLine> PreservedLines { get; set; } = [];
+    public List<ConfigDiagnostic> Diagnostics { get; set; } = [];
+
+    public override string ToString() => $"APPLICATION {ApplNum},{Callsign},{Alias}";
+}
+
+/// <summary>
+/// The complete QSPacket node configuration, as read from <c>qspacket.cfg</c>.
+/// </summary>
+public sealed class QspacketConfig
+{
+    // ---------------------------------------------------------------- identity
+
+    public string NodeCall { get; set; } = "";
+    public string NodeAlias { get; set; } = "";
+    public string Locator { get; set; } = "";
+    public string MapComment { get; set; } = "";
+
+    // ------------------------------------------------- Pure RF: off by default
+    //
+    // Every one of these bridges the node to the internet or to a non-RF
+    // network. All default to false and stay false unless the sysop explicitly
+    // turns them on. This is the "pure RF by default" rule: a freshly installed
+    // node is silent on the network until its operator decides otherwise.
+
+    /// <summary>APRS-IS internet gateway.</summary>
+    public bool AprsIsGateEnabled { get; set; }
+
+    /// <summary>Generic internet gateway.</summary>
+    public bool InternetGatewayEnabled { get; set; }
+
+    /// <summary>Winlink RMS gateway. Requires Winlink registration.</summary>
+    public bool WinlinkRmsEnabled { get; set; }
+
+    /// <summary>DX cluster connection.</summary>
+    public bool DxClusterEnabled { get; set; }
+
+    /// <summary>Node map registration (nodemap.g8bpq.net and similar).</summary>
+    public bool NodeMapEnabled { get; set; }
+
+    /// <summary>SNMP counters.</summary>
+    public bool SnmpEnabled { get; set; }
+
+    /// <summary>AXIP/AXUDP tunnels.</summary>
+    public bool AxipUdpEnabled { get; set; }
+
+    /// <summary>Telnet server for sysop access.</summary>
+    public bool TelnetEnabled { get; set; }
+
+    // ------------------------------------------------------ NET/ROM behaviour
+
+    /// <summary>
+    /// Whether NET/ROM routing runs on HF ports. Off by default: NET/ROM's
+    /// NODES broadcasts are chatty and unsuitable for HF. The sysop may
+    /// override, and the UI warns when they do.
+    /// </summary>
+    public bool NetRomOnHfEnabled { get; set; }
+
+    /// <summary>Interval between NODES broadcasts, in minutes.</summary>
+    public int NodesIntervalMinutes { get; set; } = 30;
+
+    /// <summary>
+    /// OBSINIT: the obsolescence count a route is set to when a NODES
+    /// broadcast refreshes it. The table is swept once per broadcast interval,
+    /// decrementing every route, and a route reaching zero is purged — so this
+    /// is also how many intervals a route survives without being re-heard.
+    /// <para>
+    /// Canonical NET/ROM value is 6, which the library also defaults to.
+    /// </para>
+    /// </summary>
+    public int NetRomObsInit { get; set; } = 6;
+
+    /// <summary>
+    /// OBSMIN: a route whose obsolescence has decayed below this is still kept
+    /// and still usable, but is no longer advertised in our own NODES
+    /// broadcasts. This stops a fading route being propagated network-wide
+    /// while we are still willing to use it ourselves.
+    /// <para>
+    /// Canonical value is 4. It must not exceed <see cref="NetRomObsInit"/>,
+    /// or a freshly-learned route would never be advertised at all.
+    /// </para>
+    /// </summary>
+    public int NetRomObsMin { get; set; } = 4;
+
+    /// <summary>
+    /// MINQUAL: the worst quality a learned route may have and still be kept.
+    /// A route derived below this floor is dropped rather than stored.
+    /// <para>
+    /// The canonical floor is 0 (keep everything), but real networks set it
+    /// higher — 128 or 150 is common — to keep low-quality multi-hop routes
+    /// out of the table. Raising it means learning fewer routes, never
+    /// transmitting less, so it is safe to tune.
+    /// </para>
+    /// </summary>
+    public int NetRomMinQuality { get; set; }
+
+    /// <summary>
+    /// MAXNODES: the most distinct destinations the routing table will hold.
+    /// A memory-safety cap against an unbounded destination list on a busy
+    /// network; once reached, further destinations are not learned.
+    /// <para>
+    /// Canonical value is 1024, matching the library's own default.
+    /// </para>
+    /// </summary>
+    public int NetRomMaxNodes { get; set; } = 1024;
+
+    /// <summary>
+    /// NODESPACLEN: the most octets of NODES-broadcast information field to
+    /// put in one UI frame. Null keeps the canonical 11-entries-per-frame
+    /// packing. A lower value fragments a large routing table across more,
+    /// smaller frames, which suits a slow or congested port.
+    /// </summary>
+    public int? NetRomNodesPacLen { get; set; }
+
+    // --------------------------------------------------- BBS forwarding peers
+
+    /// <summary>
+    /// BBS forwarding neighbours. Each entry declares a peer callsign and
+    /// whether personal mail is forwarded to them. The default for an absent
+    /// peer is no forwarding: bulletins are sent but private mail is not,
+    /// which is the RF-safe default.
+    /// </summary>
+    public List<ForwardPeerConfig> ForwardPeers { get; set; } = [];
+
+    /// <summary>
+    /// Interval between automatic FBB forwarding sessions, in minutes. Zero
+    /// disables automatic forwarding.
+    /// </summary>
+    public int ForwardIntervalMinutes { get; set; }
+
+    /// <summary>
+    /// Path to the Dire Wolf executable for soundcard modem support. When
+    /// empty, soundcard ports will not work.
+    /// </summary>
+    public string DireWolfPath { get; set; } = "direwolf";
+
+    // ------------------------------------------------------- callsign database
+
+    public CallsignDbMode CallsignDbMode { get; set; } = CallsignDbMode.CacheOnly;
+
+    /// <summary>
+    /// Whether to refresh the callsign database from the FCC weekly. Separate
+    /// opt-in from the database mode itself, and off by default.
+    /// </summary>
+    public bool CallsignDbAutoRefreshEnabled { get; set; }
+
+    /// <summary>
+    /// Whether to look up unknown callsigns on demand via an online service.
+    /// Off by default; when off, an unknown callsign is simply unknown and the
+    /// node does not reach out to the network.
+    /// </summary>
+    public bool CallsignDbOnDemandLookupEnabled { get; set; }
+
+    // ---------------------------------------------------------- LLM assistant
+
+    /// <summary>
+    /// The LLM assistant. Disabled until the sysop configures and enables it.
+    /// </summary>
+    public bool LlmEnabled { get; set; }
+
+    public string LlmModelPath { get; set; } = "";
+
+    /// <summary>
+    /// The password a station sends with PASSWORD to gain sysop privilege.
+    /// Empty means no password is set, so nobody can elevate.
+    /// <para>
+    /// Stored in the clear because it travels in the clear over RF anyway, and
+    /// a hash would suggest a security property the medium cannot provide. A
+    /// sysop should treat it as a shared secret among their operators, not as
+    /// a credential worth reusing.
+    /// </para>
+    /// </summary>
+    public string SysopPassword { get; set; } = "";
+
+    /// <summary>
+    /// Text shown to a station when it connects. Blank lines are preserved.
+    /// </summary>
+    public string ConnectText { get; set; } = "";
+
+    /// <summary>
+    /// How long a connected station may sit idle before the node disconnects
+    /// it. Idle sessions hold a circuit and a slot that someone else could use.
+    /// </summary>
+    public int IdleTimeoutMinutes { get; set; } = 15;
+
+    // ---------------------------------------------------------------- contents
+
+    public List<PortConfig> Ports { get; set; } = [];
+    public List<ApplicationConfig> Applications { get; set; } = [];
+
+    /// <summary>
+    /// Global directives QSPacket does not model, keyed by directive name.
+    /// Retained so unknown BPQ settings survive a save.
+    /// </summary>
+    public Dictionary<string, string> GlobalSettings { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Every line that was not consumed by a modelled setting, in source order,
+    /// with its position. This is the round-trip safety net.
+    /// </summary>
+    public List<RawLine> PreservedLines { get; set; } = [];
+
+    /// <summary>
+    /// The ordered structural record of the source file, used by the writer to
+    /// reproduce the file faithfully on save. Empty for a config created from
+    /// scratch (which is then written in canonical form).
+    /// </summary>
+    public ConfigLayout Layout { get; set; } = new();
+
+    /// <summary>Parser warnings and validation problems, for the WARNINGS table.</summary>
+    public List<ConfigDiagnostic> Diagnostics { get; set; } = [];
+
+    // ---------------------------------------------------------------- queries
+
+    public bool HasErrors => Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error);
+
+    public PortConfig? FindPort(int portNum) => Ports.FirstOrDefault(p => p.PortNum == portNum);
+
+    public IEnumerable<ConfigDiagnostic> AllDiagnostics =>
+        Diagnostics
+            .Concat(Ports.SelectMany(p => p.Diagnostics))
+            .Concat(Applications.SelectMany(a => a.Diagnostics));
+}
+
+/// <summary>
+/// How the node resolves callsigns to licence records.
+/// </summary>
+public enum CallsignDbMode
+{
+    /// <summary>
+    /// Ship a full local copy of the FCC amateur database. Largest install,
+    /// no network access ever needed.
+    /// </summary>
+    FullLocalDatabase,
+
+    /// <summary>
+    /// Keep a small local cache and look up unknown callsigns on demand.
+    /// Requires <see cref="QspacketConfig.CallsignDbOnDemandLookupEnabled"/>.
+    /// </summary>
+    CacheWithLookup,
+
+    /// <summary>
+    /// Cache only. An unknown callsign stays unknown and is treated
+    /// conservatively. No network access. This is the default.
+    /// </summary>
+    CacheOnly,
+}

@@ -1,0 +1,479 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using QSPacket.Core.Config;
+using QSPacket.Core.Licensing;
+using QSPacket.Core.Ports;
+
+namespace QSPacket.App.ViewModels;
+
+/// <summary>
+/// The setup wizard: the first thing a new sysop sees, and re-runnable later.
+/// <para>
+/// It edits a copy of the configuration and only writes on Finish, so cancelling
+/// leaves the node exactly as it was. Nothing here is a placeholder: every page
+/// writes to a real setting that the node acts on.
+/// </para>
+/// </summary>
+public sealed partial class SetupWizardViewModel : ObservableObject
+{
+    private readonly MainWindowViewModel _main;
+    private readonly QspacketConfig _working;
+
+    public SetupWizardViewModel(MainWindowViewModel main)
+    {
+        _main = main;
+
+        // Edit a copy, so Cancel is genuinely a no-op.
+        _working = main.Config;
+
+        NodeCall = _working.NodeCall;
+        NodeAlias = _working.NodeAlias;
+        Locator = _working.Locator;
+        MapComment = _working.MapComment;
+
+        AprsIsGate = _working.AprsIsGateEnabled;
+        InternetGateway = _working.InternetGatewayEnabled;
+        WinlinkRms = _working.WinlinkRmsEnabled;
+        DxCluster = _working.DxClusterEnabled;
+        NodeMap = _working.NodeMapEnabled;
+        Snmp = _working.SnmpEnabled;
+        AxipUdp = _working.AxipUdpEnabled;
+        Telnet = _working.TelnetEnabled;
+
+        NetRomOnHf = _working.NetRomOnHfEnabled;
+
+        DbMode = _working.CallsignDbMode;
+        DbAutoRefresh = _working.CallsignDbAutoRefreshEnabled;
+        DbOnDemandLookup = _working.CallsignDbOnDemandLookupEnabled;
+
+        LlmEnabled = _working.LlmEnabled;
+        LlmModelPath = _working.LlmModelPath;
+        DireWolfPath = _working.DireWolfPath;
+
+        Ports = new ObservableCollection<PortEditRow>(
+            _working.Ports.Select(PortEditRow.From));
+
+        SelectedPort = Ports.FirstOrDefault();
+        CurrentPage = 0;
+    }
+
+    // ------------------------------------------------------------------ pages
+
+    public static IReadOnlyList<string> PageTitles { get; } =
+    [
+        "Station", "Ports", "Network", "Callsigns", "Assistant", "Review",
+    ];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsStationPage))]
+    [NotifyPropertyChangedFor(nameof(IsPortsPage))]
+    [NotifyPropertyChangedFor(nameof(IsNetworkPage))]
+    [NotifyPropertyChangedFor(nameof(IsCallsignsPage))]
+    [NotifyPropertyChangedFor(nameof(IsAssistantPage))]
+    [NotifyPropertyChangedFor(nameof(IsReviewPage))]
+    [NotifyPropertyChangedFor(nameof(PageTitle))]
+    [NotifyPropertyChangedFor(nameof(CanGoBack))]
+    [NotifyPropertyChangedFor(nameof(IsLastPage))]
+    [NotifyPropertyChangedFor(nameof(NextLabel))]
+    private int _currentPage;
+
+    public bool IsStationPage => CurrentPage == 0;
+    public bool IsPortsPage => CurrentPage == 1;
+    public bool IsNetworkPage => CurrentPage == 2;
+    public bool IsCallsignsPage => CurrentPage == 3;
+    public bool IsAssistantPage => CurrentPage == 4;
+    public bool IsReviewPage => CurrentPage == 5;
+
+    public string PageTitle => $"Step {CurrentPage + 1} of {PageTitles.Count} — {PageTitles[CurrentPage]}";
+    public bool CanGoBack => CurrentPage > 0;
+    public bool IsLastPage => CurrentPage == PageTitles.Count - 1;
+    public string NextLabel => IsLastPage ? "Finish" : "Next";
+
+    // ------------------------------------------------------------- station page
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StationValidationMessage))]
+    [NotifyPropertyChangedFor(nameof(IsStationValid))]
+    private string _nodeCall = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StationValidationMessage))]
+    [NotifyPropertyChangedFor(nameof(IsStationValid))]
+    private string _nodeAlias = "";
+
+    [ObservableProperty] private string _locator = "";
+    [ObservableProperty] private string _mapComment = "";
+
+    /// <summary>
+    /// Validates the station page. A callsign must parse, and the alias must fit
+    /// NET/ROM's six characters or neighbours cannot see it.
+    /// </summary>
+    public string StationValidationMessage
+    {
+        get
+        {
+            if (NodeCall.Trim().Length == 0)
+                return "A node callsign is required. This is how the node identifies itself on air.";
+
+            if (!Packet.Core.Callsign.TryParse(NodeCall.Trim(), out _))
+                return $"'{NodeCall}' is not a valid callsign. Use the form W1ABC or W1ABC-7.";
+
+            if (NodeAlias.Trim().Length > 6)
+                return "The alias must be 6 characters or fewer, which is all NET/ROM allows.";
+
+            return "";
+        }
+    }
+
+    public bool IsStationValid => StationValidationMessage.Length == 0;
+
+    // --------------------------------------------------------------- port page
+
+    public ObservableCollection<PortEditRow> Ports { get; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedPort))]
+    private PortEditRow? _selectedPort;
+
+    public bool HasSelectedPort => SelectedPort is not null;
+
+    [RelayCommand]
+    private void AddPort()
+    {
+        int next = Ports.Count == 0 ? 1 : Ports.Max(p => p.PortNum) + 1;
+        var row = PortEditRow.New(next);
+        Ports.Add(row);
+        SelectedPort = row;
+    }
+
+    [RelayCommand]
+    private void RemovePort()
+    {
+        if (SelectedPort is null) return;
+        int index = Ports.IndexOf(SelectedPort);
+        Ports.Remove(SelectedPort);
+        SelectedPort = Ports.Count > 0 ? Ports[Math.Min(index, Ports.Count - 1)] : null;
+    }
+
+    // ------------------------------------------------------------ network page
+
+    [ObservableProperty] private bool _aprsIsGate;
+    [ObservableProperty] private bool _internetGateway;
+    [ObservableProperty] private bool _winlinkRms;
+    [ObservableProperty] private bool _dxCluster;
+    [ObservableProperty] private bool _nodeMap;
+    [ObservableProperty] private bool _snmp;
+    [ObservableProperty] private bool _axipUdp;
+    [ObservableProperty] private bool _telnet;
+    [ObservableProperty] private bool _netRomOnHf;
+
+    /// <summary>
+    /// Warns when the sysop has enabled NET/ROM on HF. It is legal but chatty
+    /// and poorly suited to the band, so they should have chosen it knowingly.
+    /// </summary>
+    public string NetRomOnHfWarning => NetRomOnHf
+        ? "NET/ROM broadcasts NODES frequently, which is poorly suited to HF. " +
+          "Consider leaving this off and running NET/ROM on VHF/UHF only."
+        : "";
+
+    partial void OnNetRomOnHfChanged(bool value) => OnPropertyChanged(nameof(NetRomOnHfWarning));
+
+    // ---------------------------------------------------------- callsigns page
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DbModeDescription))]
+    [NotifyPropertyChangedFor(nameof(ShowsLookupOption))]
+    private CallsignDbMode _dbMode = CallsignDbMode.CacheOnly;
+
+    [ObservableProperty] private bool _dbAutoRefresh;
+    [ObservableProperty] private bool _dbOnDemandLookup;
+
+    public IReadOnlyList<CallsignDbMode> DbModes { get; } = Enum.GetValues<CallsignDbMode>();
+
+    /// <summary>Explains the consequence of the chosen mode in plain terms.</summary>
+    public string DbModeDescription => DbMode switch
+    {
+        CallsignDbMode.FullLocalDatabase =>
+            "The whole FCC amateur database is kept locally. Callsigns resolve with no network " +
+            "access at all, which is the most private option and needs about 200 MB of disk.",
+        CallsignDbMode.CacheWithLookup =>
+            "A small cache is kept, and callsigns not in it can be looked up on demand. This is " +
+            "the only mode that reaches the network, and only if you enable lookups below.",
+        _ =>
+            "Only callsigns already seen are known. Anything else is treated as unverified " +
+            "and gets no RF access on any band (HF or VHF/UHF). No network access at any point.",
+    };
+
+    /// <summary>On-demand lookup is only meaningful in the lookup mode.</summary>
+    public bool ShowsLookupOption => DbMode == CallsignDbMode.CacheWithLookup;
+
+    // ----------------------------------------------------------- assistant page
+
+    [ObservableProperty] private bool _llmEnabled;
+    [ObservableProperty] private string _llmModelPath = "";
+
+    [ObservableProperty] private string _direWolfPath = "";
+
+    // ---------------------------------------------------------------- actions
+
+    [RelayCommand]
+    private void Back()
+    {
+        if (CanGoBack) CurrentPage--;
+    }
+
+    [RelayCommand]
+    private async Task NextAsync()
+    {
+        if (!IsLastPage)
+        {
+            // Do not let the sysop past an invalid station page.
+            if (IsStationPage && !IsStationValid) return;
+            CurrentPage++;
+            return;
+        }
+
+        await FinishAsync();
+    }
+
+    [RelayCommand]
+    private void Cancel() => CloseRequested?.Invoke(this, false);
+
+    /// <summary>Raised when the wizard should close; true when it saved.</summary>
+    public event EventHandler<bool>? CloseRequested;
+
+    private async Task FinishAsync()
+    {
+        if (!IsStationValid) return;
+
+        ApplyToConfig();
+
+        await _main.SaveConfigAsync();
+        await _main.ReloadConfigAsync();
+
+        _main.AppendLine(ConsoleLineKind.Info, "");
+        _main.AppendLine(ConsoleLineKind.Info, "Setup complete. The node is configured.");
+
+        CloseRequested?.Invoke(this, true);
+    }
+
+    /// <summary>Copies the wizard's values into the live configuration.</summary>
+    private void ApplyToConfig()
+    {
+        _working.NodeCall = NodeCall.Trim().ToUpperInvariant();
+        _working.NodeAlias = NodeAlias.Trim().ToUpperInvariant();
+        _working.Locator = Locator.Trim().ToUpperInvariant();
+        _working.MapComment = MapComment.Trim();
+
+        _working.AprsIsGateEnabled = AprsIsGate;
+        _working.InternetGatewayEnabled = InternetGateway;
+        _working.WinlinkRmsEnabled = WinlinkRms;
+        _working.DxClusterEnabled = DxCluster;
+        _working.NodeMapEnabled = NodeMap;
+        _working.SnmpEnabled = Snmp;
+        _working.AxipUdpEnabled = AxipUdp;
+        _working.TelnetEnabled = Telnet;
+
+        _working.NetRomOnHfEnabled = NetRomOnHf;
+
+        _working.CallsignDbMode = DbMode;
+        _working.CallsignDbAutoRefreshEnabled = DbAutoRefresh;
+        _working.CallsignDbOnDemandLookupEnabled = DbOnDemandLookup;
+
+        _working.LlmEnabled = LlmEnabled;
+        _working.LlmModelPath = LlmModelPath.Trim();
+        _working.DireWolfPath = DireWolfPath.Trim();
+
+        // Rebuild the port list from the edited rows.
+        _working.Ports.Clear();
+        foreach (var row in Ports.OrderBy(p => p.PortNum))
+            _working.Ports.Add(row.ToConfig());
+    }
+}
+
+/// <summary>
+/// One editable port row in the wizard and setup menu.
+/// </summary>
+public sealed partial class PortEditRow : ObservableObject
+{
+    [ObservableProperty] private int _portNum;
+    [ObservableProperty] private string _id = "";
+    [ObservableProperty] private string _type = "ASYNC";
+    [ObservableProperty] private string _protocol = "KISS";
+    [ObservableProperty] private string _comPort = "";
+    [ObservableProperty] private string _ipAddress = "127.0.0.1";
+    [ObservableProperty] private int _tcpPort;
+    [ObservableProperty] private int _baudRate = 9600;
+    [ObservableProperty] private int _quality = 200;
+    [ObservableProperty] private int _txDelay = 300;
+    [ObservableProperty] private int _slotTime = 100;
+    [ObservableProperty] private int _persist = 63;
+    [ObservableProperty] private PortBand _band = PortBand.VhfUhf;
+    [ObservableProperty] private bool _allowRestrictedClasses;
+    [ObservableProperty] private string _allowCalls = "";
+    [ObservableProperty] private string _denyCalls = "";
+
+    /// <summary>Dire Wolf audio device for soundcard ports.</summary>
+    [ObservableProperty] private string _audioDevice = "";
+
+    /// <summary>Modem type for Dire Wolf: 1200 = AFSK1200, 9600 = FSK9600.</summary>
+    [ObservableProperty] private int _modemSpeed = 1200;
+
+    /// <summary>PTT method for Dire Wolf: empty/"none", "CM108", "GPIO", "RTS", "DTR".</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UsesGpioPtt))]
+    [NotifyPropertyChangedFor(nameof(UsesSerialPtt))]
+    private string _pttMethod = "";
+
+    /// <summary>GPIO pin number when PTT method is GPIO.</summary>
+    [ObservableProperty] private int _pttGpioPin;
+
+    /// <summary>Serial port device for RTS/DTR PTT.</summary>
+    [ObservableProperty] private string _pttPort = "";
+
+    /// <summary>How this port is reached, for the editor's dropdown.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UsesSerial))]
+    [NotifyPropertyChangedFor(nameof(UsesTcp))]
+    [NotifyPropertyChangedFor(nameof(UsesNeither))]
+    [NotifyPropertyChangedFor(nameof(UsesSoundCard))]
+    private PortKind _kind = PortKind.Serial;
+
+    public bool UsesSerial => Kind == PortKind.Serial;
+    public bool UsesTcp => Kind == PortKind.Tcp;
+    public bool UsesNeither => Kind == PortKind.Internal;
+    public bool UsesSoundCard => Kind == PortKind.SoundCard;
+    public bool UsesGpioPtt => PttMethod == "GPIO";
+    public bool UsesSerialPtt => PttMethod is "RTS" or "DTR";
+
+    public static IReadOnlyList<PortKind> Kinds { get; } = Enum.GetValues<PortKind>();
+    public static IReadOnlyList<PortBand> Bands { get; } = Enum.GetValues<PortBand>();
+
+    public static IReadOnlyList<string> PttMethods { get; } = ["", "CM108", "GPIO", "RTS", "DTR"];
+
+    /// <summary>Serial ports this machine can see, for the picker.</summary>
+    public static IReadOnlyList<string> AvailableSerialPorts =>
+        Core.Ports.KissSerialTransport.AvailablePorts();
+
+    public static PortEditRow New(int portNum) => new()
+    {
+        PortNum = portNum,
+        Id = $"Port {portNum}",
+        Kind = PortKind.Serial,
+        Band = PortBand.VhfUhf,
+        BaudRate = 9600,
+        Quality = 200,
+        AudioDevice = "0.0.0.0",
+        ModemSpeed = 1200,
+    };
+
+    public static PortEditRow From(PortConfig config)
+    {
+        var kind = config.Type.Equals("INTERNAL", StringComparison.OrdinalIgnoreCase)
+            ? PortKind.Internal
+            : config.Type.Equals("SOUNDCARD", StringComparison.OrdinalIgnoreCase)
+                ? PortKind.SoundCard
+                : config.TcpPort is > 0 ? PortKind.Tcp : PortKind.Serial;
+
+        return new PortEditRow
+        {
+            PortNum = config.PortNum,
+            Id = config.Id,
+            Type = config.Type,
+            Protocol = config.Protocol,
+            ComPort = config.ComPort,
+            IpAddress = config.IpAddr.Length > 0 ? config.IpAddr : "127.0.0.1",
+            TcpPort = config.TcpPort ?? 0,
+            BaudRate = config.BaudRate ?? 9600,
+            Quality = config.Quality ?? 200,
+            TxDelay = config.TxDelay ?? 300,
+            SlotTime = config.SlotTime ?? 100,
+            Persist = config.Persist ?? 63,
+            Band = config.Band,
+            AllowRestrictedClasses = config.AllowRestrictedClasses,
+            AllowCalls = string.Join(",", config.AllowCallsigns),
+            DenyCalls = string.Join(",", config.DenyCallsigns),
+            Kind = kind,
+            AudioDevice = config.AudioDevice.Length > 0 ? config.AudioDevice : "0.0.0.0",
+            ModemSpeed = config.ModemSpeed > 0 ? config.ModemSpeed : 1200,
+            PttMethod = config.PttMethod ?? "",
+            PttGpioPin = config.PttGpioPin,
+            PttPort = config.PttPort ?? "",
+        };
+    }
+
+    public PortConfig ToConfig()
+    {
+        var config = new PortConfig
+        {
+            PortNum = PortNum,
+            Id = Id,
+            Protocol = Protocol,
+            Quality = Quality,
+            TxDelay = TxDelay,
+            SlotTime = SlotTime,
+            Persist = Persist,
+            Band = Band,
+            AllowRestrictedClasses = AllowRestrictedClasses,
+            AllowCallsigns = SplitList(AllowCalls),
+            DenyCallsigns = SplitList(DenyCalls),
+        };
+
+        switch (Kind)
+        {
+            case PortKind.Serial:
+                config.Type = "ASYNC";
+                config.ComPort = ComPort;
+                config.BaudRate = BaudRate;
+                break;
+
+            case PortKind.Tcp:
+                config.Type = "ASYNC";
+                config.IpAddr = IpAddress;
+                config.TcpPort = TcpPort;
+                break;
+
+            case PortKind.SoundCard:
+                config.Type = "SOUNDCARD";
+                config.AudioDevice = AudioDevice;
+                config.ModemSpeed = ModemSpeed;
+                config.PttMethod = PttMethod;
+                config.PttGpioPin = PttGpioPin;
+                config.PttPort = PttPort;
+                config.TcpPort = DireWolfProcess.DefaultKissPort;
+                break;
+
+            default:
+                config.Type = "INTERNAL";
+                break;
+        }
+
+        return config;
+    }
+
+    private static List<string> SplitList(string value) =>
+        value.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(s => s.ToUpperInvariant())
+            .Distinct()
+            .ToList();
+}
+
+/// <summary>How a port is physically reached.</summary>
+public enum PortKind
+{
+    /// <summary>A TNC on a serial port.</summary>
+    Serial,
+
+    /// <summary>A modem on the network: Dire Wolf, QtSoundModem, and similar.</summary>
+    Tcp,
+
+    /// <summary>
+    /// Dire Wolf launched as a subprocess: a soundcard modem managed by
+    /// QSPacket.
+    /// </summary>
+    SoundCard,
+
+    /// <summary>The internal loopback, for testing with no hardware.</summary>
+    Internal,
+}

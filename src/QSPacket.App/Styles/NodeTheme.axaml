@@ -1,0 +1,117 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:dg="clr-namespace:Avalonia.Controls;assembly=Avalonia.Controls.DataGrid">
+
+    <!-- A restrained dark palette: this is a tool a sysop leaves open for days,
+         so it should be easy on the eyes rather than eye-catching. -->
+
+    <Styles.Resources>
+        <Color x:Key="SurfaceColor">#1B1D21</Color>
+        <Color x:Key="PanelColor">#23262B</Color>
+        <Color x:Key="BorderColor">#34383F</Color>
+        <Color x:Key="TextColor">#D8DBE0</Color>
+        <Color x:Key="MutedColor">#8A9199</Color>
+        <Color x:Key="AccentColor">#4FA3D1</Color>
+        <Color x:Key="UpColor">#5FB878</Color>
+        <Color x:Key="DownColor">#D16B6B</Color>
+        <Color x:Key="WarnColor">#D1A85F</Color>
+
+        <SolidColorBrush x:Key="SurfaceBrush" Color="{StaticResource SurfaceColor}" />
+        <SolidColorBrush x:Key="PanelBrush" Color="{StaticResource PanelColor}" />
+        <SolidColorBrush x:Key="BorderBrush" Color="{StaticResource BorderColor}" />
+        <SolidColorBrush x:Key="TextBrush" Color="{StaticResource TextColor}" />
+        <SolidColorBrush x:Key="MutedBrush" Color="{StaticResource MutedColor}" />
+        <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
+        <SolidColorBrush x:Key="UpBrush" Color="{StaticResource UpColor}" />
+        <SolidColorBrush x:Key="DownBrush" Color="{StaticResource DownColor}" />
+        <SolidColorBrush x:Key="WarnBrush" Color="{StaticResource WarnColor}" />
+    </Styles.Resources>
+
+    <!-- Console line styles, chosen by the line's kind. -->
+
+    <Style Selector="TextBlock.console">
+        <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,DejaVu Sans Mono,monospace" />
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="TextWrapping" Value="NoWrap" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+
+    <Style Selector="TextBlock.console.info">
+        <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+    </Style>
+
+    <Style Selector="TextBlock.console.command">
+        <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <Style Selector="TextBlock.console.warning">
+        <Setter Property="Foreground" Value="{StaticResource WarnBrush}" />
+    </Style>
+
+    <Style Selector="TextBlock.console.error">
+        <Setter Property="Foreground" Value="{StaticResource DownBrush}" />
+    </Style>
+
+    <Style Selector="TextBlock.console.timestamp">
+        <Setter Property="Foreground" Value="#5A6068" />
+    </Style>
+
+    <!-- Section headings in the side panels. -->
+
+    <Style Selector="TextBlock.sectionHeading">
+        <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Margin" Value="0,8,0,4" />
+    </Style>
+
+    <Style Selector="Border.panel">
+        <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="4" />
+    </Style>
+
+    <!-- DataGrid defaults that suit a dense status table.
+         The clr-namespace declaration above registers the DataGrid assembly
+         with the XAML compiler, which is what makes these type names resolvable
+         in a standalone Styles file. Selectors stay unqualified. -->
+
+    <Style Selector="DataGrid">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="GridLinesVisibility" Value="Horizontal" />
+        <Setter Property="HorizontalGridLinesBrush" Value="#2A2E34" />
+        <Setter Property="RowBackground" Value="Transparent" />
+        <Setter Property="FontSize" Value="12" />
+    </Style>
+
+    <Style Selector="DataGridCell">
+        <Setter Property="Padding" Value="6,3" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+
+    <Style Selector="DataGridColumnHeader">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Padding" Value="5,3" />
+        <Setter Property="MinHeight" Value="0" />
+    </Style>
+
+    <!-- Tabs are navigation, not content: they should take the smallest space
+         that still reads clearly. The theme default is far larger than a dense
+         status panel can afford. -->
+
+    <Style Selector="TabItem">
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="Padding" Value="10,5" />
+        <Setter Property="MinHeight" Value="0" />
+    </Style>
+
+    <Style Selector="TabItem:selected">
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+</Styles>

@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+    configure)
+        # Ensure direwolf is available
+        if ! command -v direwolf >/dev/null 2>&1; then
+            echo "WARNING: direwolf not found on PATH. Install it for soundcard modem support:"
+            echo "  sudo apt install direwolf"
+        fi
+        ;;
+esac
+
+exit 0

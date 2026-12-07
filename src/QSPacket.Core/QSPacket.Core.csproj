@@ -1,0 +1,63 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>QSPacket.Core</RootNamespace>
+    <AssemblyName>QSPacket.Core</AssemblyName>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!--
+      Protocol engine: AX.25, KISS, NET/ROM, FBB forwarding, IL2P, DSP, FEC.
+
+      Keep the Packet.* versions in step. They release together off a single
+      tag, and mixing them causes silent breakage: Packet.Ax25.Sdl is versioned
+      separately and its guard enum must match the one the session machine was
+      generated against. See the note on that reference below.
+    -->
+    <PackageReference Include="Packet.Core" Version="0.54.0" />
+    <PackageReference Include="Packet.Ax25" Version="0.54.0" />
+
+    <!--
+      Packet.Ax25.Sdl is versioned independently, and the version matters.
+      Packet.Ax25 0.54.0 declares a dependency on Sdl 0.11.0. Pinning a newer
+      Sdl (0.13.2) lets NuGet upgrade it silently, and the newer guard enum has
+      values the session machine's binding table does not cover — which throws
+      SwitchExpressionException on guard ACGtNM201 and breaks every connect.
+      Sdl declares no dependencies of its own, so nothing warns about this.
+      Leave the version to Packet.Ax25 unless the session tests pass without it.
+    -->
+    <PackageReference Include="Packet.Ax25.Sdl" Version="0.11.0" />
+
+    <PackageReference Include="Packet.Ax25.Transport.Abstractions" Version="0.54.0" />
+    <PackageReference Include="Packet.Kiss" Version="0.54.0" />
+    <PackageReference Include="Packet.Kiss.Serial" Version="0.54.0" />
+    <PackageReference Include="Packet.NetRom" Version="0.54.0" />
+    <PackageReference Include="Packet.Fbb" Version="0.1.0" />
+    <PackageReference Include="M0LTE.Il2p" Version="0.3.0" />
+    <PackageReference Include="M0LTE.Dsp" Version="0.2.2" />
+    <PackageReference Include="M0LTE.Fec" Version="0.3.0" />
+  </ItemGroup>
+
+  <!--
+    LLM assistant: local GGUF inference via LLamaSharp.
+    The CPU backend is ~30 MB; a GPU backend (Cuda, Vulkan, Metal) can be
+    substituted by the sysop replacing the package reference. Both backends
+    expose the same LLamaSharp surface, so no code change is needed.
+
+    0.30.0 is the current pin and the reason every catalogue entry is installable:
+    0.22 added the Gemma 3 architecture and 0.24 the Qwen3 one. Its native
+    libraries are shared runtime assets under
+    LLamaSharpRuntimes/<rid>/native/{noavx,avx,avx2,avx512}/, which is why the
+    prune target in QSPacket.App.csproj filters by RID and SIMD level.
+  -->
+  <ItemGroup>
+    <PackageReference Include="LLamaSharp" Version="0.30.0" />
+    <PackageReference Include="LLamaSharp.Backend.Cpu" Version="0.30.0" />
+  </ItemGroup>
+
+</Project>

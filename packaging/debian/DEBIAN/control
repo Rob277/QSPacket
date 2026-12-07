@@ -1,0 +1,23 @@
+Package: qspacket
+Version: 0.1.0
+Section: hamradio
+Priority: optional
+Architecture: amd64
+Depends: libc6 (>= 2.31), libgomp1, libfontconfig1, libglib2.0-0t64 | libglib2.0-0,
+ libx11-6, libice6, libsm6, libxcursor1, libxi6, libxrandr2, direwolf (>= 1.8)
+Recommends: pulseaudio, alsa-utils
+Maintainer: QSPacket Project <qspacket@packet-radio.net>
+Description: Modern packet radio node and BBS
+ QSPacket is a cross-platform packet radio node with a desktop UI,
+ BBS, FBB mail forwarding, NET/ROM routing, and built-in Dire Wolf
+ soundcard modem support. It replaces a hardware TNC for most users.
+ .
+ Features:
+  * AX.25 connected-mode sessions over KISS serial/TCP and soundcard
+  * NET/ROM level-3 routing with NODES broadcast
+  * Full BBS with FBB-style commands and B2F forwarding
+  * Callsign/licence database for HF access gating
+  * Optional local LLM assistant (no network required)
+  * Pure RF by default — all internet bridges are off until enabled
+ .
+ Homepage: https://github.com/qspacket/qspacket

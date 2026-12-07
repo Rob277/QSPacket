@@ -1,0 +1,297 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:QSPacket.App.ViewModels"
+        xmlns:conv="using:QSPacket.App.Converters"
+        xmlns:dg="clr-namespace:Avalonia.Controls;assembly=Avalonia.Controls.DataGrid"
+        x:Class="QSPacket.App.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="QSPacket"
+        Width="1200" Height="780"
+        MinWidth="900" MinHeight="600"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource SurfaceBrush}">
+
+    <Window.Resources>
+        <conv:ConsoleLineBrushConverter x:Key="LineBrush" />
+        <conv:BoolToStateBrushConverter x:Key="StateBrush" />
+    </Window.Resources>
+
+    <DockPanel LastChildFill="True">
+
+        <!--   menu -->
+        <Menu DockPanel.Dock="Top" Background="{StaticResource PanelBrush}">
+            <MenuItem Header="_File">
+                <MenuItem Header="_Setup Wizard…" Command="{Binding OpenSetupWizardCommand}"
+                          ToolTip.Tip="Configure the node from scratch. Re-runnable at any time." />
+                <MenuItem Header="_Setup…" Command="{Binding OpenSetupMenuCommand}"
+                          ToolTip.Tip="Change individual settings" />
+                <Separator />
+                <MenuItem Header="_Save Configuration" Command="{Binding SaveConfigCommand}" />
+                <MenuItem Header="Reload Configuration" Command="{Binding ReloadConfigCommand}" />
+                <Separator />
+                <MenuItem Header="E_xit" Click="OnExitClick" />
+            </MenuItem>
+
+            <MenuItem Header="_View">
+                <MenuItem Header="_Clear Console" Command="{Binding ClearConsoleCommand}" />
+            </MenuItem>
+
+            <MenuItem Header="_Help">
+                <MenuItem Header="_About" Command="{Binding ShowAboutCommand}" />
+            </MenuItem>
+        </Menu>
+
+        <!--   status bar -->
+        <Border DockPanel.Dock="Bottom"
+                Background="{StaticResource PanelBrush}"
+                BorderBrush="{StaticResource BorderBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="10,5">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Grid.Column="0"
+                           Text="{Binding State.StatusLine}"
+                           Foreground="{StaticResource MutedBrush}"
+                           FontSize="11.5"
+                           VerticalAlignment="Center" />
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14">
+                    <TextBlock Text="{Binding StatusMessage}"
+                               Foreground="{StaticResource AccentBrush}"
+                               FontSize="11.5"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!--   command entry -->
+        <Border DockPanel.Dock="Bottom"
+                Background="{StaticResource PanelBrush}"
+                BorderBrush="{StaticResource BorderBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="8">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                <TextBlock Grid.Column="0" Text="&gt;"
+                           Foreground="{StaticResource AccentBrush}"
+                           FontFamily="Cascadia Mono,Consolas,monospace"
+                           FontSize="14" FontWeight="Bold"
+                           VerticalAlignment="Center"
+                           Margin="4,0,8,0" />
+
+                <TextBox Grid.Column="1"
+                         x:Name="CommandBox"
+                         Text="{Binding CommandInput}"
+                         PlaceholderText="Type a command or 'open ports' — HELP for commands, ↑ for history"
+                         FontFamily="Cascadia Mono,Consolas,monospace"
+                         FontSize="13"
+                         Background="#1B1D21"
+                         BorderBrush="{StaticResource BorderBrush}"
+                         KeyDown="OnCommandKeyDown" />
+
+                <Button Grid.Column="2" Content="Send"
+                        Command="{Binding SendCommandCommand}"
+                        Margin="8,0,0,0"
+                        MinWidth="72" />
+
+                <Button Grid.Column="3" Content="Clear"
+                        Command="{Binding ClearConsoleCommand}"
+                        Margin="6,0,0,0"
+                        MinWidth="72" />
+            </Grid>
+        </Border>
+
+        <!--   body -->
+        <Grid ColumnDefinitions="260,4,*,4,380" Margin="8">
+
+            <!--   left: live tables -->
+            <Border Grid.Column="0" Classes="panel">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="10">
+                    <StackPanel Spacing="2">
+
+                        <TextBlock Classes="sectionHeading" Text="NODE" />
+                        <TextBlock Text="{Binding State.NodeCall, FallbackValue='(not configured)'}"
+                                   Foreground="{StaticResource TextBrush}"
+                                   FontSize="15" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding State.NodeAlias}"
+                                   Foreground="{StaticResource MutedBrush}"
+                                   FontSize="12" />
+                        <TextBlock Text="{Binding State.Locator}"
+                                   Foreground="{StaticResource MutedBrush}"
+                                   FontSize="11" />
+
+                        <TextBlock Classes="sectionHeading" Text="PORTS" />
+                        <ItemsControl ItemsSource="{Binding State.Ports}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,2">
+                                        <Ellipse Grid.Column="0"
+                                                 Width="8" Height="8"
+                                                 Fill="{Binding IsActive, Converter={StaticResource StateBrush}}"
+                                                 VerticalAlignment="Center"
+                                                 Margin="0,0,7,0" />
+                                        <TextBlock Grid.Column="1"
+                                                   Text="{Binding Id}"
+                                                   Foreground="{StaticResource TextBrush}"
+                                                   FontSize="12"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="2"
+                                                   Text="{Binding FramesRx}"
+                                                   Foreground="{StaticResource MutedBrush}"
+                                                   FontSize="11" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Classes="sectionHeading" Text="COUNTS" />
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,1">
+                            <TextBlock Grid.Column="0" Text="Nodes" Foreground="{StaticResource MutedBrush}" FontSize="12" />
+                            <TextBlock Grid.Column="1" Text="{Binding State.NodeCount}" Foreground="{StaticResource TextBrush}" FontSize="12" />
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,1">
+                            <TextBlock Grid.Column="0" Text="Routes" Foreground="{StaticResource MutedBrush}" FontSize="12" />
+                            <TextBlock Grid.Column="1" Text="{Binding State.RouteCount}" Foreground="{StaticResource TextBrush}" FontSize="12" />
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,1">
+                            <TextBlock Grid.Column="0" Text="Links" Foreground="{StaticResource MutedBrush}" FontSize="12" />
+                            <TextBlock Grid.Column="1" Text="{Binding State.LinkCount}" Foreground="{StaticResource TextBrush}" FontSize="12" />
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,1">
+                            <TextBlock Grid.Column="0" Text="Heard" Foreground="{StaticResource MutedBrush}" FontSize="12" />
+                            <TextBlock Grid.Column="1" Text="{Binding State.MheardCount}" Foreground="{StaticResource TextBrush}" FontSize="12" />
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,1">
+                            <TextBlock Grid.Column="0" Text="Frames TX" Foreground="{StaticResource MutedBrush}" FontSize="12" />
+                            <TextBlock Grid.Column="1" Text="{Binding State.TotalFramesTx}" Foreground="{StaticResource TextBrush}" FontSize="12" />
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,1">
+                            <TextBlock Grid.Column="0" Text="Frames RX" Foreground="{StaticResource MutedBrush}" FontSize="12" />
+                            <TextBlock Grid.Column="1" Text="{Binding State.TotalFramesRx}" Foreground="{StaticResource TextBrush}" FontSize="12" />
+                        </Grid>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <GridSplitter Grid.Column="1" Background="Transparent" />
+
+            <!--   console -->
+            <Border Grid.Column="2" Classes="panel">
+                <DockPanel>
+                    <Border DockPanel.Dock="Top"
+                            Background="#1F2226"
+                            BorderBrush="{StaticResource BorderBrush}"
+                            BorderThickness="0,0,0,1"
+                            Padding="10,6">
+                        <TextBlock Text="Console"
+                                   Foreground="{StaticResource MutedBrush}"
+                                   FontSize="11.5"
+                                   FontWeight="SemiBold" />
+                    </Border>
+
+                    <!-- A single read-only text surface supports selection across
+                         lines and the standard platform copy shortcuts. -->
+                    <TextBox x:Name="ConsoleOutput"
+                             Text="{Binding OutputText, Mode=OneWay}"
+                             IsReadOnly="True"
+                             AcceptsReturn="True"
+                             TextWrapping="NoWrap"
+                             FontFamily="monospace"
+                             Padding="10"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto"
+                             ScrollViewer.HorizontalScrollBarVisibility="Auto" />
+                </DockPanel>
+            </Border>
+
+            <GridSplitter Grid.Column="3" Background="Transparent" />
+
+            <!--   right: node tables -->
+            <Border Grid.Column="4" Classes="panel">
+                <TabControl Padding="0" SelectedIndex="{Binding SelectedTableIndex, Mode=TwoWay}">
+                    <TabItem Header="Nodes">
+                        <dg:DataGrid ItemsSource="{Binding State.Nodes}" IsReadOnly="True"
+                                  CanUserResizeColumns="True">
+                            <dg:DataGrid.Columns>
+                                <dg:DataGridTextColumn Header="Call" Binding="{Binding Callsign}" Width="105" />
+                                <dg:DataGridTextColumn Header="Alias" Binding="{Binding Alias}" Width="90" />
+                                <dg:DataGridTextColumn Header="Qual" Binding="{Binding Quality}" Width="70" />
+                                <dg:DataGridTextColumn Header="Rts" Binding="{Binding RouteCount}" Width="*" />
+                            </dg:DataGrid.Columns>
+                        </dg:DataGrid>
+                    </TabItem>
+
+                    <TabItem Header="Routes">
+                        <dg:DataGrid ItemsSource="{Binding State.Routes}" IsReadOnly="True">
+                            <dg:DataGrid.Columns>
+                                <dg:DataGridTextColumn Header="Dest" Binding="{Binding DestinationCall}" Width="105" />
+                                <dg:DataGridTextColumn Header="Via" Binding="{Binding NeighbourCall}" Width="105" />
+                                <dg:DataGridTextColumn Header="Qual" Binding="{Binding Quality}" Width="70" />
+                                <dg:DataGridTextColumn Header="Port" Binding="{Binding Port}" Width="60" />
+                                <dg:DataGridTextColumn Header="Age" Binding="{Binding Obsolescence}" Width="*" />
+                            </dg:DataGrid.Columns>
+                        </dg:DataGrid>
+                    </TabItem>
+
+                    <TabItem Header="Heard">
+                        <dg:DataGrid ItemsSource="{Binding State.Mheard}" IsReadOnly="True">
+                            <dg:DataGrid.Columns>
+                                <dg:DataGridTextColumn Header="Call" Binding="{Binding Call}" Width="105" />
+                                <dg:DataGridTextColumn Header="Port" Binding="{Binding Port}" Width="60" />
+                                <dg:DataGridTextColumn Header="Heard" Binding="{Binding LastHeard}" Width="90" />
+                                <dg:DataGridTextColumn Header="Frames" Binding="{Binding FrameCount}" Width="75" />
+                                <dg:DataGridTextColumn Header="Signal" Binding="{Binding Signal}" Width="*" />
+                            </dg:DataGrid.Columns>
+                        </dg:DataGrid>
+                    </TabItem>
+
+                    <TabItem Header="Links">
+                        <dg:DataGrid ItemsSource="{Binding State.Links}" IsReadOnly="True">
+                            <dg:DataGrid.Columns>
+                                <dg:DataGridTextColumn Header="Remote" Binding="{Binding RemoteCall}" Width="105" />
+                                <dg:DataGridTextColumn Header="Port" Binding="{Binding Port}" Width="60" />
+                                <dg:DataGridTextColumn Header="State" Binding="{Binding State}" Width="110" />
+                                <dg:DataGridTextColumn Header="Out" Binding="{Binding Outstanding}" Width="*" />
+                            </dg:DataGrid.Columns>
+                        </dg:DataGrid>
+                    </TabItem>
+
+                    <TabItem Header="Warnings">
+                        <dg:DataGrid ItemsSource="{Binding State.Warnings}" IsReadOnly="True">
+                            <dg:DataGrid.Columns>
+                                <dg:DataGridTextColumn Header="Level" Binding="{Binding Severity}" Width="85" />
+                                <dg:DataGridTextColumn Header="Where" Binding="{Binding Where}" Width="80" />
+                                <dg:DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*" />
+                            </dg:DataGrid.Columns>
+                        </dg:DataGrid>
+                    </TabItem>
+
+                    <TabItem Header="Unmapped">
+                        <dg:DataGrid ItemsSource="{Binding State.Unmapped}" IsReadOnly="True">
+                            <dg:DataGrid.Columns>
+                                <dg:DataGridTextColumn Header="Line" Binding="{Binding LineNumber}" Width="65" />
+                                <dg:DataGridTextColumn Header="Scope" Binding="{Binding Scope}" Width="90" />
+                                <dg:DataGridTextColumn Header="Directive" Binding="{Binding Text}" Width="*" />
+                            </dg:DataGrid.Columns>
+                        </dg:DataGrid>
+                    </TabItem>
+
+                    <TabItem Header="Ports">
+                        <dg:DataGrid ItemsSource="{Binding State.Ports}" IsReadOnly="True">
+                            <dg:DataGrid.Columns>
+                                <dg:DataGridTextColumn Header="#" Binding="{Binding PortNum}" Width="40" />
+                                <dg:DataGridTextColumn Header="Name" Binding="{Binding Id}" Width="100" />
+                                <dg:DataGridTextColumn Header="State" Binding="{Binding State}" Width="60" />
+                                <dg:DataGridTextColumn Header="TX" Binding="{Binding FramesTx}" Width="55" />
+                                <dg:DataGridTextColumn Header="RX" Binding="{Binding FramesRx}" Width="55" />
+                                <dg:DataGridTextColumn Header="Reason" Binding="{Binding StatusMessage}" Width="*" />
+                            </dg:DataGrid.Columns>
+                        </dg:DataGrid>
+                    </TabItem>
+                </TabControl>
+            </Border>
+        </Grid>
+    </DockPanel>
+</Window>

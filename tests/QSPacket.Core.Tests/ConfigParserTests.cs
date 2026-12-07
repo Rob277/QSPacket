@@ -1,0 +1,917 @@
+using QSPacket.Core.Config;
+using Xunit;
+
+namespace QSPacket.Core.Tests;
+
+/// <summary>
+/// The config parser's most important property is that it never loses a sysop's
+/// work. These tests hold that line.
+/// </summary>
+public class ConfigParserTests
+{
+    private readonly ConfigParser _parser = new();
+
+    // ------------------------------------------------------- round-trip safety
+
+    /// <summary>
+    /// Loading and saving without changes must reproduce the file exactly.
+    /// If this fails, opening a config in the UI and saving it silently
+    /// rewrites the sysop's file, which is unacceptable.
+    /// </summary>
+    [Fact]
+    public void LoadThenSave_ReproducesTheFileExactly()
+    {
+        const string original = """
+            ; My node configuration
+            NODECALL=W4RSW-7
+            NODEALIAS=W4RSW
+            LOCATOR=FN20
+
+            ; The VHF port
+            PORT
+            PORTNUM=1
+            ID=VHF Port
+            TYPE=ASYNC
+            PROTOCOL=KISS
+            COMPORT=COM1
+            SPEED=9600
+            QUALITY=200
+            ENDPORT
+
+            APPLICATION 1,W4RSW-1,BBS
+            """;
+
+        var config = _parser.Parse(original);
+        string result = _parser.Serialize(config);
+
+        Assert.Equal(Normalize(original), Normalize(result));
+    }
+
+    /// <summary>
+    /// Directives QSPacket does not model must survive a save. A BPQ config
+    /// contains many settings we do not implement yet; dropping them would
+    /// break a working node.
+    /// </summary>
+    [Fact]
+    public void UnknownDirectives_ArePreserved()
+    {
+        const string original = """
+            NODECALL=W4RSW-7
+            CTEXT=Welcome to the node
+            BTINTERVAL=60
+            IDINTERVAL=10
+            L2COMPRESS=1
+            MAXLINKS=32
+            """;
+
+        var config = _parser.Parse(original);
+        string result = _parser.Serialize(config);
+
+        Assert.Contains("CTEXT=Welcome to the node", result);
+        Assert.Contains("BTINTERVAL=60", result);
+        Assert.Contains("IDINTERVAL=10", result);
+        Assert.Contains("L2COMPRESS=1", result);
+        Assert.Contains("MAXLINKS=32", result);
+    }
+
+    [Fact]
+    public void UnknownPortDirectives_ArePreserved()
+    {
+        const string original = """
+            PORT
+            PORTNUM=1
+            ID=HF Port
+            TYPE=ASYNC
+            COMPORT=COM3
+            RADIO=ICOM7300
+            SLOWDCD=1
+            HAMLIB=4532
+            ENDPORT
+            """;
+
+        var config = _parser.Parse(original);
+        string result = _parser.Serialize(config);
+
+        Assert.Contains("RADIO=ICOM7300", result);
+        Assert.Contains("SLOWDCD=1", result);
+        Assert.Contains("HAMLIB=4532", result);
+    }
+
+    [Fact]
+    public void Comments_ArePreserved()
+    {
+        const string original = """
+            ; This explains why the port is set up this way
+            NODECALL=W4RSW-7
+
+            ; Another comment
+            PORT
+            PORTNUM=1
+            ID=Test
+            ENDPORT
+            """;
+
+        var config = _parser.Parse(original);
+        string result = _parser.Serialize(config);
+
+        Assert.Contains("; This explains why the port is set up this way", result);
+        Assert.Contains("; Another comment", result);
+    }
+
+    /// <summary>
+    /// A changed value must be written, and unchanged lines around it must be
+    /// left alone.
+    /// </summary>
+    [Fact]
+    public void ChangedValue_IsWritten_AndNeighboursAreUntouched()
+    {
+        const string original = """
+            NODECALL=W4RSW-7
+            NODEALIAS=W4RSW
+            LOCATOR=FN20
+            """;
+
+        var config = _parser.Parse(original);
+        config.NodeAlias = "NEWALI";
+
+        string result = _parser.Serialize(config);
+
+        Assert.Contains("NODEALIAS=NEWALI", result);
+        Assert.Contains("NODECALL=W4RSW-7", result);
+        Assert.Contains("LOCATOR=FN20", result);
+        Assert.DoesNotContain("NODEALIAS=W4RSW", result);
+    }
+
+    [Fact]
+    public void TrailingCommentOnADirective_IsPreserved()
+    {
+        const string original = "NODECALL=W4RSW-7   ; primary node callsign";
+
+        var config = _parser.Parse(original);
+        Assert.Equal("W4RSW-7", config.NodeCall);
+
+        string result = _parser.Serialize(config);
+        Assert.Contains("NODECALL=W4RSW-7   ; primary node callsign", result);
+    }
+
+    [Fact]
+    public void CrlfLineEndings_ArePreserved()
+    {
+        string original = "NODECALL=W4RSW-7\r\nNODEALIAS=W4RSW\r\n";
+
+        var config = _parser.Parse(original);
+        string result = _parser.Serialize(config);
+
+        Assert.Contains("\r\n", result);
+        Assert.Equal(original, result);
+    }
+
+    [Fact]
+    public void FileWithoutTrailingNewline_StaysWithoutOne()
+    {
+        const string original = "NODECALL=W4RSW-7";
+
+        var config = _parser.Parse(original);
+        string result = _parser.Serialize(config);
+
+        Assert.Equal(original, result);
+        Assert.False(result.EndsWith('\n'));
+    }
+
+    // ------------------------------------------------------ Pure RF by default
+
+    /// <summary>
+    /// Every network bridge must default to off. This is the single most
+    /// important safety property of the whole application: a freshly installed
+    /// node must not reach the internet until its operator says so.
+    /// </summary>
+    [Fact]
+    public void EveryNetworkBridge_DefaultsToOff()
+    {
+        var config = new QspacketConfig();
+
+        Assert.False(config.AprsIsGateEnabled);
+        Assert.False(config.InternetGatewayEnabled);
+        Assert.False(config.WinlinkRmsEnabled);
+        Assert.False(config.DxClusterEnabled);
+        Assert.False(config.NodeMapEnabled);
+        Assert.False(config.SnmpEnabled);
+        Assert.False(config.AxipUdpEnabled);
+        Assert.False(config.TelnetEnabled);
+    }
+
+    [Fact]
+    public void EveryNetworkBridge_DefaultsToOff_WhenParsingAnEmptyConfig()
+    {
+        var config = _parser.Parse("");
+
+        Assert.False(config.AprsIsGateEnabled);
+        Assert.False(config.InternetGatewayEnabled);
+        Assert.False(config.WinlinkRmsEnabled);
+        Assert.False(config.DxClusterEnabled);
+        Assert.False(config.NodeMapEnabled);
+        Assert.False(config.SnmpEnabled);
+        Assert.False(config.AxipUdpEnabled);
+        Assert.False(config.TelnetEnabled);
+    }
+
+    /// <summary>Network access for callsign data must also be opt-in.</summary>
+    [Fact]
+    public void CallsignDatabase_DefaultsToNoNetworkAccess()
+    {
+        var config = new QspacketConfig();
+
+        Assert.Equal(CallsignDbMode.CacheOnly, config.CallsignDbMode);
+        Assert.False(config.CallsignDbAutoRefreshEnabled);
+        Assert.False(config.CallsignDbOnDemandLookupEnabled);
+    }
+
+    [Fact]
+    public void LlmAssistant_DefaultsToDisabled()
+    {
+        var config = new QspacketConfig();
+        Assert.False(config.LlmEnabled);
+    }
+
+    [Fact]
+    public void NetRomOnHf_DefaultsToOff()
+    {
+        var config = new QspacketConfig();
+        Assert.False(config.NetRomOnHfEnabled);
+    }
+
+    /// <summary>
+    /// A missing config file is a first run, not a failure: it yields defaults
+    /// and an informational note, never an exception.
+    /// </summary>
+    [Fact]
+    public void MissingFile_YieldsDefaults_WithoutThrowing()
+    {
+        var config = _parser.ParseFile(Path.Combine(Path.GetTempPath(), "qspacket-does-not-exist.cfg"));
+
+        Assert.Empty(config.Ports);
+        Assert.False(config.AprsIsGateEnabled);
+        Assert.Contains(config.Diagnostics, d => d.Severity == DiagnosticSeverity.Info);
+    }
+
+    // ------------------------------------------------------------- boolean forms
+
+    [Theory]
+    [InlineData("1", true)]
+    [InlineData("0", false)]
+    [InlineData("Y", true)]
+    [InlineData("N", false)]
+    [InlineData("YES", true)]
+    [InlineData("NO", false)]
+    [InlineData("TRUE", true)]
+    [InlineData("FALSE", false)]
+    [InlineData("ON", true)]
+    [InlineData("OFF", false)]
+    public void BooleanForms_AreAccepted(string text, bool expected)
+    {
+        var config = _parser.Parse($"APRSISGATE={text}");
+        Assert.Equal(expected, config.AprsIsGateEnabled);
+    }
+
+    /// <summary>
+    /// An unrecognised value for a bridge setting must fail closed. If a sysop
+    /// writes something we do not understand, the bridge stays off.
+    /// </summary>
+    [Theory]
+    [InlineData("MAYBE")]
+    [InlineData("")]
+    [InlineData("2")]
+    [InlineData("enabled?")]
+    public void UnrecognisedBoolean_FailsClosed(string text)
+    {
+        var config = _parser.Parse($"APRSISGATE={text}");
+        Assert.False(config.AprsIsGateEnabled);
+    }
+
+    // --------------------------------------------------------------------- ports
+
+    [Fact]
+    public void Ports_AreParsed_WithAllSettings()
+    {
+        const string text = """
+            PORT
+            PORTNUM=2
+            ID=HF 40m
+            TYPE=ASYNC
+            PROTOCOL=KISS
+            COMPORT=COM3
+            SPEED=4800
+            QUALITY=180
+            MAXFRAME=2
+            TXDELAY=300
+            SLOTTIME=120
+            PERSIST=128
+            TXTAIL=10
+            FULLDUP=0
+            BAND=Hf
+            ENDPORT
+            """;
+
+        var config = _parser.Parse(text);
+        var port = Assert.Single(config.Ports);
+
+        Assert.Equal(2, port.PortNum);
+        Assert.Equal("HF 40m", port.Id);
+        Assert.Equal("ASYNC", port.Type);
+        Assert.Equal("KISS", port.Protocol);
+        Assert.Equal("COM3", port.ComPort);
+        Assert.Equal(4800, port.BaudRate);
+        Assert.Equal(180, port.Quality);
+        Assert.Equal(2, port.MaxFrame);
+        Assert.Equal(300, port.TxDelay);
+        Assert.Equal(120, port.SlotTime);
+        Assert.Equal(128, port.Persist);
+        Assert.Equal(10, port.TxTail);
+        Assert.False(port.FullDuplex);
+        Assert.Equal(PortBand.Hf, port.Band);
+    }
+
+    /// <summary>BPQ spells the serial speed SPEED; some configs use BAUDRATE.</summary>
+    [Fact]
+    public void BaudRate_AcceptsBothSpellings()
+    {
+        var a = _parser.Parse("PORT\nPORTNUM=1\nSPEED=9600\nENDPORT");
+        Assert.Equal(9600, a.Ports[0].BaudRate);
+
+        var b = _parser.Parse("PORT\nPORTNUM=1\nBAUDRATE=19200\nENDPORT");
+        Assert.Equal(19200, b.Ports[0].BaudRate);
+    }
+
+    /// <summary>
+    /// The previous implementation accepted SPEED in the parser but never wrote
+    /// it back, so saving silently lost the serial speed. This test holds that
+    /// regression closed.
+    /// </summary>
+    [Fact]
+    public void BaudRate_SurvivesARoundTrip()
+    {
+        const string text = "PORT\nPORTNUM=1\nID=Test\nSPEED=9600\nENDPORT";
+
+        var config = _parser.Parse(text);
+        string result = _parser.Serialize(config);
+
+        Assert.Contains("SPEED=9600", result);
+    }
+
+    [Fact]
+    public void PortsWithoutNumbers_GetSequentialDefaults()
+    {
+        const string text = """
+            PORT
+            ID=First
+            ENDPORT
+            PORT
+            ID=Second
+            ENDPORT
+            """;
+
+        var config = _parser.Parse(text);
+
+        Assert.Equal(1, config.Ports[0].PortNum);
+        Assert.Equal(2, config.Ports[1].PortNum);
+    }
+
+    [Fact]
+    public void DuplicatePortNumbers_AreReportedAsAnError()
+    {
+        const string text = """
+            PORT
+            PORTNUM=1
+            ID=A
+            ENDPORT
+            PORT
+            PORTNUM=1
+            ID=B
+            ENDPORT
+            """;
+
+        var config = _parser.Parse(text);
+
+        Assert.Contains(config.Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error && d.Message.Contains("Port number 1"));
+    }
+
+    /// <summary>
+    /// An unstated band is treated as HF, which is the safe default. The sysop
+    /// is told, because it silently restricts who can connect.
+    /// </summary>
+    [Fact]
+    public void UnstatedBand_WarnsAndDefaultsToUnknown()
+    {
+        var config = _parser.Parse("PORT\nPORTNUM=1\nID=Test\nENDPORT");
+
+        Assert.Equal(PortBand.Unknown, config.Ports[0].Band);
+        Assert.Contains(config.Ports[0].Diagnostics,
+            d => d.Message.Contains("no BAND set"));
+    }
+
+    [Fact]
+    public void UnknownBandValue_WarnsAndKeepsTheOldValue()
+    {
+        var config = _parser.Parse("PORT\nPORTNUM=1\nBAND=SixMetres\nENDPORT");
+
+        Assert.Equal(PortBand.Unknown, config.Ports[0].Band);
+        Assert.Contains(config.Ports[0].Diagnostics, d => d.Message.Contains("Unknown BAND"));
+    }
+
+    [Fact]
+    public void InvalidNumber_WarnsRatherThanThrowing()
+    {
+        var config = _parser.Parse("PORT\nPORTNUM=1\nQUALITY=notanumber\nENDPORT");
+
+        Assert.Null(config.Ports[0].Quality);
+        Assert.Contains(config.Ports[0].Diagnostics, d => d.Message.Contains("Invalid QUALITY"));
+    }
+
+    [Fact]
+    public void InvalidPortNum_IsAnError()
+    {
+        var config = _parser.Parse("PORT\nPORTNUM=abc\nENDPORT");
+
+        Assert.Contains(config.Ports[0].Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    // -------------------------------------------------------------- access lists
+
+    [Fact]
+    public void PerPortAccessLists_AreParsed()
+    {
+        const string text = """
+            PORT
+            PORTNUM=1
+            BAND=Hf
+            ALLOWRESTRICTEDCLASSES=1
+            ALLOWCALLS=W1ABC,KD9XYZ
+            DENYCALLS=KC0BAD
+            ENDPORT
+            """;
+
+        var config = _parser.Parse(text);
+        var port = config.Ports[0];
+
+        Assert.True(port.AllowRestrictedClasses);
+        Assert.Equal(["W1ABC", "KD9XYZ"], port.AllowCallsigns);
+        Assert.Equal(["KC0BAD"], port.DenyCallsigns);
+    }
+
+    [Fact]
+    public void AccessLists_AreNormalisedToUpperCaseAndDeduplicated()
+    {
+        var config = _parser.Parse(
+            "PORT\nPORTNUM=1\nALLOWCALLS=w1abc,W1ABC,W1ABC\nENDPORT");
+
+        Assert.Equal(["W1ABC"], config.Ports[0].AllowCallsigns);
+    }
+
+    // --------------------------------------------------------------- applications
+
+    [Fact]
+    public void Applications_AreParsed()
+    {
+        const string text = "APPLICATION 1,W4RSW-1,BBS\nAPPLICATION 2,W4RSW-2,CHAT";
+
+        var config = _parser.Parse(text);
+
+        Assert.Equal(2, config.Applications.Count);
+        Assert.Equal(1, config.Applications[0].ApplNum);
+        Assert.Equal("W4RSW-1", config.Applications[0].Callsign);
+        Assert.Equal("BBS", config.Applications[0].Alias);
+        Assert.Equal("CHAT", config.Applications[1].Alias);
+    }
+
+    [Fact]
+    public void MalformedApplication_ReportsAnError()
+    {
+        var config = _parser.Parse("APPLICATION notanumber,CALL,ALIAS");
+
+        Assert.Contains(config.Applications[0].Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void ApplicationWithoutACallsign_Warns()
+    {
+        var config = _parser.Parse("APPLICATION 1");
+
+        Assert.Contains(config.Applications[0].Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Warning);
+    }
+
+    // ------------------------------------------------------------------ comments
+
+    [Fact]
+    public void BlockComments_AreSkipped()
+    {
+        const string text = """
+            /* this is
+               a block comment */
+            NODECALL=W4RSW-7
+            """;
+
+        var config = _parser.Parse(text);
+        Assert.Equal("W4RSW-7", config.NodeCall);
+    }
+
+    [Fact]
+    public void UnterminatedBlockComment_Warns()
+    {
+        var config = _parser.Parse("/* never closed\nNODECALL=W4RSW-7");
+
+        Assert.Contains(config.Diagnostics,
+            d => d.Message.Contains("Unterminated"));
+    }
+
+    [Fact]
+    public void HashComments_AreSupported()
+    {
+        var config = _parser.Parse("# a comment\nNODECALL=W4RSW-7");
+        Assert.Equal("W4RSW-7", config.NodeCall);
+    }
+
+    // ---------------------------------------------------------------- validation
+
+    [Fact]
+    public void MissingNodeCall_Warns()
+    {
+        var config = _parser.Parse("NODEALIAS=TEST");
+        Assert.Contains(config.Diagnostics, d => d.Message.Contains("NODECALL is not set"));
+    }
+
+    [Fact]
+    public void InvalidNodeCall_IsAnError()
+    {
+        var config = _parser.Parse("NODECALL=NOT!!VALID");
+        Assert.Contains(config.Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error && d.Message.Contains("valid callsign"));
+    }
+
+    [Fact]
+    public void OverlongNodeAlias_Warns()
+    {
+        var config = _parser.Parse("NODECALL=W4RSW-7\nNODEALIAS=TOOLONGALIAS");
+        Assert.Contains(config.Diagnostics, d => d.Message.Contains("longer than the 6 characters"));
+    }
+
+    [Fact]
+    public void NetRomOnHfWithAnHfPort_Warns()
+    {
+        var config = _parser.Parse("""
+            NODECALL=W4RSW-7
+            NETROMONHF=1
+            PORT
+            PORTNUM=1
+            BAND=Hf
+            ENDPORT
+            """);
+
+        Assert.True(config.NetRomOnHfEnabled);
+        Assert.Contains(config.Diagnostics, d => d.Message.Contains("NETROMONHF is enabled"));
+    }
+
+    [Fact]
+    public void CacheWithLookupButLookupDisabled_IsExplained()
+    {
+        var config = _parser.Parse("CALLSIGNDBMODE=CacheWithLookup");
+
+        Assert.Contains(config.Diagnostics, d => d.Message.Contains("lookups will never happen"));
+    }
+
+    [Fact]
+    public void LlmEnabledWithoutAModel_IsExplainedAtInfoLevel()
+    {
+        var config = _parser.Parse("LLMENABLED=1");
+
+        Assert.True(config.LlmEnabled);
+
+        // No model installed is a normal state: the node and its commands
+        // work without one, so this must not read as a fault.
+        var diagnostic = Assert.Single(
+            config.Diagnostics, d => d.Message.Contains("no LLMMODEL path"));
+        Assert.Equal(DiagnosticSeverity.Info, diagnostic.Severity);
+    }
+
+    [Fact]
+    public void UnknownCallsignDbMode_WarnsAndKeepsTheDefault()
+    {
+        var config = _parser.Parse("CALLSIGNDBMODE=SomethingElse");
+
+        Assert.Equal(CallsignDbMode.CacheOnly, config.CallsignDbMode);
+        Assert.Contains(config.Diagnostics, d => d.Message.Contains("Unknown CALLSIGNDBMODE"));
+    }
+
+    // ------------------------------------------------------------------- writing
+
+    /// <summary>
+    /// A config created from scratch has no layout, so it is written in
+    /// canonical form with every setting stated explicitly.
+    /// </summary>
+    [Fact]
+    public void FreshConfig_IsWrittenCanonically()
+    {
+        var config = new QspacketConfig
+        {
+            NodeCall = "W4RSW-7",
+            NodeAlias = "W4RSW",
+            Locator = "FN20",
+        };
+
+        string result = _parser.Serialize(config);
+
+        Assert.Contains("NODECALL=W4RSW-7", result);
+        Assert.Contains("NODEALIAS=W4RSW", result);
+        Assert.Contains("LOCATOR=FN20", result);
+
+        // Every bridge must be stated explicitly as off, not omitted.
+        Assert.Contains("APRSISGATE=0", result);
+        Assert.Contains("INTERNETGATEWAY=0", result);
+        Assert.Contains("WINLINKRMS=0", result);
+        Assert.Contains("DXCLUSTER=0", result);
+        Assert.Contains("NODEMAP=0", result);
+        Assert.Contains("SNMP=0", result);
+        Assert.Contains("AXIPUDP=0", result);
+    }
+
+    [Fact]
+    public void FreshConfig_RoundTrips()
+    {
+        var config = new QspacketConfig
+        {
+            NodeCall = "W4RSW-7",
+            NodeAlias = "W4RSW",
+            Ports =
+            [
+                new PortConfig
+                {
+                    PortNum = 1,
+                    Id = "VHF",
+                    Band = PortBand.VhfUhf,
+                    BaudRate = 9600,
+                    Quality = 200,
+                }
+            ],
+            Applications = [new ApplicationConfig { ApplNum = 1, Callsign = "W4RSW-1", Alias = "BBS" }],
+        };
+
+        string first = _parser.Serialize(config);
+        var reparsed = _parser.Parse(first);
+        string second = _parser.Serialize(reparsed);
+
+        Assert.Equal(first, second);
+        Assert.Equal("W4RSW-7", reparsed.NodeCall);
+        Assert.Single(reparsed.Ports);
+        Assert.Equal(9600, reparsed.Ports[0].BaudRate);
+        Assert.Equal(PortBand.VhfUhf, reparsed.Ports[0].Band);
+        Assert.Single(reparsed.Applications);
+    }
+
+    /// <summary>
+    /// A new port added after loading must be appended without disturbing the
+    /// existing content.
+    /// </summary>
+    [Fact]
+    public void AddingAPort_PreservesExistingContent()
+    {
+        const string original = """
+            NODECALL=W4RSW-7
+            ; keep me
+            PORT
+            PORTNUM=1
+            ID=Existing
+            ENDPORT
+            """;
+
+        var config = _parser.Parse(original);
+        config.Ports.Add(new PortConfig
+        {
+            PortNum = 2,
+            Id = "New",
+            Band = PortBand.VhfUhf,
+        });
+
+        string result = _parser.Serialize(config);
+
+        Assert.Contains("; keep me", result);
+        Assert.Contains("ID=Existing", result);
+        Assert.Contains("ID=New", result);
+        Assert.Contains("PORTNUM=2", result);
+    }
+
+    [Fact]
+    public void RemovingAPort_RemovesItsBlock()
+    {
+        const string original = """
+            PORT
+            PORTNUM=1
+            ID=Keep
+            ENDPORT
+            PORT
+            PORTNUM=2
+            ID=Remove
+            ENDPORT
+            """;
+
+        var config = _parser.Parse(original);
+        config.Ports.RemoveAll(p => p.PortNum == 2);
+
+        string result = _parser.Serialize(config);
+
+        Assert.Contains("ID=Keep", result);
+        Assert.DoesNotContain("ID=Remove", result);
+    }
+
+    // -------------------------------------------------------------- layout model
+
+    [Fact]
+    public void Layout_RecordsEveryLine()
+    {
+        const string text = """
+            NODECALL=W4RSW-7
+
+            PORT
+            PORTNUM=1
+            ENDPORT
+            """;
+
+        var config = _parser.Parse(text);
+
+        Assert.NotEmpty(config.Layout.Entries);
+        Assert.Contains(config.Layout.Entries, e => e.Kind == LayoutEntryKind.GlobalDirective);
+        Assert.Contains(config.Layout.Entries, e => e.Kind == LayoutEntryKind.PortStart);
+        Assert.Contains(config.Layout.Entries, e => e.Kind == LayoutEntryKind.PortDirective);
+        Assert.Contains(config.Layout.Entries, e => e.Kind == LayoutEntryKind.PortEnd);
+        Assert.Contains(config.Layout.Entries, e => e.Kind == LayoutEntryKind.Preserved);
+    }
+
+    [Fact]
+    public void Diagnostics_CarryLineNumbers()
+    {
+        var config = _parser.Parse("NODECALL=W4RSW-7\n\nPORT\nPORTNUM=1\nQUALITY=bad\nENDPORT");
+
+        var portDiag = config.Ports[0].Diagnostics.First(d => d.Message.Contains("Invalid QUALITY"));
+        Assert.Equal(5, portDiag.LineNumber);
+    }
+
+    /// <summary>Normalises line endings so the assertion is about content.</summary>
+    private static string Normalize(string text) =>
+        text.Replace("\r\n", "\n").TrimEnd('\n');
+
+    // ------------------------------------------------------------- NET/ROM
+
+    /// <summary>
+    /// The NET/ROM tuning knobs are BPQ's own names, so an existing BPQ config
+    /// is understood rather than silently ignored.
+    /// </summary>
+    [Fact]
+    public void NetRomTuningDirectives_AreParsed()
+    {
+        const string text = """
+            NODECALL=W4RSW-7
+            OBSINIT=8
+            OBSMIN=5
+            MINQUAL=150
+            MAXNODES=512
+            NODESPACLEN=200
+            """;
+
+        var config = _parser.Parse(text);
+
+        Assert.Equal(8, config.NetRomObsInit);
+        Assert.Equal(5, config.NetRomObsMin);
+        Assert.Equal(150, config.NetRomMinQuality);
+        Assert.Equal(512, config.NetRomMaxNodes);
+        Assert.Equal(200, config.NetRomNodesPacLen);
+    }
+
+    /// <summary>
+    /// A config that does not mention them must keep the canonical NET/ROM
+    /// defaults, which are what the routing engine expects.
+    /// </summary>
+    [Fact]
+    public void NetRomDefaults_AreTheCanonicalOnes()
+    {
+        var config = _parser.Parse("NODECALL=W4RSW-7");
+
+        Assert.Equal(6, config.NetRomObsInit);
+        Assert.Equal(4, config.NetRomObsMin);
+        Assert.Equal(0, config.NetRomMinQuality);
+        Assert.Equal(1024, config.NetRomMaxNodes);
+        Assert.Null(config.NetRomNodesPacLen);
+    }
+
+    [Fact]
+    public void NetRomDirectives_SurviveARoundTrip()
+    {
+        const string text = """
+            NODECALL=W4RSW-7
+            OBSINIT=8
+            OBSMIN=5
+            MINQUAL=150
+            MAXNODES=512
+            NODESPACLEN=200
+            """;
+
+        var config = _parser.Parse(text);
+        string result = _parser.Serialize(config);
+
+        Assert.Equal(Normalize(text), Normalize(result));
+    }
+
+    /// <summary>
+    /// Quality is a 0-255 value. An out-of-range one is clamped with a warning
+    /// rather than accepted, because a quality above 255 would corrupt every
+    /// route derived through it.
+    /// </summary>
+    [Fact]
+    public void OutOfRangeQuality_IsClampedWithAWarning()
+    {
+        var config = _parser.Parse("NODECALL=W4RSW-7\nMINQUAL=300");
+
+        Assert.Equal(255, config.NetRomMinQuality);
+        Assert.Contains(config.Diagnostics, d => d.Message.Contains("outside the NET/ROM range"));
+    }
+
+    [Fact]
+    public void ANonNumericQuality_IsWarnedAbout()
+    {
+        var config = _parser.Parse("NODECALL=W4RSW-7\nMINQUAL=high");
+
+        Assert.Contains(config.Diagnostics, d => d.Message.Contains("Invalid MINQUAL"));
+    }
+
+    /// <summary>
+    /// OBSMIN above OBSINIT would mean a route is never advertised: it arrives
+    /// at OBSINIT and is immediately below the advertise gate. That is a silent
+    /// network failure, so the parser corrects it and says so.
+    /// </summary>
+    [Fact]
+    public void ObsMinAboveObsInit_IsCorrectedWithAWarning()
+    {
+        var config = _parser.Parse("NODECALL=W4RSW-7\nOBSINIT=3\nOBSMIN=9");
+
+        Assert.Equal(3, config.NetRomObsMin);
+        Assert.Contains(config.Diagnostics, d => d.Message.Contains("no route would ever be advertised"));
+    }
+
+    [Fact]
+    public void ObsMinEqualObsInit_IsNotWarnedAbout()
+    {
+        var config = _parser.Parse("NODECALL=W4RSW-7\nOBSINIT=6\nOBSMIN=6");
+
+        Assert.DoesNotContain(config.Diagnostics,
+            d => d.Message.Contains("no route would ever be advertised"));
+    }
+
+    // ------------------------------------------------------------------ LLM
+
+    /// <summary>
+    /// A remote LLM endpoint is a network path, and every other network path
+    /// in QSPacket is off by default. Enabled with a URL, it deserves a
+    /// distinct warning rather than looking like a local model.
+    /// </summary>
+    [Fact]
+    public void RemoteLlmEndpoint_IsWarnedAbout()
+    {
+        var config = _parser.Parse(
+            "NODECALL=W4RSW-7\nLLMENABLED=1\nLLMMODEL=https://api.example.com/v1/chat/completions|gpt-4o");
+
+        Assert.Contains(config.Diagnostics, d => d.Message.Contains("remote endpoint"));
+    }
+
+    /// <summary>
+    /// A local path that does not exist means the assistant silently fails to
+    /// start, which is worse than saying so at load time.
+    /// </summary>
+    [Fact]
+    public void MissingLocalLlmModel_IsWarnedAbout()
+    {
+        var config = _parser.Parse(
+            "NODECALL=W4RSW-7\nLLMENABLED=1\nLLMMODEL=C:\\models\\nope.gguf");
+
+        Assert.Contains(config.Diagnostics, d => d.Message.Contains("no file exists"));
+    }
+
+    [Fact]
+    public void EnabledWithoutModel_IsExplainedAtInfoLevel()
+    {
+        var config = _parser.Parse("NODECALL=W4RSW-7\nLLMENABLED=1");
+
+        var diagnostic = Assert.Single(
+            config.Diagnostics, d => d.Message.Contains("no LLMMODEL path"));
+        Assert.Equal(DiagnosticSeverity.Info, diagnostic.Severity);
+    }
+
+    [Fact]
+    public void DisabledLlm_ProducesNoWarnings()
+    {
+        var config = _parser.Parse("NODECALL=W4RSW-7\nLLMENABLED=0");
+
+        Assert.DoesNotContain(config.Diagnostics,
+            d => d.Message.Contains("LLM") || d.Message.Contains("remote endpoint"));
+    }
+}

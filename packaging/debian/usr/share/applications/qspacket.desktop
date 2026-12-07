@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=QSPacket
+Comment=Packet radio node and BBS
+Exec=/usr/share/qspacket/QSPacket
+Icon=qspacket
+Terminal=false
+Categories=HamRadio;Network;
+StartupWMClass=QSPacket

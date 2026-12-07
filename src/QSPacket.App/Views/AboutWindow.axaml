@@ -1,0 +1,48 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="QSPacket.App.Views.AboutWindow"
+        Title="About QSPacket"
+        Width="480" Height="400"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource SurfaceBrush}">
+
+    <DockPanel LastChildFill="True">
+        <Button DockPanel.Dock="Bottom" Content="Close" Click="OnCloseClick"
+                HorizontalAlignment="Right" Margin="16" MinWidth="88" />
+
+        <ScrollViewer Padding="24">
+            <StackPanel Spacing="14">
+                <TextBlock Text="QSPacket" FontSize="24" FontWeight="SemiBold" />
+                <TextBlock Text="A packet radio node and BBS for the modern age."
+                           Foreground="{StaticResource MutedBrush}" FontSize="13" />
+
+                <Separator />
+
+                <StackPanel Spacing="6">
+                    <TextBlock Text="Free software under the AGPL-3.0-or-later."
+                               FontSize="12" TextWrapping="Wrap" />
+                    <TextBlock FontSize="12" TextWrapping="Wrap"
+                               Foreground="{StaticResource MutedBrush}"
+                               Text="If you run a modified QSPacket as a network service, the AGPL requires you to offer its source to the people using it. That is the intent: a node's operator shares their improvements with the network." />
+                </StackPanel>
+
+                <Separator />
+
+                <StackPanel Spacing="6">
+                    <TextBlock Text="Built on" FontWeight="SemiBold" FontSize="13" />
+                    <TextBlock FontSize="11.5" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"
+                               Text="The Packet.NET engine (AX.25, KISS, NET/ROM, FBB forwarding) and the M0LTE radio libraries (IL2P, DSP, FEC). Both are tested against LinBPQ, XRouter, Dire Wolf and NinoTNC hardware." />
+                    <TextBlock FontSize="11.5" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"
+                               Text="Avalonia for the interface. Licence data from the FCC Universal Licensing System." />
+                </StackPanel>
+
+                <Separator />
+
+                <TextBlock FontSize="11.5" TextWrapping="Wrap"
+                           Foreground="{StaticResource MutedBrush}"
+                           Text="This node reports only what is real. A port with no hardware behind it says so. A signal level that was not measured is shown as a dash, not a number." />
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

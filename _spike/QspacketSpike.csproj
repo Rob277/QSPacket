@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>QspacketSpike</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Core primitives + AX.25 codec/session -->
+    <PackageReference Include="Packet.Core" Version="0.54.0" />
+    <PackageReference Include="Packet.Ax25" Version="0.54.0" />
+    <PackageReference Include="Packet.Ax25.Sdl" Version="0.13.2" />
+    <PackageReference Include="Packet.Ax25.Transport.Abstractions" Version="0.54.0" />
+
+    <!-- Transports -->
+    <PackageReference Include="Packet.Kiss" Version="0.54.0" />
+    <PackageReference Include="Packet.Kiss.Serial" Version="0.54.0" />
+
+    <!-- Protocols -->
+    <PackageReference Include="Packet.NetRom" Version="0.54.0" />
+    <PackageReference Include="Packet.Fbb" Version="0.1.0" />
+
+    <!-- Modem / DSP / FEC -->
+    <PackageReference Include="M0LTE.Il2p" Version="0.3.0" />
+    <PackageReference Include="M0LTE.Dsp" Version="0.2.2" />
+    <PackageReference Include="M0LTE.Fec" Version="0.3.0" />
+  </ItemGroup>
+
+</Project>

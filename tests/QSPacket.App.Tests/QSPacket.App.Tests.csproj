@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+    <!-- Headless Avalonia, so a window can be built and inspected without a
+         display. Used only by the UI smoke tests, through the session API:
+         Avalonia.Headless.XUnit is not used because it pulls xunit.v3, which
+         collides with the xunit 2 the rest of the suite runs on. -->
+    <PackageReference Include="Avalonia.Headless" Version="12.2.1" />
+    <ProjectReference Include="..\..\src\QSPacket.App\QSPacket.App.csproj" />
+  </ItemGroup>
+</Project>
