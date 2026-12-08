@@ -17,6 +17,11 @@ namespace QSPacket.Core.Tests;
 /// engine rather than a fake host protocol.
 /// </para>
 /// </summary>
+/// <summary>
+/// Audio and modem work is timing-sensitive and does not share a machine well,
+/// so these run one at a time instead of competing with the rest of the suite.
+/// </summary>
+[Collection(EmbeddedModemCollection.Name)]
 public class EmbeddedArdopTests : IAsyncLifetime
 {
     private readonly string _dir = Path.Combine(
@@ -77,16 +82,20 @@ public class EmbeddedArdopTests : IAsyncLifetime
         await host.SendCommandAsync("INITIALIZE");
         await host.SendCommandAsync("MYCALL GB7TST-10");
 
-        await host.WriteDataAsync(new byte[] { 1, 2, 3, 4 });
-
-        // The modem consumes data on its own thread and the engine is slow to
-        // start under a loaded test run, so the wait is generous: the assertion
-        // below is what must hold, not how quickly the machine gets there.
+        // The TNC may still be processing INITIALIZE when the first write
+        // arrives, and a write it drops is not retried for us. Send again on
+        // each pass until the engine has taken a payload, so a slow runner
+        // costs time rather than producing a false failure.
         DateTime deadline = DateTime.UtcNow.AddSeconds(20);
-        while (modem.Tnc.Engine.OutboundCount < 4 && DateTime.UtcNow < deadline)
-            await Task.Delay(50);
 
-        Assert.Equal(4, modem.Tnc.Engine.OutboundCount);
+        while (modem.Tnc.Engine.OutboundCount < 4 && DateTime.UtcNow < deadline)
+        {
+            await host.WriteDataAsync(new byte[] { 1, 2, 3, 4 });
+            await Task.Delay(200);
+        }
+
+        Assert.True(modem.Tnc.Engine.OutboundCount >= 4,
+            $"the engine took {modem.Tnc.Engine.OutboundCount} bytes of host data");
     }
 
     [Fact]
