@@ -51,6 +51,7 @@ public sealed class NetRomService : IAsyncDisposable
 
     private CancellationTokenSource? _cts;
     private Task? _broadcastLoop;
+    private Task? _rifLoop;
     private SessionManager? _sessions;
     private CircuitManager? _circuitManager;
     private Callsign? _localCall;
@@ -90,6 +91,28 @@ public sealed class NetRomService : IAsyncDisposable
 
     /// <summary>True when INP3 probing is running.</summary>
     public bool Inp3Enabled => _inp3 is not null;
+
+    /// <summary>
+    /// The smoothed round-trip time INP3 has measured to a neighbour, or null
+    /// when none has been measured yet.
+    /// </summary>
+    public uint? NeighbourTimeMs(string neighbour) =>
+        _inp3 is not null && Callsign.TryParse(neighbour, out var call) ? _inp3.SnttMs(call) : null;
+
+    /// <summary>
+    /// The INP3 metric on the route this node would use for a destination, or
+    /// null when the route was learned by quality alone.
+    /// </summary>
+    public Inp3RouteMetric? Inp3MetricTo(string destination)
+    {
+        NetRomRoutingSnapshot snapshot;
+        lock (_gate) snapshot = _table.Snapshot();
+
+        var resolved = snapshot.ResolveDestination(destination);
+        return resolved is null
+            ? null
+            : Inp3RouteSelector.SelectActiveRoute(resolved, preferInp3Routes: true)?.Inp3;
+    }
 
     /// <summary>Raised when routing or interlink state is worth showing the sysop.</summary>
     public event EventHandler<NetRomLogEventArgs>? Logged;
@@ -146,6 +169,10 @@ public sealed class NetRomService : IAsyncDisposable
 
         _cts = new CancellationTokenSource();
         _broadcastLoop = Task.Run(() => BroadcastLoopAsync(_cts.Token));
+
+        // INP3 information goes out on its own loop: a neighbour that will not
+        // connect must never hold up the NODES broadcast.
+        if (_inp3 is not null) _rifLoop = Task.Run(() => RifLoopAsync(_cts.Token));
     }
 
     /// <summary>
@@ -166,6 +193,12 @@ public sealed class NetRomService : IAsyncDisposable
                 catch (OperationCanceledException) { }
             }
 
+            if (_rifLoop is not null)
+            {
+                try { await _rifLoop.ConfigureAwait(false); }
+                catch (OperationCanceledException) { }
+            }
+
             if (_sessions is not null) _sessions.Layer3DataReceived -= OnLayer3DataReceived;
             _circuitManager?.Dispose();
             _circuitManager = null;
@@ -173,6 +206,7 @@ public sealed class NetRomService : IAsyncDisposable
             _cts.Dispose();
             _cts = null;
             _broadcastLoop = null;
+            _rifLoop = null;
         }
 
         // The engine exists from construction, so it is released even when the
@@ -710,14 +744,6 @@ public sealed class NetRomService : IAsyncDisposable
 
         var entries = BuildAdvertisementEntries(config);
 
-        // A withdrawal must reach every neighbour exactly once per round, so
-        // the set is drained lazily: the first neighbour that is actually sent
-        // to drains it, and every later neighbour sees the same snapshot.
-        var withdrawn = new Lazy<IReadOnlyList<Callsign>>(() =>
-        {
-            lock (_gate) return _table.DrainRecentlyWithdrawn();
-        });
-
         IReadOnlyList<byte[]> frames = config.NetRomNodesPacLen is { } maxBytes
             ? NodesBroadcastBuilder.Build(config.NodeAlias, entries, maxBytes)
             : NodesBroadcastBuilder.Build(config.NodeAlias, entries);
@@ -750,13 +776,6 @@ public sealed class NetRomService : IAsyncDisposable
 
                 BroadcastsSent++;
             }
-
-            // INP3 metrics travel in their own RIF datagrams over the
-            // interlink rather than inside the NODES broadcast, so a neighbour
-            // that speaks INP3 learns our measured times from here.
-            if (_inp3 is not null)
-                await SendRifsAsync(myCall, port, () => withdrawn.Value, cancellationToken)
-                    .ConfigureAwait(false);
 
             LastBroadcastAt = DateTimeOffset.UtcNow;
         }
@@ -893,6 +912,54 @@ public sealed class NetRomService : IAsyncDisposable
     };
 
     /// <summary>
+    /// Sends INP3 routing information on its own schedule, independent of the
+    /// NODES broadcast.
+    /// </summary>
+    private async Task RifLoopAsync(CancellationToken cancellationToken)
+    {
+        var interval = NetRomInp3Options.Default.RifInterval;
+        if (interval <= TimeSpan.Zero)
+            interval = TimeSpan.FromMinutes(Math.Max(1, _config().NodesIntervalMinutes));
+
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try { await Task.Delay(interval, cancellationToken).ConfigureAwait(false); }
+            catch (OperationCanceledException) { return; }
+
+            try { await SendRoutingInformationNowAsync(cancellationToken).ConfigureAwait(false); }
+            catch (OperationCanceledException) { return; }
+            catch (Exception ex) { Log($"INP3 routing information round failed: {ex.Message}"); }
+        }
+    }
+
+    /// <summary>
+    /// Sends this node's INP3 routing information to every neighbour once.
+    /// Exposed so a sysop or a test can trigger a round without waiting for the
+    /// interval.
+    /// </summary>
+    public async Task SendRoutingInformationNowAsync(CancellationToken cancellationToken = default)
+    {
+        if (_localCall is not { } myCall || _inp3 is null) return;
+
+        var ports = _config().Ports
+            .Where(p => _ports.IsPortRunning(p.PortNum))
+            .Where(p => p.Band != PortBand.Hf || _config().NetRomOnHfEnabled)
+            .ToList();
+
+        // Nothing to fan out to means nothing is drained, so a withdrawal is
+        // not lost on a round that could not advertise it.
+        if (ports.Count == 0) return;
+
+        // One drain per round, shared by every neighbour, so a withdrawal
+        // reaches each of them exactly once.
+        IReadOnlyList<Callsign> withdrawn;
+        lock (_gate) withdrawn = _table.DrainRecentlyWithdrawn();
+
+        foreach (var port in ports)
+            await SendRifsAsync(myCall, port, withdrawn, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Sends this node's INP3 routing information to every neighbour reachable
     /// on a port, one RIF each, over that neighbour's interlink session.
     /// <para>
@@ -907,7 +974,7 @@ public sealed class NetRomService : IAsyncDisposable
     private async Task SendRifsAsync(
         Callsign myCall,
         PortConfig port,
-        Func<IReadOnlyList<Callsign>> withdrawn,
+        IReadOnlyCollection<Callsign> withdrawn,
         CancellationToken cancellationToken)
     {
         if (_sessions is null) return;
@@ -926,14 +993,11 @@ public sealed class NetRomService : IAsyncDisposable
 
         if (neighbours.Count == 0) return;
 
-        // Drained once for the whole fan-out, then handed to every neighbour.
-        var gone = withdrawn();
-
         foreach (var neighbour in neighbours)
         {
             if (neighbour.Equals(myCall)) continue;
 
-            var packet = BuildRifFor(neighbour, gone);
+            var packet = BuildRifFor(neighbour, withdrawn);
             if (packet is null) continue;
 
             try
