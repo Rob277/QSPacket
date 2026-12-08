@@ -91,6 +91,68 @@ public sealed class BbsTests : IDisposable
         Assert.EndsWith("_" + BoardCall, a.Mid);
     }
 
+    /// <summary>
+    /// What actually goes to a Winlink client: CRLF lines and a B2F date. A
+    /// bare CR body or an ISO date is accepted by our own store but not by the
+    /// client's parser, which is exactly the kind of fault that only shows up
+    /// on someone else's screen.
+    /// </summary>
+    [Fact]
+    public void WireMessage_UsesCrLfAndTheB2Date()
+    {
+        var message = new BbsMessage
+        {
+            Mid = "0007_M0ABC",
+            From = "M0ABC",
+            To = ["N0CALL"],
+            Subject = "Hello",
+            Body = "line one\rline two\r",
+            Date = "2026-12-08 10:00:00",
+        };
+
+        string wire = System.Text.Encoding.ASCII.GetString(message.ToB2().Encode());
+
+        Assert.Contains("Date: 2026/12/08 10:00\r\n", wire);
+        Assert.Contains("line one\r\nline two\r\n", wire);
+        Assert.DoesNotContain("line one\rline two", wire);
+    }
+
+    [Fact]
+    public void ABodyFromTheWire_IsStoredWithTheMailboxsLineEnding()
+    {
+        var b2 = new Packet.Fbb.B2Message
+        {
+            Mid = "0008_M0ABC",
+            Type = Packet.Fbb.B2MessageType.Private,
+            From = "M0ABC",
+            To = ["GB7TST"],
+            Subject = "Hello",
+            Body = System.Text.Encoding.ASCII.GetBytes("line one\r\nline two\r\n"),
+            Date = "2026/12/08 10:00",
+        };
+
+        var message = BbsMessage.FromB2(b2, 1);
+
+        Assert.Equal("line one\rline two\r", message.Body);
+    }
+
+    [Fact]
+    public async Task MessageIds_FitTheFbbTwelveCharacterLimit()
+    {
+        // A board on an SSID leaves less room, and Packet.Fbb throws when a
+        // proposal's MID is too long - mid-session, on the air.
+        var store = new BbsStore(Path.Combine(_dir, "ssid-bbs.json"), "GB7TST-10");
+        await store.LoadAsync();
+
+        for (int i = 0; i < 12; i++)
+            await store.StoreAsync(new BbsMessage { Subject = "M" + i, Body = "x\r" });
+
+        Assert.All(store.All, message => Assert.True(
+            message.Mid.Length <= 12, $"MID '{message.Mid}' is longer than 12 characters"));
+
+        Assert.Equal(store.Count, store.All.Select(m => m.Mid).Distinct().Count());
+    }
+
     [Fact]
     public async Task ForwardedMessage_WithAKnownMid_IsNotDuplicated()
     {

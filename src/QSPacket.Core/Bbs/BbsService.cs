@@ -23,17 +23,40 @@ public sealed class BbsService
     private readonly string _boardCall;
     private readonly string _boardAlias;
     private readonly Func<DateTimeOffset> _clock;
+    private readonly BbsUserStore? _users;
+    private readonly Func<IReadOnlyList<string>>? _neighbours;
+
+    /// <summary>
+    /// Details still being asked for, per caller. <c>Chain</c> marks the
+    /// first-visit run of questions; a single question (N, Q, Z, Home typed on
+    /// their own) ends as soon as it is answered.
+    /// </summary>
+    private readonly Dictionary<string, (ProfileField Field, bool Chain)> _asking =
+        new(StringComparer.OrdinalIgnoreCase);
 
     public BbsService(
         BbsStore store,
         string boardCall,
         string boardAlias,
-        Func<DateTimeOffset>? clock = null)
+        Func<DateTimeOffset>? clock = null,
+        BbsUserStore? users = null,
+        Func<IReadOnlyList<string>>? neighbours = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _boardCall = boardCall ?? throw new ArgumentNullException(nameof(boardCall));
         _boardAlias = boardAlias ?? "";
         _clock = clock ?? (() => DateTimeOffset.UtcNow);
+        _users = users;
+        _neighbours = neighbours;
+    }
+
+    /// <summary>The first-visit questions, in the order a new caller answers them.</summary>
+    private enum ProfileField
+    {
+        Name,
+        Qth,
+        Zip,
+        HomeBbs,
     }
 
     /// <summary>
@@ -54,11 +77,41 @@ public sealed class BbsService
         yield return "";
         yield return $"{_boardCall} packet bulletin board" +
                      (_boardAlias.Length > 0 ? $" ({_boardAlias})" : "");
+
+        // A first visit asks what a BPQ mailbox asks: who you are, and where
+        // your mail should go. Without a name, a personal message is only an
+        // address; without a home BBS, it cannot be routed onward.
+        if (_users is not null)
+        {
+            var record = _users.Touch(user.Call);
+
+            if (record.Name.Length == 0)
+            {
+                lock (_asking) _asking[user.Call] = (ProfileField.Name, true);
+
+                yield return "";
+                yield return "First visit: a few details so mail can reach you.";
+                yield return PromptFor(ProfileField.Name);
+                yield return $"You have {unread} new message(s).";
+                yield return "";
+                yield break;
+            }
+        }
+
         yield return $"{user.Call} last connected — you have {unread} new message(s).";
         yield return "";
         yield return "Commands: L list, R read, S send, K kill, H help, B bye";
         yield return "";
     }
+
+    private static string PromptFor(ProfileField field) => field switch
+    {
+        ProfileField.Name => "Your name, please:",
+        ProfileField.Qth => "Your QTH (town or locator), or blank to skip:",
+        ProfileField.Zip => "ZIP or postcode, or blank to skip:",
+        ProfileField.HomeBbs => "Home BBS for your mail, or blank to leave it here:",
+        _ => "",
+    };
 
     /// <summary>
     /// Help, as a user sees it.
@@ -72,7 +125,19 @@ public sealed class BbsService
         yield return "  R <n>        read message number n";
         yield return "  RM           read all new messages addressed to you";
         yield return "  S <call>     send a personal message";
+        yield return "  SP <call>    the same, as FBB spells it";
         yield return "  SB <area>    send a bulletin to an area";
+        yield return "  SR <n>       reply to message n";
+        yield return "  LN           list only new messages";
+        yield return "";
+        yield return "Your details:";
+        yield return "  N [name]     set your name (asked if you give none, 12 characters)";
+        yield return "  Q [qth]      set your QTH";
+        yield return "  Z [zip]      set your ZIP or postcode";
+        yield return "  HOME [bbs]   set the BBS your mail is routed through; . clears it";
+        yield return "  U            show what this board holds about you";
+        yield return "  I            this mailbox: callsign, areas, counts";
+        yield return "  S <call> @ <bbs>   send through another board";
         yield return $"  Areas        {string.Join(", ", DefaultAreas)}";
         yield return "  K <n>        kill (delete) a message you sent";
         yield return "  A            list the areas in use";
@@ -105,6 +170,10 @@ public sealed class BbsService
     {
         public required B2MessageType Type { get; init; }
         public required string To { get; init; }
+
+        /// <summary>The BBS the message is addressed to, when it names one.</summary>
+        public string AtBbs { get; init; } = "";
+
         public string Subject { get; init; } = "";
     }
 
@@ -115,6 +184,19 @@ public sealed class BbsService
     {
         var reply = new Reply();
         var parts = line.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+        // A caller still answering the first-visit questions has every line
+        // taken as an answer, including one that looks like a command.
+        (ProfileField Field, bool Chain) asking;
+        bool answerPending;
+
+        lock (_asking) answerPending = _asking.TryGetValue(user.Call, out asking);
+
+        if (answerPending)
+        {
+            AnswerProfile(reply, user, asking.Field, asking.Chain, line.Trim());
+            return reply;
+        }
 
         if (parts.Length == 0)
         {
@@ -139,6 +221,25 @@ public sealed class BbsService
                 ListNew(reply, user);
                 break;
 
+            // BPQ's own letters: N for name, Q for QTH, Z for ZIP. They are
+            // the ones an operator already knows, so they come first, and the
+            // spelled-out forms are kept for anyone reading our help.
+            case "N" or "NAME":
+                SetProfile(reply, user, ProfileField.Name, Rest(line));
+                break;
+
+            case "Q" or "QTH":
+                SetProfile(reply, user, ProfileField.Qth, Rest(line));
+                break;
+
+            case "Z" or "ZIP" or "POSTCODE":
+                SetProfile(reply, user, ProfileField.Zip, Rest(line));
+                break;
+
+            case "HOME" or "HOMEBBS":
+                SetProfile(reply, user, ProfileField.HomeBbs, Rest(line));
+                break;
+
             case "R" or "READ":
                 Read(reply, user, parts);
                 break;
@@ -147,8 +248,20 @@ public sealed class BbsService
                 ReadNew(reply, user);
                 break;
 
-            case "S" or "SEND":
+            case "S" or "SEND" or "SP":
                 BeginSend(reply, parts, isBulletin: false);
+                break;
+
+            case "SR" or "REPLY":
+                BeginReply(reply, user, parts);
+                break;
+
+            case "I" or "INFO":
+                Info(reply, user);
+                break;
+
+            case "U" or "USER":
+                ShowUser(reply, user);
                 break;
 
             case "SB":
@@ -179,7 +292,7 @@ public sealed class BbsService
                 foreach (var l in Help()) reply.Lines.Add(l);
                 break;
 
-            case "B" or "BYE" or "Q" or "QUIT":
+            case "B" or "BYE" or "QUIT":
                 reply.Lines.Add($"{_boardCall} BBS out.");
                 reply.Leave = true;
                 break;
@@ -213,7 +326,7 @@ public sealed class BbsService
         reply.Lines.Add("  " + new string('-', 72));
 
         foreach (var m in messages)
-            reply.Lines.Add("  " + m.Summary(user.Call));
+            reply.Lines.Add("  " + m.Summary(user.Call, RouteFor(m)));
 
         AddStatus(reply, user);
     }
@@ -233,7 +346,7 @@ public sealed class BbsService
 
         reply.Lines.Add("");
         foreach (var m in messages)
-            reply.Lines.Add("  " + m.Summary(user.Call));
+            reply.Lines.Add("  " + m.Summary(user.Call, RouteFor(m)));
 
         AddStatus(reply, user);
     }
@@ -251,7 +364,7 @@ public sealed class BbsService
 
         reply.Lines.Add("");
         foreach (var m in messages)
-            reply.Lines.Add("  " + m.Summary(user.Call));
+            reply.Lines.Add("  " + m.Summary(user.Call, RouteFor(m)));
 
         AddStatus(reply, user);
     }
@@ -289,7 +402,12 @@ public sealed class BbsService
         reply.Lines.Add("");
         reply.Lines.Add($"Message  : {message.Number}");
         reply.Lines.Add($"From     : {message.From}");
-        reply.Lines.Add($"To       : {string.Join(", ", message.To)}");
+        // A home-routed message carries no stored route: the sender only wrote
+        // a callsign. Show where it will travel without rewriting the address.
+        string via = RouteFor(message);
+
+        reply.Lines.Add($"To       : {string.Join(", ", message.To)}" +
+                        (via.Length > 0 ? $" @ {via}" : ""));
         if (message.Cc.Count > 0)
             reply.Lines.Add($"Copy to  : {string.Join(", ", message.Cc)}");
         reply.Lines.Add($"Subject  : {message.Subject}");
@@ -310,6 +428,15 @@ public sealed class BbsService
         // message and immediately disconnecting) cannot race the write.
         _store.MarkReadAsync(message.Number, user.Call).GetAwaiter().GetResult();
     }
+
+    /// <summary>
+    /// Bulletins a station may see. The NETLOG application shows these to a
+    /// station that wants the news without learning mail commands.
+    /// </summary>
+    public IReadOnlyList<BbsMessage> BulletinsFor(string callsign) =>
+        _store.VisibleTo(callsign)
+            .Where(message => message.Type == B2MessageType.Bulletin)
+            .ToList();
 
     private void ReadNew(Reply reply, UserSession user)
     {
@@ -336,14 +463,37 @@ public sealed class BbsService
 
         string destination = parts[1].ToUpperInvariant();
 
+        // An addressee may name the BBS it is reached through, in the FBB and
+        // BPQ form: S M0ABC @ GB7XYZ. That @BBS is the route forwarding uses.
+        string atBbs = "";
+        int rest = 2;
+
+        if (parts.Length >= 4 && parts[2] == "@")
+        {
+            atBbs = parts[3].ToUpperInvariant();
+            rest = 4;
+        }
+        else if (parts.Length >= 3 && parts[2].Length > 1 && parts[2][0] == '@')
+        {
+            atBbs = parts[2][1..].ToUpperInvariant();
+            rest = 3;
+        }
+        else if (destination.Contains('@'))
+        {
+            int at = destination.LastIndexOf('@');
+            atBbs = destination[(at + 1)..];
+            destination = destination[..at];
+        }
+
         // Anything after the destination is taken as the subject, which is how
         // FBB lets you send in one line: S GB7ABC Hello there
-        string subject = parts.Length > 2 ? string.Join(' ', parts[2..]) : "";
+        string subject = parts.Length > rest ? string.Join(' ', parts[rest..]) : "";
 
         reply.Compose = new ComposerRequest
         {
             Type = isBulletin ? B2MessageType.Bulletin : B2MessageType.Private,
             To = destination,
+            AtBbs = atBbs,
             Subject = subject,
         };
 
@@ -416,7 +566,7 @@ public sealed class BbsService
         var killed = _store.All.Where(m => m.Killed).ToList();
         if (killed.Count == 0) { reply.Lines.Add("No killed messages."); return; }
         reply.Lines.Add("Killed messages:");
-        foreach (var m in killed) reply.Lines.Add("  " + m.Summary(user.Call));
+        foreach (var m in killed) reply.Lines.Add("  " + m.Summary(user.Call, RouteFor(m)));
     }
 
     private void ListAll(Reply reply, UserSession user)
@@ -430,7 +580,7 @@ public sealed class BbsService
         foreach (var m in all)
         {
             string killed = m.Killed ? "X" : "-";
-            reply.Lines.Add("  " + m.Summary(user.Call).PadRight(72).Substring(0, 72) + " " + killed);
+            reply.Lines.Add("  " + m.Summary(user.Call, RouteFor(m)).PadRight(72).Substring(0, 72) + " " + killed);
         }
     }
 
@@ -476,6 +626,7 @@ public sealed class BbsService
             Type = request.Type,
             From = from.ToUpperInvariant(),
             To = [request.To],
+            AtBbs = request.AtBbs,
             Subject = subject.Trim(),
             Body = NormaliseBody(body),
         };
@@ -484,10 +635,239 @@ public sealed class BbsService
 
         lines.Add($"Message {message.Number} stored" +
                   (request.Type == B2MessageType.Bulletin
-                      ? $" in {request.To}."
-                      : $" for {request.To}."));
+                      ? $" in {AtSummary(request.To, request.AtBbs)}."
+                      : $" for {AtSummary(request.To, request.AtBbs)}."));
 
         return (lines, true);
+    }
+
+    /// <summary>What the mailbox is and what it holds, for a station arriving.</summary>
+    private void Info(Reply reply, UserSession user)
+    {
+        reply.Lines.Add("");
+        reply.Lines.Add($"{_boardCall}" + (_boardAlias.Length > 0 ? $" ({_boardAlias})" : "") + " mailbox");
+        reply.Lines.Add($"Messages : {_store.Count} held, {_store.UnreadFor(user.Call).Count} new for you");
+        reply.Lines.Add($"Areas    : {(_store.Areas.Count == 0 ? "none in use" : string.Join(", ", _store.Areas))}");
+        reply.Lines.Add("Address  : S <call> @ <bbs> routes through another board");
+        reply.Lines.Add("");
+    }
+
+    /// <summary>
+    /// Starts a reply to a message the user can read, addressed back to its
+    /// sender with the same route. FBB spells this SR.
+    /// </summary>
+    private void BeginReply(Reply reply, UserSession user, string[] parts)
+    {
+        if (parts.Length < 2 || !int.TryParse(parts[1], out int number))
+        {
+            reply.Lines.Add("Usage: SR <message number>");
+            return;
+        }
+
+        var message = _store.Find(number);
+
+        if (message is null || message.Killed)
+        {
+            reply.Lines.Add($"No message number {number}.");
+            return;
+        }
+
+        if (message.Type == B2MessageType.Private && !message.Involves(user.Call))
+        {
+            reply.Lines.Add($"Message {number} is private.");
+            return;
+        }
+
+        reply.Compose = new ComposerRequest
+        {
+            Type = B2MessageType.Private,
+            To = message.From,
+            AtBbs = message.AtBbs,
+            Subject = $"RE: {message.Subject}",
+        };
+
+        reply.Lines.Add($"Replying to {message.From}: {message.Subject}");
+    }
+
+    /// <summary>
+    /// The board a message will travel through, for display only: an explicit
+    /// route, or the recipient's home BBS. Empty when it is for this board.
+    /// The stored address is never changed by asking this.
+    /// </summary>
+    private string RouteFor(BbsMessage message)
+    {
+        string route = message.AtBbs.Length > 0
+            ? message.AtBbs
+            : BbsRouting.HomeBoard(message, _boardCall, _users);
+
+        if (route.Length == 0) return "";
+
+        // Show the neighbour the mail will actually be offered to, not the
+        // SSID someone happened to type, so the listing matches the queue.
+        return BbsRouting.MatchPeer(route, _neighbours?.Invoke()) ?? route;
+    }
+
+    private static string AtSummary(string to, string atBbs) =>
+        atBbs.Length > 0 ? $"{to} @ {atBbs}" : to;
+
+    // ------------------------------------------------------- first-visit profile
+
+    /// <summary>
+    /// Takes one answer to the first-visit questions and asks the next, or
+    /// finishes. A name is required because a mailbox is for people, not only
+    /// for callsigns; everything else can be skipped.
+    /// </summary>
+    private void AnswerProfile(
+        Reply reply, UserSession user, ProfileField field, bool chain, string answer)
+    {
+        if (_users is null)
+        {
+            lock (_asking) _asking.Remove(user.Call);
+            return;
+        }
+
+        var record = _users.Find(user.Call);
+
+        if (record is null)
+        {
+            lock (_asking) _asking.Remove(user.Call);
+            reply.Lines.Add("Something went wrong with your details; they will be asked again next visit.");
+            return;
+        }
+
+        if (field == ProfileField.Name && answer.Length == 0)
+        {
+            reply.Lines.Add("A name is required. " + PromptFor(ProfileField.Name));
+            return;
+        }
+
+        Apply(record, field, answer);
+
+        // A question asked on its own, by typing N, Q, Z or Home, is finished
+        // by its answer: BPQ does not then run through the rest of the list.
+        if (!chain)
+        {
+            _users.Save();
+            lock (_asking) _asking.Remove(user.Call);
+            reply.Lines.Add(Confirm(field, record));
+            return;
+        }
+
+        ProfileField? next = field switch
+        {
+            ProfileField.Name => ProfileField.Qth,
+            ProfileField.Qth => ProfileField.Zip,
+            ProfileField.Zip => ProfileField.HomeBbs,
+            _ => null,
+        };
+
+        if (next is { } wanted)
+        {
+            lock (_asking) _asking[user.Call] = (wanted, true);
+            reply.Lines.Add(PromptFor(wanted));
+            return;
+        }
+
+        _users.Save();
+        lock (_asking) _asking.Remove(user.Call);
+
+        reply.Lines.Add("");
+        reply.Lines.Add($"Thanks, {record.Name}.");
+        reply.Lines.Add(record.HomeBbs.Length > 0
+            ? $"Mail for you is routed through {record.HomeBbs}."
+            : $"Your mail is held here until you collect it.");
+        reply.Lines.Add("Change it any time with NAME, QTH, ZIP or HOME; U shows your details.");
+        reply.Lines.Add($"You have {_store.UnreadFor(user.Call).Count} new message(s).");
+        reply.Lines.Add("");
+    }
+
+    /// <summary>
+    /// Changes one detail. With no value the board asks for it, as BPQ does;
+    /// this is how N, Q, Z and Home behave when typed bare.
+    /// </summary>
+    private void SetProfile(Reply reply, UserSession user, ProfileField field, string value)
+    {
+        if (_users is null)
+        {
+            reply.Lines.Add("This board keeps no user details.");
+            return;
+        }
+
+        if (value.Length == 0)
+        {
+            lock (_asking) _asking[user.Call] = (field, false);
+            reply.Lines.Add(PromptFor(field));
+            return;
+        }
+
+        var record = _users.Touch(user.Call);
+        Apply(record, field, value);
+        _users.Save();
+        reply.Lines.Add(Confirm(field, record));
+    }
+
+    private string Confirm(ProfileField field, BbsUserRecord record) => field switch
+    {
+        ProfileField.Name => $"Name set to {record.Name}.",
+        ProfileField.Qth => record.Qth.Length > 0 ? $"QTH set to {record.Qth}." : "QTH cleared.",
+        ProfileField.Zip => record.Zip.Length > 0 ? $"ZIP set to {record.Zip}." : "ZIP cleared.",
+        _ => record.HomeBbs.Length > 0
+            ? $"Home BBS set to {record.HomeBbs}."
+            : $"Home BBS cleared; mail stays at {_boardCall}.",
+    };
+
+    /// <summary>Shows the caller what the board holds about them.</summary>
+    private void ShowUser(Reply reply, UserSession user)
+    {
+        var record = _users?.Find(user.Call);
+
+        if (record is null)
+        {
+            reply.Lines.Add("This board holds no details for you yet.");
+            return;
+        }
+
+        reply.Lines.Add("");
+        reply.Lines.Add($"Call     : {record.Call}");
+        reply.Lines.Add($"Name     : {Shown(record.Name)}");
+        reply.Lines.Add($"QTH      : {Shown(record.Qth)}");
+        reply.Lines.Add($"ZIP      : {Shown(record.Zip)}");
+        reply.Lines.Add($"Home BBS : {Shown(record.HomeBbs)}");
+        reply.Lines.Add($"Visits   : {record.Visits}, first {record.FirstSeen.LocalDateTime:yyyy-MM-dd}, " +
+                        $"last {record.LastSeen.LocalDateTime:yyyy-MM-dd}");
+        reply.Lines.Add("");
+    }
+
+    private static void Apply(BbsUserRecord record, ProfileField field, string value)
+    {
+        switch (field)
+        {
+            // BPQ's user names are twelve characters: a packet terminal line
+            // and the white-pages listing have never had room for more.
+            case ProfileField.Name:
+                record.Name = value.Length > 12 ? value[..12] : value;
+                break;
+            case ProfileField.Qth:
+                record.Qth = value;
+                break;
+            case ProfileField.Zip:
+                record.Zip = value;
+                break;
+            case ProfileField.HomeBbs:
+                // A point deletes the home BBS, exactly as BPQ's Home does.
+                record.HomeBbs = value == "." ? "" : value.ToUpperInvariant();
+                break;
+        }
+    }
+
+    private static string Shown(string value) => value.Length > 0 ? value : "(not set)";
+
+    private static string Rest(string line)
+    {
+        string trimmed = line.Trim();
+        int space = trimmed.IndexOf(' ');
+
+        return space < 0 ? "" : trimmed[(space + 1)..].Trim();
     }
 
     // ---------------------------------------------------------------- helpers

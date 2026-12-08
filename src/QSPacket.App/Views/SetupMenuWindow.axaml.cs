@@ -25,6 +25,7 @@ public partial class SetupMenuWindow : Window
         vm.Licenses.RequestPathAsync = ShowPathPickerAsync;
         vm.Licenses.ConfirmAsync = ShowConfirmationAsync;
         vm.Models.ConfirmAsync = ShowConfirmationAsync;
+        vm.RequestPathAsync = ShowPathPickerAsync;
     }
 
     /// <summary>
@@ -78,6 +79,10 @@ public partial class SetupMenuWindow : Window
     /// </summary>
     private async Task<bool> ShowConfirmationAsync(ConfirmRequest request)
     {
+        // The dialog is built here rather than in XAML, so it inherits no
+        // styles. A transparent background was the old choice and it left the
+        // setup menu visible through the dialog; borrowing the owner's surface
+        // brush keeps it opaque and matching the window it belongs to.
         var dialog = new Window
         {
             Title = request.Title,
@@ -85,7 +90,7 @@ public partial class SetupMenuWindow : Window
             SizeToContent = SizeToContent.Height,
             CanResize = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = Avalonia.Media.Brushes.Transparent,
+            Background = Background,
         };
 
         bool confirmed = false;

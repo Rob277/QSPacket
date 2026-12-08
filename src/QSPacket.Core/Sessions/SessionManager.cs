@@ -31,6 +31,9 @@ public sealed class SessionManager : IAsyncDisposable
     private readonly Func<int, PortConfig?> _portLookup;
 
     private readonly Dictionary<int, PortSessions> _ports = [];
+
+    /// <summary>"port|CALL" keys of sessions this node opened itself.</summary>
+    private readonly HashSet<string> _outboundSessions = new(StringComparer.OrdinalIgnoreCase);
     private bool _disposed;
 
     /// <param name="runtime">Where sessions and users are published.</param>
@@ -109,6 +112,34 @@ public sealed class SessionManager : IAsyncDisposable
         await listener.StartAsync(cancellationToken);
     }
 
+    /// <summary>
+    /// Adds a callsign this node answers for, alongside the node call: the way
+    /// an application (BBS, chat) is reached by dialling its own SSID.
+    /// <para>
+    /// The alias is refcounted by the session layer, so registering the same
+    /// callsign twice is harmless, and a live session keeps running when it is
+    /// removed.
+    /// </para>
+    /// </summary>
+    /// <returns>False when the port has no listener or the callsign is unusable.</returns>
+    public bool AddLocalAlias(int portNum, string callsign)
+    {
+        if (_disposed) return false;
+        if (!_ports.TryGetValue(portNum, out var entry)) return false;
+
+        try
+        {
+            entry.Listener.AddLocalAlias(Callsign.Parse(callsign));
+            return true;
+        }
+        catch (Exception)
+        {
+            // A malformed application callsign is a configuration fault, not a
+            // reason to bring the port down; the caller reports it.
+            return false;
+        }
+    }
+
     // -------------------------------------------------------------- the gate
 
     private async Task OnSessionAcceptedAsync(int portNum, PortConfig port, Ax25Session session)
@@ -181,6 +212,7 @@ public sealed class SessionManager : IAsyncDisposable
             PortNum = portNum,
             PortId = port.Id,
             Callsign = remote,
+            Local = session.Context.Local.ToString(),
             IsAllowed = true,
             Reason = reason,
         });
@@ -193,6 +225,7 @@ public sealed class SessionManager : IAsyncDisposable
             PortNum = portNum,
             PortId = port.Id,
             Callsign = remote,
+            Local = session.Context.Local.ToString(),
             IsAllowed = false,
             Reason = reason,
         });
@@ -226,6 +259,7 @@ public sealed class SessionManager : IAsyncDisposable
                 {
                     PortNum = portNum,
                     Callsign = LicenseDatabase.Bare(remote),
+                    Remote = remote,
                     Pid = data.Pid,
                     Info = data.Info,
                     Session = session,
@@ -241,6 +275,7 @@ public sealed class SessionManager : IAsyncDisposable
                 {
                     PortNum = portNum,
                     Callsign = LicenseDatabase.Bare(remote),
+                    Remote = remote,
                     Text = text,
                     Session = session,
                 });
@@ -266,6 +301,7 @@ public sealed class SessionManager : IAsyncDisposable
         if (!_ports.TryGetValue(portNum, out var entry)) return;
 
         entry.Sessions.Remove(remote);
+        _outboundSessions.Remove(SessionKey(portNum, remote));
 
         _runtime.RemoveUser(portNum, LicenseDatabase.Bare(remote));
         _runtime.RemoveLink(remote, portNum);
@@ -274,6 +310,7 @@ public sealed class SessionManager : IAsyncDisposable
         {
             PortNum = portNum,
             Callsign = LicenseDatabase.Bare(remote),
+            Remote = remote,
             Reason = reason,
         });
     }
@@ -313,6 +350,9 @@ public sealed class SessionManager : IAsyncDisposable
     {
         string remote = session.Context.Remote.ToString();
         entry.Sessions[remote] = session;
+        // The full call, SSID included: network service calls it on with the
+        // session's own remote, and two SSIDs of one station are two sessions.
+        _outboundSessions.Add(SessionKey(entry.PortNum, remote));
         session.AttachConsumerWithReplay((_, signal) =>
             OnDataLinkSignal(entry.PortNum, entry.Config, session, remote, signal));
 
@@ -324,6 +364,24 @@ public sealed class SessionManager : IAsyncDisposable
             PortId = entry.Config.Id,
             State = "Connected",
         });
+    }
+
+    /// <summary>
+    /// Finds the live session for a station on a port. The gateway needs it
+    /// because it attaches its own byte consumer, and the command server knows
+    /// the station by bare callsign while the session is keyed by the full one.
+    /// </summary>
+    public Ax25Session? FindSession(int portNum, string callsign)
+    {
+        if (!_ports.TryGetValue(portNum, out var entry)) return null;
+        if (entry.Sessions.TryGetValue(callsign, out var exact)) return exact;
+
+        string bare = LicenseDatabase.Bare(callsign);
+        foreach (var (remote, session) in entry.Sessions)
+            if (LicenseDatabase.Bare(remote).Equals(bare, StringComparison.OrdinalIgnoreCase))
+                return session;
+
+        return null;
     }
 
     /// <summary>Sends an arbitrary Layer-3 payload over an established session.</summary>
@@ -349,6 +407,22 @@ public sealed class SessionManager : IAsyncDisposable
             });
             return false;
         }
+    }
+
+    /// <summary>
+    /// Sends raw bytes on an established session, adding nothing.
+    /// <para>
+    /// The YAPP file transfer needs this: its frames are binary and each one is
+    /// meant to leave as a single transmission of its own, which a text path
+    /// would mangle.
+    /// </para>
+    /// </summary>
+    public bool SendBytes(int portNum, string remote, ReadOnlyMemory<byte> payload)
+    {
+        if (!_ports.TryGetValue(portNum, out var entry)) return false;
+        if (!entry.Sessions.TryGetValue(remote, out var session)) return false;
+
+        return SendLayer3(portNum, session, payload, Ax25Pid.NoLayer3);
     }
 
     /// <summary>Sends a line of text to a connected station, adding the CR that the
@@ -396,6 +470,20 @@ public sealed class SessionManager : IAsyncDisposable
 
     /// <summary>Raised when a send to a station fails.</summary>
     public event EventHandler<SendFailedEventArgs>? SendFailed;
+
+    /// <summary>
+    /// True when this node opened the session rather than a station dialling in.
+    /// <para>
+    /// The node's command surface answers stations that connect to it. A session
+    /// the node itself opened is a conversation with a remote station, so its
+    /// text belongs to whoever is typing, not to the command processor.
+    /// </para>
+    /// </summary>
+    public bool IsOutboundSession(int portNum, string remote) =>
+        _outboundSessions.Contains(SessionKey(portNum, remote));
+
+    private static string SessionKey(int portNum, string remote) =>
+        $"{portNum}|{remote.ToUpperInvariant()}";
 
     /// <summary>Ends a session from the node's side.</summary>
     public void Disconnect(int portNum, string remote, string reason = "Disconnected by the node")
@@ -449,6 +537,13 @@ public sealed class ConnectionDecisionEventArgs : EventArgs
     public required int PortNum { get; init; }
     public required string PortId { get; init; }
     public required string Callsign { get; init; }
+
+    /// <summary>
+    /// The callsign the station dialled: the node call, or an application's.
+    /// Empty when the session layer could not report it.
+    /// </summary>
+    public string Local { get; init; } = "";
+
     public required bool IsAllowed { get; init; }
 
     /// <summary>Why, phrased for a sysop.</summary>
@@ -459,6 +554,9 @@ public sealed class ConnectionDecisionEventArgs : EventArgs
 public sealed class SessionInputEventArgs : EventArgs
 {
     public required int PortNum { get; init; }
+    /// <summary>The full remote callsign, SSID included.</summary>
+    public required string Remote { get; init; }
+
     public required string Callsign { get; init; }
     public required string Text { get; init; }
     public required Ax25Session Session { get; init; }
@@ -468,6 +566,9 @@ public sealed class SessionInputEventArgs : EventArgs
 public sealed class SessionLayer3DataEventArgs : EventArgs
 {
     public required int PortNum { get; init; }
+    /// <summary>The full remote callsign, SSID included.</summary>
+    public required string Remote { get; init; }
+
     public required string Callsign { get; init; }
     public required byte Pid { get; init; }
     public required ReadOnlyMemory<byte> Info { get; init; }
@@ -478,6 +579,10 @@ public sealed class SessionLayer3DataEventArgs : EventArgs
 public sealed class SessionClosedEventArgs : EventArgs
 {
     public required int PortNum { get; init; }
+
+    /// <summary>The full remote callsign, SSID included.</summary>
+    public required string Remote { get; init; }
+
     public required string Callsign { get; init; }
     public required string Reason { get; init; }
 }

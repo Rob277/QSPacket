@@ -34,10 +34,20 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         Locator = _working.Locator;
         MapComment = _working.MapComment;
 
+        IdleTimeoutMinutes = _working.IdleTimeoutMinutes;
+        SysopPassword = _working.SysopPassword;
+        ConnectText = _working.ConnectText;
+
         AprsIsGate = _working.AprsIsGateEnabled;
         InternetGateway = _working.InternetGatewayEnabled;
         WinlinkRms = _working.WinlinkRmsEnabled;
+        RmsAccessKey = _working.RmsAccessKey;
+        RmsTelnetPort = _working.RmsTelnetPort > 0 ? _working.RmsTelnetPort.ToString() : "";
+        RmsTelnetBind = _working.RmsTelnetBind;
+        RmsTelnetPassword = _working.RmsTelnetPassword;
         DxCluster = _working.DxClusterEnabled;
+        DxClusterHost = _working.DxClusterHost;
+        DxClusterPort = _working.DxClusterPort.ToString();
         NodeMap = _working.NodeMapEnabled;
         Snmp = _working.SnmpEnabled;
         AxipUdp = _working.AxipUdpEnabled;
@@ -49,14 +59,43 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         DireWolfPath = _working.DireWolfPath;
 
         Ports = new ObservableCollection<PortEditRow>(_working.Ports.Select(PortEditRow.From));
-        Applications = new ObservableCollection<ApplicationEditRow>(
-            _working.Applications.Select(ApplicationEditRow.From));
 
         Licenses = new LicenseSettingsViewModel(main);
         Models = new AssistantModelsViewModel(main.ConfigPath);
+        Theme = new ThemeSettingsViewModel(main);
+
+        // The assistant's model list needs the folder the Models tab uses, so
+        // it is built after that view model exists. Selecting a choice writes
+        // through to LlmModelPath, which stays the one value that is saved.
+        BuildModelChoices();
+        SelectChoiceFor(LlmModelPath);
+
+        Models.UseModelRequested += path =>
+        {
+            LlmModelPath = path;
+            SelectChoiceFor(path);
+            OnPropertyChanged(nameof(LlmStatus));
+        };
+
+        // A file that comes or goes changes the list. If the model in use was the
+        // one deleted, the override falls back to Automatic rather than pointing
+        // at a file that no longer exists.
+        Models.ModelsChanged += removed =>
+        {
+            if (removed is not null &&
+                string.Equals(removed, LlmModelPath.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                LlmModelPath = "";
+            }
+
+            BuildModelChoices();
+            SelectChoiceFor(LlmModelPath);
+            OnPropertyChanged(nameof(LlmStatus));
+        };
+
+        Models.SetSelected(LlmModelPath);
 
         SelectedPort = Ports.FirstOrDefault();
-        SelectedApplication = Applications.FirstOrDefault();
     }
 
     public string ConfigPath => _main.ConfigPath;
@@ -67,12 +106,19 @@ public sealed partial class SetupMenuViewModel : ObservableObject
     /// <summary>The Models tab: the catalogue, grouped by hardware tier.</summary>
     public AssistantModelsViewModel Models { get; }
 
+    /// <summary>The Theme tab: the window's colours.</summary>
+    public ThemeSettingsViewModel Theme { get; }
+
     // ------------------------------------------------------------- station
 
     [ObservableProperty] private string _nodeCall = "";
     [ObservableProperty] private string _nodeAlias = "";
     [ObservableProperty] private string _locator = "";
     [ObservableProperty] private string _mapComment = "";
+
+    [ObservableProperty] private int _idleTimeoutMinutes = 15;
+    [ObservableProperty] private string _sysopPassword = "";
+    [ObservableProperty] private string _connectText = "";
 
     // -------------------------------------------------------------- ports
 
@@ -102,42 +148,29 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         SelectedPort = Ports.Count > 0 ? Ports[Math.Min(index, Ports.Count - 1)] : null;
     }
 
-    // ------------------------------------------------------- applications
-
-    public ObservableCollection<ApplicationEditRow> Applications { get; }
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSelectedApplication))]
-    private ApplicationEditRow? _selectedApplication;
-
-    public bool HasSelectedApplication => SelectedApplication is not null;
-
-    [RelayCommand]
-    private void AddApplication()
-    {
-        int next = Applications.Count == 0 ? 1 : Applications.Max(a => a.ApplNum) + 1;
-        var row = ApplicationEditRow.New(next, NodeCall);
-        Applications.Add(row);
-        SelectedApplication = row;
-    }
-
-    [RelayCommand]
-    private void RemoveApplication()
-    {
-        if (SelectedApplication is null) return;
-        int index = Applications.IndexOf(SelectedApplication);
-        Applications.Remove(SelectedApplication);
-        SelectedApplication = Applications.Count > 0
-            ? Applications[Math.Min(index, Applications.Count - 1)]
-            : null;
-    }
-
     // ------------------------------------------------------------ network
 
     [ObservableProperty] private bool _aprsIsGate;
     [ObservableProperty] private bool _internetGateway;
     [ObservableProperty] private bool _winlinkRms;
+
+    /// <summary>Winlink CMS access key, empty until Winlink issues one.</summary>
+    [ObservableProperty] private string _rmsAccessKey = "";
+
+    /// <summary>TCP port for Winlink P2P telnet sessions, empty or 0 for off.</summary>
+    [ObservableProperty] private string _rmsTelnetPort = "";
+
+    /// <summary>Address the telnet listener binds to.</summary>
+    [ObservableProperty] private string _rmsTelnetBind = "127.0.0.1";
+
+    /// <summary>Password Pat's telnet handshake expects, empty for any caller.</summary>
+    [ObservableProperty] private string _rmsTelnetPassword = "";
+
     [ObservableProperty] private bool _dxCluster;
+
+    /// <summary>The cluster the DX application connects to.</summary>
+    [ObservableProperty] private string _dxClusterHost = "";
+    [ObservableProperty] private string _dxClusterPort = "7373";
     [ObservableProperty] private bool _nodeMap;
     [ObservableProperty] private bool _snmp;
     [ObservableProperty] private bool _axipUdp;
@@ -145,9 +178,11 @@ public sealed partial class SetupMenuViewModel : ObservableObject
     [ObservableProperty] private bool _netRomOnHf;
 
     public string NetRomOnHfWarning => NetRomOnHf
-        ? "NET/ROM broadcasts NODES frequently, which is poorly suited to HF. " +
-          "Consider leaving this off and running NET/ROM on VHF/UHF only."
-        : "";
+        ? "Not generally advised on HF: NET/ROM broadcasts its NODES table regularly, which " +
+          "occupies a narrow, shared band and is slow for everyone. Leave this off and run " +
+          "NET/ROM on VHF/UHF unless you have a reason."
+        : "Not generally advised on HF: NET/ROM broadcasts its NODES table regularly, which costs " +
+          "air time on a narrow band shared with distant stations.";
 
     partial void OnNetRomOnHfChanged(bool value) => OnPropertyChanged(nameof(NetRomOnHfWarning));
 
@@ -161,6 +196,184 @@ public sealed partial class SetupMenuViewModel : ObservableObject
 
     [ObservableProperty] private bool _llmEnabled;
     [ObservableProperty] private string _llmModelPath = "";
+
+    /// <summary>
+    /// The models offered for the assistant, from the catalogue and from the
+    /// models folder, plus the two escape hatches a catalogue cannot cover:
+    /// a GGUF the sysop already has, and a remote OpenAI-compatible endpoint.
+    /// </summary>
+    public ObservableCollection<ModelChoice> ModelChoices { get; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsModelPathField))]
+    private ModelChoice? _selectedModelChoice;
+
+    /// <summary>True for the two choices that need somewhere to type a path or URL.</summary>
+    public bool ShowsModelPathField =>
+        SelectedModelChoice?.Kind is ModelChoiceKind.Custom or ModelChoiceKind.Remote;
+
+    /// <summary>Set while the initial choice is being restored, so nothing is rewritten.</summary>
+    private bool _restoringChoice;
+
+    /// <summary>Set by the window, so "Browse…" can open a file picker.</summary>
+    public Func<PickerRequest, Task<string?>>? RequestPathAsync { get; set; }
+
+    [RelayCommand]
+    private async Task BrowseForModelAsync()
+    {
+        if (RequestPathAsync is null) return;
+
+        string? picked = await RequestPathAsync(new PickerRequest
+        {
+            Title = "Choose a model file",
+            Placeholder = "*.gguf",
+        });
+
+        if (picked is null) return;
+
+        _restoringChoice = true;
+        LlmModelPath = picked;
+        SelectedModelChoice = ModelChoices.FirstOrDefault(c => c.Kind == ModelChoiceKind.Custom);
+        _restoringChoice = false;
+
+        OnPropertyChanged(nameof(LlmStatus));
+    }
+
+    /// <summary>
+    /// Rebuilds the list from the catalogue and from whatever is in the models
+    /// folder. An entry that is not installed is still listed, so the choice
+    /// exists before the download; the status line then says it is missing,
+    /// which is a truthful answer rather than a hidden option.
+    /// </summary>
+    private void BuildModelChoices()
+    {
+        ModelChoices.Clear();
+        ModelChoices.Add(new ModelChoice
+        {
+            Kind = ModelChoiceKind.Automatic,
+            Label = "Automatic — use the installed model",
+        });
+
+        foreach (var entry in ModelCatalog.Entries)
+        {
+            bool installed = File.Exists(Path.Combine(Models.ModelsFolder, entry.FileName));
+            ModelChoices.Add(new ModelChoice
+            {
+                Kind = ModelChoiceKind.Catalogued,
+                FileName = entry.FileName,
+                Label = $"{entry.DisplayName} — {entry.Licence}"
+                        + (installed ? " (installed)" : " (not installed)"),
+            });
+        }
+
+        foreach (string file in OtherModelFiles())
+        {
+            ModelChoices.Add(new ModelChoice
+            {
+                Kind = ModelChoiceKind.InFolder,
+                FileName = file,
+                Label = $"{file} — in the models folder",
+            });
+        }
+
+        ModelChoices.Add(new ModelChoice
+        {
+            Kind = ModelChoiceKind.Custom,
+            Label = "Custom model file…",
+        });
+
+        ModelChoices.Add(new ModelChoice
+        {
+            Kind = ModelChoiceKind.Remote,
+            Label = "Remote endpoint (URL)…",
+        });
+    }
+
+    /// <summary>GGUF files in the models folder the catalogue does not describe.</summary>
+    private IEnumerable<string> OtherModelFiles()
+    {
+        try
+        {
+            if (!Directory.Exists(Models.ModelsFolder)) return [];
+
+            return Directory
+                .GetFiles(Models.ModelsFolder, "*.gguf")
+                .Select(Path.GetFileName)
+                .Where(name => name is { Length: > 0 })
+                .Select(name => name!)
+                .Where(name => ModelCatalog.ByFileName(name) is null)
+                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>Points the selection at whatever the saved path currently means.</summary>
+    private void SelectChoiceFor(string path)
+    {
+        string trimmed = path.Trim();
+
+        ModelChoice choice;
+
+        if (trimmed.Length == 0)
+        {
+            choice = Choice(ModelChoiceKind.Automatic);
+        }
+        else if (trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                 trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            choice = Choice(ModelChoiceKind.Remote);
+        }
+        else
+        {
+            string? name = Path.GetFileName(trimmed);
+
+            choice = ModelChoices.FirstOrDefault(c =>
+                         c.FileName is { Length: > 0 } file &&
+                         string.Equals(file, name, StringComparison.OrdinalIgnoreCase))
+                     ?? Choice(ModelChoiceKind.Custom);
+        }
+
+        ModelChoice Choice(ModelChoiceKind kind) =>
+            ModelChoices.First(c => c.Kind == kind);
+
+        _restoringChoice = true;
+        SelectedModelChoice = choice;
+        _restoringChoice = false;
+    }
+
+    partial void OnSelectedModelChoiceChanged(ModelChoice? value)
+    {
+        if (_restoringChoice || value is null) return;
+
+        // Automatic clears the override; a catalogue or folder entry writes its
+        // full path; Custom and Remote leave whatever is in the box alone so a
+        // half-typed URL is not replaced while it is being typed.
+        switch (value.Kind)
+        {
+            case ModelChoiceKind.Automatic:
+                LlmModelPath = "";
+                break;
+
+            case ModelChoiceKind.Catalogued:
+            case ModelChoiceKind.InFolder:
+                LlmModelPath = Path.Combine(Models.ModelsFolder, value.FileName);
+                break;
+
+            case ModelChoiceKind.Remote when !LlmModelPath.StartsWith("http", StringComparison.OrdinalIgnoreCase):
+                LlmModelPath = "https://";
+                break;
+
+            case ModelChoiceKind.Custom when LlmModelPath.StartsWith("http", StringComparison.OrdinalIgnoreCase):
+                LlmModelPath = "";
+                break;
+        }
+
+        OnPropertyChanged(nameof(LlmStatus));
+    }
 
     [ObservableProperty] private string _direWolfPath = "";
 
@@ -201,6 +414,19 @@ public sealed partial class SetupMenuViewModel : ObservableObject
                 return $"The assistant will load {Path.GetFileName(path)} and run it on this machine. " +
                        "No data leaves the computer." + Caution(path);
 
+            // A choice from the catalogue that has not been downloaded yet: the
+            // file will appear as soon as Install finishes, so say that rather
+            // than sending the sysop to check a path that is simply not there.
+            if (ModelCatalog.ByFileName(Path.GetFileName(path)) is { } catalogued &&
+                string.Equals(
+                    Path.GetDirectoryName(path),
+                    Models.ModelsFolder,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return $"{catalogued.DisplayName} is not installed yet. Press Install beside it below, " +
+                       "then Use this model; until then the assistant stays off.";
+            }
+
             return $"No file exists at '{path}', so the assistant will not start. " +
                    "Check the path, or use a URL for a remote endpoint.";
         }
@@ -219,7 +445,15 @@ public sealed partial class SetupMenuViewModel : ObservableObject
     }
 
     partial void OnLlmEnabledChanged(bool value) => OnPropertyChanged(nameof(LlmStatus));
-    partial void OnLlmModelPathChanged(string value) => OnPropertyChanged(nameof(LlmStatus));
+
+    partial void OnLlmModelPathChanged(string value)
+    {
+        OnPropertyChanged(nameof(LlmStatus));
+
+        // Keeps the "In use" badge on the model cards honest when the path is
+        // changed from the dropdown or the text box.
+        Models?.SetSelected(value);
+    }
 
     // ------------------------------------------------------------- actions
 
@@ -230,6 +464,7 @@ public sealed partial class SetupMenuViewModel : ObservableObject
     private async Task ApplyAsync()
     {
         ApplyToConfig();
+        Theme.Save();
         await _main.SaveConfigAsync();
         await _main.ReloadConfigAsync();
         Licenses.RefreshStatus();
@@ -243,7 +478,14 @@ public sealed partial class SetupMenuViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void Cancel() => CloseRequested?.Invoke(this, false);
+    private void Cancel()
+    {
+        // A preview that was not applied is put back, so cancelling really does
+        // change nothing on screen.
+        Theme.Revert();
+
+        CloseRequested?.Invoke(this, false);
+    }
 
     private void ApplyToConfig()
     {
@@ -252,10 +494,26 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         _working.Locator = Locator.Trim().ToUpperInvariant();
         _working.MapComment = MapComment.Trim();
 
+        _working.IdleTimeoutMinutes = IdleTimeoutMinutes;
+        _working.SysopPassword = SysopPassword;
+        _working.ConnectText = ConnectText;
+
         _working.AprsIsGateEnabled = AprsIsGate;
         _working.InternetGatewayEnabled = InternetGateway;
         _working.WinlinkRmsEnabled = WinlinkRms;
+        _working.RmsAccessKey = RmsAccessKey.Trim();
+
+        _working.RmsTelnetPort =
+            int.TryParse(RmsTelnetPort.Trim(), out int rmsPort) && rmsPort is >= 0 and <= 65535
+                ? rmsPort
+                : 0;
+        _working.RmsTelnetBind = RmsTelnetBind.Trim().Length > 0 ? RmsTelnetBind.Trim() : "127.0.0.1";
+        _working.RmsTelnetPassword = RmsTelnetPassword.Trim();
         _working.DxClusterEnabled = DxCluster;
+        _working.DxClusterHost = DxClusterHost.Trim();
+
+        if (int.TryParse(DxClusterPort, out int dxPort) && dxPort is > 0 and <= 65535)
+            _working.DxClusterPort = dxPort;
         _working.NodeMapEnabled = NodeMap;
         _working.SnmpEnabled = Snmp;
         _working.AxipUdpEnabled = AxipUdp;
@@ -271,38 +529,39 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         _working.Ports.Clear();
         foreach (var row in Ports.OrderBy(p => p.PortNum))
             _working.Ports.Add(row.ToConfig());
-
-        _working.Applications.Clear();
-        foreach (var row in Applications.OrderBy(a => a.ApplNum))
-            _working.Applications.Add(row.ToConfig());
     }
 }
 
-/// <summary>One editable application row.</summary>
-public sealed partial class ApplicationEditRow : ObservableObject
+/// <summary>One entry in the assistant's model list.</summary>
+public sealed class ModelChoice
 {
-    [ObservableProperty] private int _applNum;
-    [ObservableProperty] private string _callsign = "";
-    [ObservableProperty] private string _alias = "";
+    public required ModelChoiceKind Kind { get; init; }
 
-    public static ApplicationEditRow New(int applNum, string nodeCall) => new()
-    {
-        ApplNum = applNum,
-        Callsign = nodeCall.Length > 0 ? $"{nodeCall}-{applNum}" : "",
-        Alias = applNum == 1 ? "BBS" : $"APP{applNum}",
-    };
+    /// <summary>What the combo shows. ToString is what Avalonia renders.</summary>
+    public required string Label { get; init; }
 
-    public static ApplicationEditRow From(ApplicationConfig config) => new()
-    {
-        ApplNum = config.ApplNum,
-        Callsign = config.Callsign,
-        Alias = config.Alias,
-    };
+    /// <summary>File name inside the models folder, for catalogue and folder entries.</summary>
+    public string FileName { get; init; } = "";
 
-    public ApplicationConfig ToConfig() => new()
-    {
-        ApplNum = ApplNum,
-        Callsign = Callsign.Trim().ToUpperInvariant(),
-        Alias = Alias.Trim().ToUpperInvariant(),
-    };
+    public override string ToString() => Label;
 }
+
+/// <summary>Where a model choice gets its file, or that it needs typing in.</summary>
+public enum ModelChoiceKind
+{
+    /// <summary>No override: whichever model the resolver finds in the folder.</summary>
+    Automatic,
+
+    /// <summary>A model the catalogue describes, installed or not.</summary>
+    Catalogued,
+
+    /// <summary>A GGUF in the models folder the catalogue does not know.</summary>
+    InFolder,
+
+    /// <summary>A file anywhere on disk, chosen with the picker.</summary>
+    Custom,
+
+    /// <summary>An OpenAI-compatible endpoint, given as a URL.</summary>
+    Remote,
+}
+

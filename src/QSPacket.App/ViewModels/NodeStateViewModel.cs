@@ -26,6 +26,9 @@ public sealed partial class NodeStateViewModel : ObservableObject
     private readonly NodeRuntime _runtime;
     private readonly PortManager? _ports;
 
+    /// <summary>Applications from the current config, in ApplNum order.</summary>
+    private IReadOnlyList<ApplicationConfig> _applications = [];
+
     public NodeStateViewModel(NodeRuntime runtime, PortManager? ports = null)
     {
         _runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
@@ -57,13 +60,13 @@ public sealed partial class NodeStateViewModel : ObservableObject
     // ------------------------------------------------------------- collections
 
     public ObservableCollection<PortRow> Ports { get; } = [];
+    public ObservableCollection<AppRow> Apps { get; } = [];
     public ObservableCollection<NodeRow> Nodes { get; } = [];
     public ObservableCollection<RouteRow> Routes { get; } = [];
     public ObservableCollection<MheardRow> Mheard { get; } = [];
     public ObservableCollection<LinkRow> Links { get; } = [];
     public ObservableCollection<UserRow> Users { get; } = [];
     public ObservableCollection<DiagnosticRow> Warnings { get; } = [];
-    public ObservableCollection<PreservedRow> Unmapped { get; } = [];
 
     // ------------------------------------------------------------------ identity
 
@@ -86,6 +89,35 @@ public sealed partial class NodeStateViewModel : ObservableObject
     [ObservableProperty] private long _totalFramesTx;
     [ObservableProperty] private long _totalFramesRx;
     [ObservableProperty] private string _uptime = "";
+
+    // ------------------------------------------------------------------ recency
+
+    /// <summary>
+    /// When each table last gained something, for the summary tiles. A count on
+    /// its own says how much is known, not whether it is current.
+    /// </summary>
+    [ObservableProperty] private string _nodesLastActive = "";
+    [ObservableProperty] private string _routesLastActive = "";
+    [ObservableProperty] private string _linksLastActive = "";
+    [ObservableProperty] private string _heardLastActive = "";
+    [ObservableProperty] private string _usersLastActive = "";
+    [ObservableProperty] private string _warningsLastActive = "";
+
+    /// <summary>"N / M up" for the ports heading.</summary>
+    public string PortsSummary => $"{PortsUp} / {PortsTotal} up";
+
+    /// <summary>True when the parsed configuration has warnings to show.</summary>
+    public bool HasWarnings => WarningCount > 0;
+
+    /// <summary>True when the config lists at least one application.</summary>
+    public bool HasApps => Apps.Count > 0;
+
+    /// <summary>
+    /// Status word for an application alias, or null when nothing is known.
+    /// Supplied by the host: only it knows whether a service behind the alias
+    /// actually came up.
+    /// </summary>
+    public Func<string, string?>? AppStatusProvider { get; set; }
 
     /// <summary>
     /// A single-line summary for the status bar.
@@ -137,7 +169,8 @@ public sealed partial class NodeStateViewModel : ObservableObject
         Locator = _runtime.Identity.Locator;
         MapComment = _runtime.Identity.MapComment;
 
-        Reconcile(Ports, _runtime.Ports.Select(PortRow.From), p => p.PortNum);
+        ApplyPortRows(BuildPortRows());
+        ApplyApps();
         Reconcile(Nodes, _runtime.RoutingTable.Nodes
             .OrderByDescending(n => n.Quality)
             .ThenBy(n => n.Callsign, StringComparer.OrdinalIgnoreCase)
@@ -161,13 +194,102 @@ public sealed partial class NodeStateViewModel : ObservableObject
         TotalFramesRx = _runtime.Stats.TotalFramesRx;
         Uptime = FormatUptime(_runtime.Stats.Uptime);
 
+        NodesLastActive = Last(Newest(_runtime.RoutingTable.Nodes
+            .SelectMany(n => n.Routes)
+            .Select(r => r.LastHeard)));
+        RoutesLastActive = Last(Newest(_runtime.RoutingTable.AllRoutes.Select(r => r.LastHeard)));
+        LinksLastActive = Last(Newest(_runtime.Links.Select(l => l.ConnectedAt)));
+        HeardLastActive = Last(Newest(_runtime.Mheard.Entries.Select(m => m.LastHeard)));
+        UsersLastActive = Last(Newest(_runtime.Users.Select(u => u.ConnectedAt)));
+
         OnPropertyChanged(nameof(StatusLine));
+        OnPropertyChanged(nameof(PortsSummary));
+        OnPropertyChanged(nameof(HasWarnings));
+    }
+
+    // ---------------------------------------------------------------- port rows
+
+    private Avalonia.Threading.DispatcherTimer? _activityTimer;
+    private string _portsSignature = "";
+
+    /// <summary>
+    /// Builds the port rows, including who is connected on each port and
+    /// whether a frame is passing right now.
+    /// </summary>
+    private IReadOnlyList<PortRow> BuildPortRows()
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+
+        // Who is connected, grouped by port, so the dashboard can show the
+        // stations under the port they arrived on rather than only in the
+        // Links table.
+        var stationsByPort = _runtime.Links
+            .GroupBy(l => l.Port)
+            .ToDictionary(
+                g => g.Key,
+                g => (IReadOnlyList<string>)g
+                    .Select(StationLabel)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(c => c, StringComparer.OrdinalIgnoreCase)
+                    .ToList());
+
+        return _runtime.Ports
+            .Select(p => PortRow.From(
+                p,
+                stationsByPort.TryGetValue(p.PortNum, out var stations) ? stations : [],
+                now))
+            .ToList();
     }
 
     /// <summary>
-    /// Loads the config-derived tables: parser diagnostics and the directives
-    /// QSPacket does not model. These are what the WARNINGS and UNMAPPED
-    /// commands show, and what tells a sysop their config has a problem.
+    /// Writes the port rows, skipping the write when nothing visible changed.
+    /// The activity timer runs several times a second, and an idle node must not
+    /// rebuild its ports card on every tick.
+    /// </summary>
+    private void ApplyPortRows(IReadOnlyList<PortRow> rows)
+    {
+        string signature = string.Join('\u001F', rows.Select(r =>
+            $"{r.PortNum}|{r.Id}|{r.State}|{r.StatusMessage}|{r.Quality}|"
+            + $"{r.FramesTx}|{r.FramesRx}|{r.FramesBad}|{r.IsTransmitting}|{r.IsReceiving}|{r.StationLine}"));
+
+        if (signature == _portsSignature) return;
+
+        _portsSignature = signature;
+        Reconcile(Ports, rows, p => p.PortNum);
+    }
+
+    /// <summary>
+    /// Starts the short tick that lets the TX and RX lamps go dark again.
+    /// <para>
+    /// The core raises no event for "a frame just moved": traffic counters are
+    /// bumped on the receive loop, and raising a full state change per frame
+    /// would rebuild every table on the UI thread for each one. Reading two
+    /// timestamps on a timer is far cheaper, and only the ports card is touched.
+    /// </para>
+    /// </summary>
+    public void StartActivityTimer()
+    {
+        if (_activityTimer is not null) return;
+
+        _activityTimer = new Avalonia.Threading.DispatcherTimer(
+            TimeSpan.FromMilliseconds(250),
+            Avalonia.Threading.DispatcherPriority.Background,
+            (_, _) => ApplyPortRows(BuildPortRows()));
+
+        _activityTimer.Start();
+    }
+
+    /// <summary>Stops the activity tick. Safe to call more than once.</summary>
+    public void StopActivityTimer()
+    {
+        _activityTimer?.Stop();
+        _activityTimer = null;
+    }
+
+    /// <summary>
+    /// Loads the config-derived table: the parser's diagnostics, which are what
+    /// tell a sysop their config has a problem. The WARNINGS and UNMAPPED
+    /// console commands read the same config directly.
     /// </summary>
     public void ApplyConfig(QspacketConfig config)
     {
@@ -175,34 +297,66 @@ public sealed partial class NodeStateViewModel : ObservableObject
         foreach (var diagnostic in config.AllDiagnostics)
             Warnings.Add(DiagnosticRow.From(diagnostic));
 
-        Unmapped.Clear();
-
-        foreach (var line in config.PreservedLines.Where(l => !l.IsCommentOrBlank))
-        {
-            Unmapped.Add(new PreservedRow
-            {
-                LineNumber = line.LineNumber,
-                Text = line.Text,
-                Directive = line.Directive ?? "",
-                Scope = "global",
-            });
-        }
-
-        foreach (var port in config.Ports)
-        {
-            foreach (var line in port.PreservedLines.Where(l => !l.IsCommentOrBlank))
-            {
-                Unmapped.Add(new PreservedRow
-                {
-                    LineNumber = line.LineNumber,
-                    Text = line.Text,
-                    Directive = line.Directive ?? "",
-                    Scope = $"port {port.PortNum}",
-                });
-            }
-        }
+        _applications = config.Applications.OrderBy(a => a.ApplNum).ToList();
+        ApplyApps();
 
         WarningCount = Warnings.Count;
+        WarningsLastActive = Last(DateTimeOffset.Now);
+    }
+
+    /// <summary>
+    /// How a connected station appears in the port list. A link that is not
+    /// fully established says so, because a call on its own would suggest a
+    /// usable connection that is not there yet.
+    /// </summary>
+    private static string StationLabel(LinkStatus link)
+    {
+        if (link.RemoteCall.Length == 0) return "";
+
+        return string.Equals(link.State, "Connected", StringComparison.OrdinalIgnoreCase)
+               || link.State.Length == 0
+            ? link.RemoteCall
+            : $"{link.RemoteCall} ({link.State})";
+    }
+
+    /// <summary>The newest of a set of timestamps, or null when there are none.</summary>
+    private static DateTimeOffset? Newest(IEnumerable<DateTimeOffset> moments)
+    {
+        DateTimeOffset? newest = null;
+
+        foreach (var moment in moments)
+            if (newest is null || moment > newest) newest = moment;
+
+        return newest;
+    }
+
+    /// <summary>
+    /// How a timestamp reads on a summary tile. The clock time is shown rather
+    /// than an age, because the display only refreshes when node state changes:
+    /// "4m ago" would quietly become a lie, whereas "last 14:32:05" stays true.
+    /// </summary>
+    private static string Last(DateTimeOffset? at) =>
+        at is { } moment ? $"last {moment.LocalDateTime:HH:mm:ss}" : "nothing yet";
+
+    /// <summary>
+    /// Rebuilds the application boxes: one per APPLICATION line in the config,
+    /// so the panel grows and shrinks with the node's own configuration rather
+    /// than with a list baked into the UI.
+    /// </summary>
+    private void ApplyApps()
+    {
+        Reconcile(
+            Apps,
+            _applications.Select(a => new AppRow(
+                a.ApplNum,
+                a.Alias,
+                a.Callsign,
+                AppStatusProvider?.Invoke(a.Alias) ?? "",
+                _runtime.Users.Count(u =>
+                    string.Equals(u.Mode, a.Alias, StringComparison.OrdinalIgnoreCase)))),
+            a => a.ApplNum);
+
+        OnPropertyChanged(nameof(HasApps));
     }
 
     private static string FormatUptime(TimeSpan uptime)
@@ -274,15 +428,44 @@ public sealed partial class NodeStateViewModel : ObservableObject
 public sealed record PortRow(
     int PortNum, string Id, string Type, string Protocol,
     string State, string StatusMessage, int Quality,
-    long FramesTx, long FramesRx, long FramesBad, long BytesTx, long BytesRx)
+    long FramesTx, long FramesRx, long FramesBad, long BytesTx, long BytesRx,
+    IReadOnlyList<string> Stations)
 {
-    public static PortRow From(PortStatus p) => new(
-        p.PortNum, p.Id, p.Type, p.Protocol,
-        p.IsActive ? "UP" : "DOWN",
-        p.StatusMessage ?? "",
-        p.Quality, p.FramesTx, p.FramesRx, p.FramesBad, p.BytesTx, p.BytesRx);
+    /// <summary>
+    /// How long a lamp stays lit after the last frame in that direction. Long
+    /// enough to be seen when the display only redraws a few times a second,
+    /// short enough that a lamp means "now" rather than "recently".
+    /// </summary>
+    private static readonly TimeSpan ActivityWindow = TimeSpan.FromMilliseconds(900);
+
+    public static PortRow From(PortStatus p, IReadOnlyList<string> stations, DateTimeOffset now) =>
+        new(p.PortNum, p.Id, p.Type, p.Protocol,
+            p.IsActive ? "UP" : "DOWN",
+            p.StatusMessage ?? "",
+            p.Quality, p.FramesTx, p.FramesRx, p.FramesBad, p.BytesTx, p.BytesRx,
+            stations)
+        {
+            IsTransmitting = IsRecent(p.LastTx, now),
+            IsReceiving = IsRecent(p.LastRx, now),
+        };
 
     public bool IsActive => State == "UP";
+
+    /// <summary>True while this port is sending, for the TX lamp.</summary>
+    public bool IsTransmitting { get; init; }
+
+    /// <summary>True while this port is receiving, for the RX lamp.</summary>
+    public bool IsReceiving { get; init; }
+
+    private static bool IsRecent(DateTimeOffset? at, DateTimeOffset now) =>
+        at is { } moment && now - moment < ActivityWindow;
+
+    /// <summary>True when at least one station is connected on this port.</summary>
+    public bool HasStations => Stations.Count > 0;
+
+    /// <summary>The connected stations, on one wrapping line under the port.</summary>
+    public string StationLine =>
+        Stations.Count == 0 ? "" : "\u21B3 " + string.Join(", ", Stations);
 }
 
 public sealed record NodeRow(string Callsign, string Alias, int Quality, int RouteCount)
@@ -298,6 +481,13 @@ public sealed record RouteRow(
         r.DestinationCall, r.DestinationAlias, r.NeighbourCall,
         r.Quality, r.Port, r.PortId, r.ObsolescenceCount, r.IsFixed,
         r.LastHeard.LocalDateTime.ToString("HH:mm:ss"));
+}
+
+public sealed record AppRow(int ApplNum, string Alias, string Callsign, string Status, int Users)
+{
+    public bool HasUsers => Users > 0;
+
+    public string UsersText => Users == 1 ? "1 user" : $"{Users} users";
 }
 
 public sealed record MheardRow(
@@ -335,10 +525,3 @@ public sealed record DiagnosticRow(string Severity, string Message, string Where
         d.LineNumber > 0 ? $"line {d.LineNumber}" : "");
 }
 
-public sealed record PreservedRow
-{
-    public required int LineNumber { get; init; }
-    public required string Text { get; init; }
-    public required string Directive { get; init; }
-    public required string Scope { get; init; }
-}

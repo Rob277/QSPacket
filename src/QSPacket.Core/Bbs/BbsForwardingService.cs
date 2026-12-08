@@ -1,5 +1,6 @@
 using System.Text;
 using Packet.Fbb;
+using QSPacket.Core.Forwarding;
 
 namespace QSPacket.Core.Bbs;
 
@@ -35,27 +36,42 @@ public sealed record BbsForwardResult(
 public sealed class BbsForwardingService
 {
     /// <summary>Refuse an implausible body rather than allocate unbounded memory.</summary>
-    public const int MaximumMessageBytes = 1024 * 1024;
+    public const int MaximumMessageBytes = FbbSessionPump.MaximumMessageBytes;
 
     private readonly BbsStore _store;
     private readonly string _boardCall;
     private readonly Func<BbsMessage, string, bool>? _route;
+    private readonly BbsUserStore? _users;
+    private readonly Func<IReadOnlyList<string>>? _neighbours;
 
     /// <param name="route">
     /// Optional per-peer routing decision. When supplied, every outbound
     /// message must pass it. When omitted the caller explicitly accepts the
     /// conservative default: bulletins only, never personal mail.
     /// </param>
+    /// <param name="users">
+    /// The board's user list. When supplied, personal mail addressed to a user
+    /// who has a home BBS is routed there, as BPQ's white pages are used.
+    /// </param>
+    /// <param name="neighbours">
+    /// The configured forwarding partners, asked afresh so a peer added while
+    /// the node runs is seen. They let a home BBS written with a different SSID
+    /// still find its board instead of waiting for a peer that does not exist.
+    /// </param>
     public BbsForwardingService(
         BbsStore store,
         string boardCall,
-        Func<BbsMessage, string, bool>? route = null)
+        Func<BbsMessage, string, bool>? route = null,
+        BbsUserStore? users = null,
+        Func<IReadOnlyList<string>>? neighbours = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         if (string.IsNullOrWhiteSpace(boardCall))
             throw new ArgumentException("The BBS callsign is required.", nameof(boardCall));
         _boardCall = boardCall;
         _route = route;
+        _users = users;
+        _neighbours = neighbours;
     }
 
     /// <summary>
@@ -71,9 +87,7 @@ public sealed class BbsForwardingService
         // Build the queue for this peer only. Store-level completion is per
         // peer, not a single Forwarded bit: sending to A must never prevent
         // delivery to B. Do not return a message to the peer that supplied it.
-        var outbound = _store.PendingForwardFor(peer)
-            .Where(message => OwnMessageForPeer(message, peer))
-            .Select(ToOutbound).ToArray();
+        var outbound = OutboundFor(peer);
 
         return new BbsForwardSession(this, peer, new FbbSessionConfig
         {
@@ -87,11 +101,39 @@ public sealed class BbsForwardingService
         }, outbound);
     }
 
+    /// <summary>
+    /// The messages that would be offered to one peer, in wire form. Exposed so
+    /// the AT field of a proposal can be checked without a radio: the routing
+    /// that depends on it is invisible in the queue count alone.
+    /// </summary>
+    public IReadOnlyList<FbbOutboundMessage> OutboundFor(string peer) =>
+        _store.PendingForwardFor(peer)
+            .Where(message => OwnMessageForPeer(message, peer))
+            .Select(message => ToOutbound(message, ReachedAt(message)))
+            .ToArray();
+
+    /// <summary>
+    /// How many messages are waiting for one peer right now. The sysop's FWD
+    /// command shows it, so a queue that is not moving is visible as a queue
+    /// rather than as silence.
+    /// </summary>
+    public int QueueLength(string peer) =>
+        _store.PendingForwardFor(peer).Count(message => OwnMessageForPeer(message, peer));
+
     private bool OwnMessageForPeer(BbsMessage message, string peer)
     {
         if (message.Killed || message.HasBeenForwardedTo(peer) ||
             string.Equals(message.IngressPeer, peer, StringComparison.OrdinalIgnoreCase))
             return false;
+
+        // A message with a named destination travels only to that BBS and is
+        // held here until a peer for it is configured. That is what the @BBS
+        // (the "AT" of an FBB/BPQ message) is for, and a user's home BBS names
+        // the same destination without the sender having to know it.
+        string destination = ReachedAt(message);
+
+        if (!IsThisBoard(destination))
+            return destination.Equals(peer, StringComparison.OrdinalIgnoreCase);
 
         if (_route is not null) return _route(message, peer);
 
@@ -101,7 +143,37 @@ public sealed class BbsForwardingService
         return message.Type == B2MessageType.Bulletin;
     }
 
-    private FbbOutboundMessage ToOutbound(BbsMessage message)
+    /// <summary>
+    /// Where a message must go, and on which call it is actually reached. An
+    /// explicit @BBS wins, otherwise personal mail follows the recipient's
+    /// home BBS, and anything else is local (how BPQ uses its user records). A
+    /// configured peer on the same base call then supplies the real call, so a
+    /// home BBS written as GB7XYZ-1 travels to a neighbour configured as
+    /// GB7XYZ instead of waiting for a board that will never be dialled.
+    /// </summary>
+    private string ReachedAt(BbsMessage message)
+    {
+        string destination = message.AtBbs.Length > 0
+            ? message.AtBbs
+            : BbsRouting.HomeBoard(message, _boardCall, _users) is { Length: > 0 } home
+                ? home
+                : _boardCall;
+
+        // Mail for this board is already at the board it is reached on; a
+        // neighbour on the same base call must not rename it.
+        if (IsThisBoard(destination)) return _boardCall;
+
+        return BbsRouting.MatchPeer(destination, _neighbours?.Invoke()) ?? destination;
+    }
+
+    /// <summary>
+    /// Whether a destination is this board. The SSID is ignored: a user who
+    /// records "GB7TST" as their home BBS means the mailbox at GB7TST-1 just
+    /// as surely as one who records the full call.
+    /// </summary>
+    private bool IsThisBoard(string callsign) => BbsCalls.SameBoard(callsign, _boardCall);
+
+    private FbbOutboundMessage ToOutbound(BbsMessage message, string atBbs)
     {
         // FBB compressed forwarding transfers a B2F object, not the human
         // readable body alone. This preserves subject, addresses and MID.
@@ -110,7 +182,12 @@ public sealed class BbsForwardingService
         {
             MessageType = message.Type == B2MessageType.Bulletin ? 'B' : 'P',
             From = message.From,
-            AtBbs = _boardCall,
+            // The FA proposal's third field is the BBS the recipient is reached
+            // at - FBB's AT. A message routed through another board must carry
+            // that board, or the peer will deliver it locally and never pass it
+            // on. Locally-addressed mail carries this board, which is where the
+            // recipient is.
+            AtBbs = atBbs,
             To = message.ToSummary,
             Bid = message.Mid,
             Title = message.Subject,
@@ -121,15 +198,17 @@ public sealed class BbsForwardingService
 
     private FsAnswer Decide(Proposal proposal)
     {
-        if (!TryIdentity(proposal, out string? mid, out _))
-            return new FsAnswer(FsAnswerKind.ProposalError, 0);
+        // Only accept, already-have and defer exist as emitted answers; a hard
+        // reject is parse-only in the spec, and Packet.Fbb will not put one on
+        // the wire. Defer also keeps a refused message at the sender instead of
+        // losing it, which is what "not today" should mean on RF.
+        if (!FbbProposals.TryIdentity(proposal, out string? mid, out _)) return FsAnswer.Defer;
 
         if (string.IsNullOrWhiteSpace(mid) || mid.Length > 80 ||
             mid.Any(char.IsControl))
-            return new FsAnswer(FsAnswerKind.Reject, 0);
+            return FsAnswer.Defer;
 
-        if (ProposalSize(proposal) > MaximumMessageBytes)
-            return new FsAnswer(FsAnswerKind.Reject, 0);
+        if (FbbProposals.Size(proposal) > MaximumMessageBytes) return FsAnswer.Defer;
 
         return _store.ContainsMid(mid)
             ? FsAnswer.AlreadyHave
@@ -139,7 +218,7 @@ public sealed class BbsForwardingService
     private async Task<ForwardedMessageOutcome> ReceiveAsync(
         string peer, FbbMessageDelivered delivered, CancellationToken cancellationToken)
     {
-        if (!TryIdentity(delivered.Proposal, out string? mid, out string? sender))
+        if (!FbbProposals.TryIdentity(delivered.Proposal, out string? mid, out string? sender))
             return ForwardedMessageOutcome.Rejected;
 
         if (mid is null || delivered.Body.Length > MaximumMessageBytes)
@@ -152,7 +231,7 @@ public sealed class BbsForwardingService
             // that would acknowledge one BID while storing another, permitting
             // duplicates or unintended bulletin injection on the next hop.
             var b2 = B2Message.Decode(delivered.Body.Span);
-            if (b2.Files.Count > 0 || !string.Equals(b2.Mid, mid, StringComparison.OrdinalIgnoreCase) ||
+            if (!string.Equals(b2.Mid, mid, StringComparison.OrdinalIgnoreCase) ||
                 !string.IsNullOrWhiteSpace(sender) &&
                 !string.Equals(b2.From, sender, StringComparison.OrdinalIgnoreCase))
                 return ForwardedMessageOutcome.Rejected;
@@ -160,6 +239,18 @@ public sealed class BbsForwardingService
             if (_store.ContainsMid(mid)) return ForwardedMessageOutcome.AlreadyHeld;
 
             var message = BbsMessage.FromB2(b2, 0);
+
+            // A B2F header has no AT field: Winlink carries the hierarchy in
+            // the addressee (CALL@BBS), which FromB2 has already read. An FA
+            // proposal carries it separately, so take it from there when the
+            // addressee did not name one.
+            if (message.AtBbs.Length == 0 &&
+                delivered.Proposal is FaProposal fa &&
+                fa.AtBbs.Length > 0 &&
+                !fa.AtBbs.Equals(_boardCall, StringComparison.OrdinalIgnoreCase))
+            {
+                message.AtBbs = fa.AtBbs;
+            }
             var stored = await _store.StoreForwardedAsync(message, peer, cancellationToken)
                 .ConfigureAwait(false);
             return stored is null ? ForwardedMessageOutcome.AlreadyHeld : ForwardedMessageOutcome.Stored;
@@ -170,53 +261,32 @@ public sealed class BbsForwardingService
         }
     }
 
-    private static long ProposalSize(Proposal proposal) => proposal switch
-    {
-        FaProposal p => p.Size,
-        FcProposal p => p.UncompressedSize,
-        _ => MaximumMessageBytes + 1L,
-    };
-
-    private static bool TryIdentity(Proposal proposal, out string? mid, out string? sender)
-    {
-        switch (proposal)
-        {
-            case FaProposal p:
-                mid = p.Bid; sender = p.From; return true;
-            case FcProposal p:
-                mid = p.Mid; sender = null; return true;
-            default:
-                mid = null; sender = null; return false;
-        }
-    }
-
-    /// <summary>A single-threaded host pump: start, feed data, send actions.</summary>
+    /// <summary>
+    /// One forwarding exchange, driven by the pump shared with the RMS gateway.
+    /// Only the mailbox's own questions - what to offer, where to store, what
+    /// to mark - are answered here.
+    /// </summary>
     public sealed class BbsForwardSession
     {
-        private readonly BbsForwardingService _owner;
-        private readonly FbbSession _protocol;
-        private readonly List<string> _events = [];
-        private int _sent, _received, _rejected;
-        private readonly HashSet<string> _acceptedMids = new(StringComparer.OrdinalIgnoreCase);
-        private string? _failure;
+        private readonly FbbSessionPump _pump;
 
         internal BbsForwardSession(
             BbsForwardingService owner, string peer, FbbSessionConfig config,
             IEnumerable<FbbOutboundMessage> outbound)
         {
-            _owner = owner;
             Peer = peer;
-            _protocol = new FbbSession(config, outbound);
+            _pump = new FbbSessionPump(
+                new FbbSession(config, outbound), new Mailbox(owner, peer));
         }
 
         public string Peer { get; }
-        public FbbSessionPhase Phase => _protocol.Phase;
-        public bool IsComplete => Phase is FbbSessionPhase.Finished or FbbSessionPhase.Failed;
-        public IReadOnlyList<string> Events => _events;
+        public FbbSessionPhase Phase => _pump.Phase;
+        public bool IsComplete => _pump.IsComplete;
+        public IReadOnlyList<string> Events => _pump.Events;
 
         /// <summary>Starts the exchange. All returned bytes must be sent in order.</summary>
         public Task<IReadOnlyList<byte[]>> StartAsync(CancellationToken cancellationToken = default) =>
-            AdvanceAsync(new FbbStart(), cancellationToken);
+            _pump.StartAsync(cancellationToken);
 
         /// <summary>
         /// Feeds bytes exactly as received, including binary blocks and CR/LF.
@@ -224,109 +294,34 @@ public sealed class BbsForwardingService
         /// </summary>
         public Task<IReadOnlyList<byte[]>> ReceiveAsync(
             ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken = default) =>
-            AdvanceAsync(new FbbPeerData(bytes), cancellationToken);
-
-        private async Task<IReadOnlyList<byte[]>> AdvanceAsync(
-            FbbInput input, CancellationToken cancellationToken)
-        {
-            if (IsComplete)
-                throw new InvalidOperationException("The FBB forwarding session has already ended.");
-
-            IReadOnlyList<FbbAction> actions;
-            try
-            {
-                actions = _protocol.Advance(input);
-            }
-            catch (FbbProtocolException ex)
-            {
-                _failure = ex.Message;
-                _events.Add("Protocol error: " + ex.Message);
-                // A protocol failure may itself specify the required *** line.
-                return string.IsNullOrEmpty(ex.WireErrorLine)
-                    ? []
-                    : [Encoding.ASCII.GetBytes(ex.WireErrorLine + "\r")];
-            }
-
-            // The host store currently supports B2 objects only. Do not let
-            // Packet.Fbb fall back to B1 and silently discard B2 metadata.
-            if (_protocol.PeerSid is not null && !_protocol.B2Active)
-            {
-                _failure = "Peer did not negotiate B2F; B1 forwarding is not supported by this host.";
-                _events.Add(_failure);
-                throw new InvalidDataException(_failure);
-            }
-            return await ProcessAsync(actions, cancellationToken).ConfigureAwait(false);
-        }
-
-        private async Task<IReadOnlyList<byte[]>> ProcessAsync(
-            IReadOnlyList<FbbAction> actions, CancellationToken cancellationToken)
-        {
-            var output = new List<byte[]>();
-            foreach (var action in actions)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                switch (action)
-                {
-                    case FbbSendLine line:
-                        output.Add(Encoding.ASCII.GetBytes(line.Line + "\r"));
-                        break;
-                    case FbbSendBytes bytes:
-                        output.Add(bytes.Data.ToArray());
-                        break;
-                    case FbbProposalsReceived proposals:
-                        var answers = proposals.Proposals.Select(_owner.Decide).ToArray();
-                        output.AddRange(await ProcessAsync(_protocol.Advance(
-                            new FbbProposalDecisions(answers)), cancellationToken).ConfigureAwait(false));
-                        break;
-                    case FbbMessageDelivered delivered:
-                        var outcome = await _owner.ReceiveAsync(Peer, delivered, cancellationToken)
-                            .ConfigureAwait(false);
-                        if (outcome == ForwardedMessageOutcome.Stored) _received++;
-                        else if (outcome == ForwardedMessageOutcome.Rejected)
-                        {
-                            _rejected++;
-                            _failure = "Received message is unsupported or has invalid/inconsistent B2 content; session aborted.";
-                            _events.Add(_failure);
-                            throw new InvalidDataException(_failure);
-                        }
-                        break;
-                    case FbbOutboundResult result:
-                        if (result.Answer.Kind is FsAnswerKind.Accept or FsAnswerKind.AlreadyHave)
-                        {
-                            // FS acceptance is only permission to send, not a
-                            // receipt. Commit at graceful session completion.
-                            _acceptedMids.Add(result.Message.Bid);
-                        }
-                        else
-                        {
-                            // A deferred/rejected message stays pending. The
-                            // single global Forwarded flag is intentionally
-                            // never used as a per-neighbour acknowledgement.
-                            _events.Add($"Message {result.Message.Bid} remains pending ({result.Answer.Kind}).");
-                        }
-                        break;
-                    case FbbProtocolError error:
-                        _failure = error.ErrorLine;
-                        _events.Add(error.ErrorLine);
-                        break;
-                    case FbbSessionOver over:
-                        if (!over.Graceful) _failure ??= "The forwarding session ended abnormally.";
-                        else if (_failure is null)
-                        {
-                            foreach (var message in _owner._store.PendingForwardFor(Peer)
-                                         .Where(m => _acceptedMids.Contains(m.Mid)))
-                            {
-                                if (await _owner._store.MarkForwardedAsync(message.Number, Peer, cancellationToken)
-                                        .ConfigureAwait(false)) _sent++;
-                            }
-                        }
-                        break;
-                }
-            }
-            return output;
-        }
+            _pump.ReceiveAsync(bytes, cancellationToken);
 
         public BbsForwardResult Result => new(
-            Peer, Phase == FbbSessionPhase.Finished, _sent, _received, _rejected, _failure);
+            Peer, Phase == FbbSessionPhase.Finished,
+            _pump.Sent, _pump.Received, _pump.Rejected, _pump.Failure);
+
+        private sealed class Mailbox(BbsForwardingService owner, string peer) : IFbbExchangeHost
+        {
+            public FsAnswer Decide(Proposal proposal) => owner.Decide(proposal);
+
+            public async Task<FbbReceiveOutcome> ReceiveAsync(
+                FbbMessageDelivered delivered, CancellationToken cancellationToken) =>
+                await owner.ReceiveAsync(peer, delivered, cancellationToken).ConfigureAwait(false) switch
+                {
+                    ForwardedMessageOutcome.Stored => FbbReceiveOutcome.Stored,
+                    ForwardedMessageOutcome.AlreadyHeld => FbbReceiveOutcome.AlreadyHeld,
+                    _ => FbbReceiveOutcome.Rejected,
+                };
+
+            public async Task<bool> CommitAsync(string bid, CancellationToken cancellationToken)
+            {
+                var message = owner._store.PendingForwardFor(peer)
+                    .FirstOrDefault(m => m.Mid.Equals(bid, StringComparison.OrdinalIgnoreCase));
+
+                return message is not null &&
+                    await owner._store.MarkForwardedAsync(message.Number, peer, cancellationToken)
+                        .ConfigureAwait(false);
+            }
+        }
     }
 }

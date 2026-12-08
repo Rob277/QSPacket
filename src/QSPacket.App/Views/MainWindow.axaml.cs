@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using QSPacket.App.ViewModels;
 
@@ -10,11 +11,71 @@ public partial class MainWindow : Window
 {
     private SetupWizardWindow? _wizard;
     private SetupMenuWindow? _setup;
+    private ApplicationsWindow? _applications;
     private AboutWindow? _about;
+    private readonly DispatcherTimer _yappTimer;
 
     public MainWindow()
     {
         InitializeComponent();
+
+        DataContextChanged += (_, _) => HookMonitor();
+
+        // YAPP's engine is sans-I/O, so its inactivity timer has to be driven
+        // from somewhere. A tick with no transfer running does nothing.
+        _yappTimer = new DispatcherTimer(
+            TimeSpan.FromSeconds(1),
+            DispatcherPriority.Background,
+            (_, _) => ViewModel?.TickYapp(TimeSpan.FromSeconds(1)));
+
+        _yappTimer.Start();
+        Closed += (_, _) => _yappTimer.Stop();
+    }
+
+    /// <summary>Picks a file and starts sending it with YAPP.</summary>
+    private async void OnYappSendClick(object? sender, RoutedEventArgs e)
+    {
+        if (ViewModel is not { } vm) return;
+
+        try
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Send a file with YAPP",
+                AllowMultiple = false,
+            });
+
+            if (files.Count == 0) return;
+
+            vm.SendYappFile(files[0].Path.LocalPath);
+        }
+        catch (Exception ex)
+        {
+            vm.AppendLine(ConsoleLineKind.Error, $"Could not open the file picker: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Keeps the traffic monitor pinned to the newest frame as it arrives, the
+    /// same way the console follows its own output.
+    /// </summary>
+    private void HookMonitor()
+    {
+        if (DataContext is not MainWindowViewModel vm) return;
+
+        vm.Monitor.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(TrafficMonitorViewModel.Text)) ScrollMonitorToEnd();
+        };
+    }
+
+    public void ScrollMonitorToEnd()
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            var output = this.FindControl<TextBox>("MonitorOutput");
+            if (output is not null) output.CaretIndex = output.Text?.Length ?? 0;
+        }, DispatcherPriority.Background);
     }
 
     private MainWindowViewModel? ViewModel => DataContext as MainWindowViewModel;
@@ -31,6 +92,10 @@ public partial class MainWindow : Window
         var vm = ViewModel;
         if (vm is null) return;
 
+        // History and completion belong to the console's command line. In a
+        // session tab they would fill the box with node commands.
+        bool console = vm.SelectedTerminal is null or { IsConsole: true };
+
         switch (e.Key)
         {
             case Key.Enter:
@@ -38,17 +103,17 @@ public partial class MainWindow : Window
                 _ = vm.SendCommandCoreAsync();
                 break;
 
-            case Key.Up:
+            case Key.Up when console:
                 e.Handled = true;
                 vm.RecallHistory(-1);
                 break;
 
-            case Key.Down:
+            case Key.Down when console:
                 e.Handled = true;
                 vm.RecallHistory(1);
                 break;
 
-            case Key.Tab:
+            case Key.Tab when console:
                 e.Handled = true;
                 vm.CompleteCommand();
                 break;
@@ -70,6 +135,9 @@ public partial class MainWindow : Window
                 break;
             case "setup":
                 ShowSetup(vm);
+                break;
+            case "applications":
+                ShowApplications(vm);
                 break;
             case "about":
                 ShowAbout();
@@ -122,6 +190,27 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ShowApplications(MainWindowViewModel vm)
+    {
+        if (_applications is { IsVisible: true })
+        {
+            _applications.Activate();
+            return;
+        }
+
+        try
+        {
+            _applications = new ApplicationsWindow { DataContext = new ApplicationsViewModel(vm) };
+            _applications.Closed += (_, _) => _applications = null;
+            _applications.Show(this);
+        }
+        catch (Exception ex)
+        {
+            _applications = null;
+            vm.AppendLine(ConsoleLineKind.Error, $"Could not open applications: {ex.Message}");
+        }
+    }
+
     private void ShowAbout()
     {
         if (_about is { IsVisible: true })
@@ -143,6 +232,41 @@ public partial class MainWindow : Window
     }
 
     private void OnExitClick(object? sender, RoutedEventArgs e) => Close();
+
+    /// <summary>
+    /// Writes the console to a file the sysop chooses. The console is capped in
+    /// memory and lost on exit, and a fault report is worth more with the log
+    /// that led up to it.
+    /// </summary>
+    private async void OnSaveConsoleClick(object? sender, RoutedEventArgs e)
+    {
+        if (ViewModel is not { } vm) return;
+
+        try
+        {
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Save console log",
+                SuggestedFileName = $"qspacket-console-{DateTime.Now:yyyyMMdd-HHmm}.log",
+                FileTypeChoices =
+                [
+                    new FilePickerFileType("Log files") { Patterns = ["*.log", "*.txt"] },
+                ],
+            });
+
+            if (file is null) return;
+
+            await using var stream = await file.OpenWriteAsync();
+            await using var writer = new StreamWriter(stream);
+            await writer.WriteAsync(vm.OutputText);
+
+            vm.AppendLine(ConsoleLineKind.Info, $"Console log saved to {file.Path.LocalPath}");
+        }
+        catch (Exception ex)
+        {
+            vm.AppendLine(ConsoleLineKind.Error, $"Could not save the console log: {ex.Message}");
+        }
+    }
 
     /// <summary>
     /// Keeps the console scrolled to the newest line. Scrolling is deferred to

@@ -1,0 +1,140 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:QSPacket.App.ViewModels"
+        x:Class="QSPacket.App.Views.ApplicationsWindow"
+        x:DataType="vm:ApplicationsViewModel"
+        Title="QSPacket Applications"
+        Width="760" Height="620"
+        MinWidth="620" MinHeight="460"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource SurfaceBrush}">
+
+    <DockPanel LastChildFill="True">
+
+        <Border DockPanel.Dock="Bottom"
+                Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="16,12">
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+                <TextBlock Grid.Column="0"
+                           Text="{Binding ConfigPath}"
+                           Foreground="{DynamicResource MutedBrush}"
+                           FontSize="11"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" />
+
+                <Button Grid.Column="1" Content="Cancel"
+                        Command="{Binding CancelCommand}" MinWidth="88" Margin="6,0" />
+                <Button Grid.Column="2" Content="Apply"
+                        Command="{Binding ApplyCommand}" MinWidth="88" Margin="6,0" />
+                <Button Grid.Column="3" Content="OK"
+                        Command="{Binding OkCommand}" MinWidth="88" Margin="6,0,0,0"
+                        Classes="accent" />
+            </Grid>
+        </Border>
+
+        <Border DockPanel.Dock="Top"
+                Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="12,10">
+            <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
+                <Button Grid.Column="0" Content="Add application…" Command="{Binding AddCommand}" />
+                <Button Grid.Column="1" Content="Remove" Command="{Binding RemoveCommand}"
+                        IsEnabled="{Binding CanRemoveSelected}" />
+                <TextBlock Grid.Column="2" Text="{Binding Hint}"
+                           FontSize="11.5" TextWrapping="Wrap"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource MutedBrush}" />
+            </Grid>
+        </Border>
+
+        <TabControl ItemsSource="{Binding Tabs}"
+                    SelectedItem="{Binding SelectedTab}"
+                    Margin="8">
+
+            <!--   Tab labels: the alias, and whether the application is on.   -->
+            <TabControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ApplicationTabViewModel">
+                    <TextBlock Text="{Binding Header}" />
+                </DataTemplate>
+            </TabControl.ItemTemplate>
+
+            <TabControl.ContentTemplate>
+                <DataTemplate x:DataType="vm:ApplicationTabViewModel">
+                    <ScrollViewer Padding="16">
+                        <StackPanel Spacing="14" MaxWidth="560" HorizontalAlignment="Left">
+
+                            <!--   The switch   -->
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                <CheckBox Grid.Column="0"
+                                          Content="Offered by this node"
+                                          FontWeight="SemiBold"
+                                          IsChecked="{Binding IsOn, Mode=TwoWay}"
+                                          IsEnabled="{Binding CanToggle}" />
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding Status}"
+                                           FontSize="12" TextWrapping="Wrap"
+                                           VerticalAlignment="Center"
+                                           Foreground="{DynamicResource MutedBrush}" />
+                            </Grid>
+
+                            <TextBlock Text="{Binding Description}"
+                                       FontSize="12" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource MutedBrush}" />
+
+                            <!--   The slot: what a station dials or types   -->
+                            <StackPanel Spacing="10" IsVisible="{Binding ShowsSlot}">
+                                <Separator />
+
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="Reached on" FontSize="12"
+                                               ToolTip.Tip="Command only: reachable by typing the alias at the node prompt, nothing answers on air. A suffix gives it its own callsign; the convention is -7 node, -1 BBS, -4 chat, -10 RMS." />
+                                    <ComboBox ItemsSource="{Binding Modes}"
+                                              SelectedItem="{Binding SelectedMode}"
+                                              HorizontalAlignment="Left" MinWidth="150" />
+                                    <TextBlock Classes="hint"
+                                               Text="Command only keeps the application off the air; stations type its alias at the node prompt. Choosing a suffix makes the node answer on that callsign." />
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <TextBlock Text="Callsign" FontSize="11"
+                                                   Foreground="{DynamicResource MutedBrush}"
+                                                   VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding Slot.Callsign}"
+                                                   FontSize="11" TextWrapping="Wrap"
+                                                   FontFamily="Cascadia Mono,Consolas,monospace"
+                                                   Foreground="{DynamicResource MutedBrush}"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="Alias" FontSize="12"
+                                               ToolTip.Tip="Short name stations type to reach it, e.g. BBS or CHAT." />
+                                    <TextBox Text="{Binding Slot.Alias}" PlaceholderText="BBS"
+                                             IsReadOnly="{Binding IsCatalogue}" />
+                                </StackPanel>
+
+
+                            </StackPanel>
+
+                            <!--   The application's own settings live here   -->
+                            <Separator />
+
+                            <TextBlock Text="{Binding MenuTitle}"
+                                       FontWeight="SemiBold" FontSize="12.5" />
+
+                            <Border Classes="panel" Padding="12" MinHeight="160">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="{Binding MenuNote}"
+                                               FontSize="12" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource MutedBrush}" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DataTemplate>
+            </TabControl.ContentTemplate>
+        </TabControl>
+    </DockPanel>
+</Window>

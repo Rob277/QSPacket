@@ -1,6 +1,7 @@
 using Packet.Ax25.Session;
 using Packet.Core;
 using QSPacket.Core.Config;
+using QSPacket.Core.Internet;
 using QSPacket.Core.Licensing;
 using QSPacket.Core.Node;
 using QSPacket.Core.Ports;
@@ -41,6 +42,241 @@ public class NodeCommandServerTests : IAsyncDisposable
     private Ax25Listener? _station;
     private PortConfig _port = null!;
 
+    /// <summary>Everything the station has received since its last reply.</summary>
+    private string Received()
+    {
+        lock (_received) return string.Concat(_received);
+    }
+
+    [Fact]
+    public async Task DiallingAnApplicationsCallsignEntersIt()
+    {
+        _config.Applications.Add(new ApplicationConfig
+        {
+            ApplNum = 1, Callsign = "GB7TST-2", Alias = "WHO",
+        });
+
+        await ConnectStationAsync();
+
+        // The station dialled GB7TST-2 rather than the node call. The host
+        // passes the called callsign with the admission; this is that hand-off.
+        lock (_received) _received.Clear();
+        _server!.GreetStation(1, "W1ABC", "GB7TST-2");
+        await WaitForReplyAsync(TimeSpan.FromSeconds(3));
+
+        // WHO answers, not the node lobby the station did not ask for.
+        Assert.Contains("*** WHO at GB7TST-2 ***", Received());
+        Assert.DoesNotContain("Apps:", Received());
+    }
+
+    [Fact]
+    public async Task AnApplicationsAliasOpensIt()
+    {
+        _config.Applications.Add(new ApplicationConfig
+        {
+            ApplNum = 2, Callsign = "GB7TST-8", Alias = "HEARD",
+        });
+
+        await ConnectStationAsync();
+        string reply = await SendAsync("HEARD");
+
+        Assert.Contains("*** HEARD at GB7TST-8 ***", reply);
+        Assert.Contains("Nothing heard yet", reply);
+    }
+
+    [Fact]
+    public async Task TalkAsksWhoYouWantBeforeSendingText()
+    {
+        _config.Applications.Add(new ApplicationConfig
+        {
+            ApplNum = 3, Callsign = "GB7TST-3", Alias = "TALK",
+        });
+
+        await ConnectStationAsync();
+        await SendAsync("TALK");
+
+        Assert.Contains("Pick who you are talking to first", await SendAsync("hello there"));
+    }
+
+    [Fact]
+    public async Task TheInfoPageCarriesWhatTheSysopWrote()
+    {
+        _config.Applications.Add(new ApplicationConfig
+        {
+            ApplNum = 4, Callsign = "GB7TST-5", Alias = "INFO",
+        });
+
+        await ConnectStationAsync();
+
+        _server!.InfoText = () => "OPEN 24 HOURS";
+        _server.GreetStation(1, "W1ABC", "GB7TST-5");
+        await WaitForReplyAsync(TimeSpan.FromSeconds(3));
+
+        // Let the greeting clear the link before asking for another page: a
+        // second burst straight away can queue behind unacknowledged frames.
+        await Task.Delay(500);
+
+        string page = await SendAsync("PAGE", settleMs: 8000);
+
+        Assert.Contains("OPEN 24 HOURS", page);
+    }
+
+    // --------------------------------------------------- internet applications
+
+    private const string WeatherJson = """
+        {
+          "current": {
+            "temperature_2m": 11.4, "apparent_temperature": 9.8,
+            "relative_humidity_2m": 76, "precipitation": 0.2,
+            "weather_code": 3, "wind_speed_10m": 14.2, "wind_direction_10m": 225
+          },
+          "daily": {
+            "time": ["2026-12-08"], "weather_code": [3],
+            "temperature_2m_max": [13.1], "temperature_2m_min": [4.2],
+            "precipitation_probability_max": [20]
+          }
+        }
+        """;
+
+    private static WeatherService StubWeather() => new(
+        new HttpClient(new StubHttpHandler(_ => WeatherJson)),
+        () => new DateTimeOffset(2026, 12, 8, 12, 30, 0, TimeSpan.Zero));
+
+    private static PropagationService StubPropagation() => new(
+        new HttpClient(new StubHttpHandler(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/json/planetary_k_index_1m.json" => """
+                [{ "time_tag": "2026-12-08T12:59:00", "kp_index": 2.33 }]
+                """,
+            "/products/noaa-planetary-k-index.json" => """
+                [["time_tag", "Kp"], ["2026-12-08 09:00:00.000", "3.00"]]
+                """,
+            _ => "[]",
+        })),
+        () => new DateTimeOffset(2026, 12, 8, 13, 0, 0, TimeSpan.Zero));
+
+    [Fact]
+    public async Task WxAnswersWithTheWeatherForTheNodesLocator()
+    {
+        _config.Locator = "IO91";
+        _config.Applications.Add(new ApplicationConfig
+        {
+            ApplNum = 6, Callsign = "GB7TST-6", Alias = "WX",
+        });
+
+        await ConnectStationAsync();
+        _server!.Weather = StubWeather();
+
+        string page = await SendAsync("WX", settleMs: 8000);
+
+        Assert.Contains("*** WX at GB7TST-6 ***", page);
+        Assert.Contains("Fetching weather for IO91", page);
+        Assert.Contains("Weather for IO91", page);
+        Assert.Contains("overcast", page);
+        Assert.Contains("Source: Open-Meteo.com", page);
+    }
+
+    [Fact]
+    public async Task WxAsksForASquareWhenTheNodeHasNoLocator()
+    {
+        _config.Applications.Add(new ApplicationConfig
+        {
+            ApplNum = 6, Callsign = "GB7TST-6", Alias = "WX",
+        });
+
+        await ConnectStationAsync();
+        _server!.Weather = StubWeather();
+
+        string page = await SendAsync("WX");
+
+        Assert.Contains("no locator set", page);
+        Assert.Contains("WX IO91", page);
+    }
+
+    [Fact]
+    public async Task WxRejectsSomethingThatIsNotALocator()
+    {
+        _config.Applications.Add(new ApplicationConfig
+        {
+            ApplNum = 6, Callsign = "GB7TST-6", Alias = "WX",
+        });
+
+        await ConnectStationAsync();
+        _server!.Weather = StubWeather();
+
+        string page = await SendAsync("WX LONDON");
+
+        Assert.Contains("not a Maidenhead locator", page);
+    }
+
+    [Fact]
+    public async Task PropAnswersWithSpaceWeather()
+    {
+        _config.Applications.Add(new ApplicationConfig
+        {
+            ApplNum = 7, Callsign = "GB7TST-7", Alias = "PROP",
+        });
+
+        await ConnectStationAsync();
+        _server!.Propagation = StubPropagation();
+
+        string page = await SendAsync("PROP", settleMs: 8000);
+
+        Assert.Contains("*** PROP at GB7TST-7 ***", page);
+        Assert.Contains("Kp 2.3 now", page);
+        Assert.Contains("Source: NOAA SWPC", page);
+    }
+
+    [Fact]
+    public async Task DxSaysWhenNoClusterFeedIsRunning()
+    {
+        _config.Applications.Add(new ApplicationConfig
+        {
+            ApplNum = 8, Callsign = "GB7TST-8", Alias = "DX",
+        });
+
+        await ConnectStationAsync();
+
+        string page = await SendAsync("DX");
+
+        Assert.Contains("The DX cluster feed is not running", page);
+        Assert.Contains("Setup > Network", page);
+    }
+
+    [Fact]
+    public async Task RmsPrintsTheStepsItIsWaitingFor()
+    {
+        _config.Applications.Add(new ApplicationConfig
+        {
+            ApplNum = 9, Callsign = "GB7TST-10", Alias = "RMS",
+        });
+        _config.WinlinkRmsEnabled = true;
+
+        await ConnectStationAsync();
+
+        string page = await SendAsync("RMS");
+
+        Assert.Contains("*** RMS at GB7TST-10 ***", page);
+        Assert.Contains("Winlink account for GB7TST-10", page);
+        Assert.Contains("RMSACCESSKEY", page);
+        Assert.Contains("Access key: not set", page);
+    }
+
+    [Fact]
+    public async Task RmsSaysWhenItIsSwitchedOff()
+    {
+        _config.Applications.Add(new ApplicationConfig
+        {
+            ApplNum = 9, Callsign = "GB7TST-10", Alias = "RMS",
+        });
+
+        await ConnectStationAsync();
+
+        string page = await SendAsync("RMS");
+
+        Assert.Contains("Setup > Network > Winlink RMS", page);
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (_server is not null) await _server.DisposeAsync();
@@ -55,7 +291,8 @@ public class NodeCommandServerTests : IAsyncDisposable
     /// </summary>
     private async Task ConnectStationAsync(
         string callsign = "W1ABC",
-        LicenseClass licenseClass = LicenseClass.General)
+        LicenseClass licenseClass = LicenseClass.General,
+        string connectTo = NodeCall)
     {
         _port = new PortConfig
         {
@@ -120,7 +357,7 @@ public class NodeCommandServerTests : IAsyncDisposable
         await _station.StartAsync(CancellationToken.None);
 
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        await _station.ConnectAsync(Callsign.Parse(NodeCall), cts.Token);
+        await _station.ConnectAsync(Callsign.Parse(connectTo), cts.Token);
 
         // Wait for the greeting to finish before returning.
         await WaitForReplyAsync(TimeSpan.FromSeconds(3));

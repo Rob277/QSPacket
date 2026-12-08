@@ -92,6 +92,23 @@ public class NodeRuntimeTests
     }
 
     [Fact]
+    public void RecordPortTraffic_TimestampsEachDirectionSeparately()
+    {
+        var runtime = new NodeRuntime();
+        runtime.ApplyPortConfig([new Core.Config.PortConfig { PortNum = 1, Id = "VHF" }]);
+
+        runtime.RecordPortTraffic(1, transmitted: true, bytes: 10);
+
+        var port = runtime.FindPort(1)!;
+        Assert.NotNull(port.LastTx);
+        Assert.Null(port.LastRx);
+
+        runtime.RecordPortTraffic(1, transmitted: false, bytes: 10);
+
+        Assert.NotNull(port.LastRx);
+    }
+
+    [Fact]
     public void RecordPortTraffic_OnUnknownPort_IsIgnored()
     {
         var runtime = new NodeRuntime();

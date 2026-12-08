@@ -3,9 +3,11 @@ using Packet.Ax25;
 using Packet.Ax25.Session;
 using Packet.NetRom.Transport;
 using QSPacket.Core.Bbs;
+using QSPacket.Core.Chat;
 using QSPacket.Core.Config;
 using QSPacket.Core.Licensing;
 using QSPacket.Core.Node;
+using QSPacket.Core.Rms;
 using QSPacket.Core.Services;
 using QSPacket.Core.Sessions;
 using static QSPacket.Core.Services.LlmCommandService;
@@ -29,7 +31,7 @@ namespace QSPacket.Core.Services;
 /// an empty table says it is empty rather than looking broken.
 /// </para>
 /// </summary>
-public sealed class NodeCommandServer : IAsyncDisposable
+public sealed partial class NodeCommandServer : IAsyncDisposable
 {
     private readonly NodeRuntime _runtime;
     private readonly SessionManager _sessions;
@@ -43,6 +45,20 @@ public sealed class NodeCommandServer : IAsyncDisposable
 
     /// <summary>BBS forwarding service, when the BBS is running.</summary>
     public BbsForwardingService? BbsForwarding { get; set; }
+
+    /// <summary>
+    /// The Winlink RMS gateway, when one is configured and running. It takes
+    /// over its own callsign, because a B2F client and a person need completely
+    /// different answers to the same connect.
+    /// </summary>
+    public RmsService? Rms { get; set; }
+
+    /// <summary>
+    /// The chat room, when one is configured and running. It is one room for
+    /// the whole node, so a station routed in over NET/ROM and a local one on
+    /// a 9600 backbone port talk to each other.
+    /// </summary>
+    public ChatService? Chat { get; set; }
 
     /// <summary>LLM assistant, when configured and enabled.</summary>
     public LlmCommandService? Llm { get; set; }
@@ -123,8 +139,19 @@ public sealed class NodeCommandServer : IAsyncDisposable
 
             foreach (var (port, call) in expired)
             {
-                _sessions.SendRaw(port, call, $"\rIdle timeout: disconnected after {timeoutMinutes} minute(s) of inactivity.\r");
-                _sessions.Disconnect(port, call, $"Idle timeout ({timeoutMinutes} min)");
+                var quiet = FindContext(call);
+
+                if (quiet?.Circuit is { } circuit)
+                {
+                    WriteTo(quiet,
+                        $"\rIdle timeout: disconnected after {timeoutMinutes} minute(s) of inactivity.\r");
+                    circuit.Disconnect();
+                }
+                else
+                {
+                    _sessions.SendRaw(port, call, $"\rIdle timeout: disconnected after {timeoutMinutes} minute(s) of inactivity.\r");
+                    _sessions.Disconnect(port, call, $"Idle timeout ({timeoutMinutes} min)");
+                }
                 Logged?.Invoke(this, new ServerLogEventArgs { Callsign = call, PortNum = port, Message = $"disconnected by idle timeout ({timeoutMinutes} min)" });
             }
         }
@@ -153,6 +180,15 @@ public sealed class NodeCommandServer : IAsyncDisposable
 
         /// <summary>Composing a message body for the BBS.</summary>
         BbsComposing,
+
+        /// <summary>In the chat room.</summary>
+        Chat,
+
+        /// <summary>Inside one of the node's small text applications.</summary>
+        App,
+
+        /// <summary>The RMS gateway owns this link; its bytes are not commands.</summary>
+        Rms,
     }
 
     private sealed class StationContext
@@ -177,15 +213,55 @@ public sealed class NodeCommandServer : IAsyncDisposable
         /// <summary>The body collected so far while composing.</summary>
         public List<string> ComposerLines { get; set; } = [];
 
+        /// <summary>
+        /// True while an internet page (weather, propagation) is being fetched
+        /// for this station. The fetch sends the prompt when it has the answer,
+        /// so the command handler must not send one of its own first.
+        /// </summary>
+        public bool Busy { get; set; }
+
+        /// <summary>The band or callsign the station asked DX to show, or empty.</summary>
+        public string DxFilter { get; set; } = "";
+
         /// <summary>True once an inbound forward session has been detected.</summary>
         public bool InboundForwardingStarted { get; set; }
+
+        /// <summary>
+        /// The NET/ROM circuit this station arrived on, when it routed here
+        /// rather than dialling us on AX.25. Replies go out through it, because
+        /// there is no local AX.25 session to send on.
+        /// </summary>
+        public NetRomCircuit? Circuit { get; set; }
+
+        /// <summary>The text application this station is inside, when it is in one.</summary>
+        public string App { get; set; } = "";
+
+        /// <summary>The station this one is talking to, inside the TALK application.</summary>
+        public string? TalkPartner { get; set; }
+
+
     }
 
     // ------------------------------------------------------------------ input
 
     private void OnInputReceived(object? sender, SessionInputEventArgs e)
     {
+        // A session this node opened itself is a conversation with a remote
+        // station, not a station using the node. Its text belongs to whoever is
+        // typing in that terminal, so it must not be read as commands.
+        if (_sessions.IsOutboundSession(e.PortNum, e.Remote)) return;
+
         var context = GetOrCreateContext(e.PortNum, e.Callsign);
+
+        // The RMS gateway consumes its own session byte for byte. Text here is
+        // a B2F block or an attachment, not something a person typed, so none
+        // of it may reach the command handler. The activity stamp is kept so
+        // the idle sweep does not cut a slow transfer.
+        if (context.Mode == StationMode.Rms)
+        {
+            context.LastActivity = DateTimeOffset.UtcNow;
+            return;
+        }
 
         // Check for an FBB forwarding SID on complete lines before buffering.
         // A remote BBS that connects sends a SID as its first line (e.g.
@@ -399,12 +475,79 @@ public sealed class NodeCommandServer : IAsyncDisposable
     /// <summary>
     /// Greets a newly admitted station. Called by the host once the access gate
     /// has let the station in.
+    /// <para>
+    /// <paramref name="localCall"/> is the callsign the station dialled. An
+    /// application's own callsign takes the station straight into that
+    /// application, which is what a station dialling GB7TST-1 for the BBS
+    /// expects; the node's callsign gets the node prompt.
+    /// </para>
     /// </summary>
-    public void GreetStation(int portNum, string callsign)
+    public void GreetStation(int portNum, string callsign, string? localCall = null)
     {
-        var port = _runtime.FindPort(portNum);
-
         var context = GetOrCreateContext(portNum, callsign);
+        var application = ApplicationFor(localCall);
+
+        // A mailbox call answers as the mailbox: the operator dialled the BBS
+        // number, so give them mail commands rather than the node lobby.
+        if (application is not null && IsChat(application) && Chat is not null)
+        {
+            EnterChat(context, application);
+
+            Logged?.Invoke(this, new ServerLogEventArgs
+            {
+                Callsign = callsign,
+                PortNum = portNum,
+                Message = $"connected on {context.PortId} to the chat room ({application.Callsign})",
+            });
+
+            return;
+        }
+
+        if (application is not null && IsBbs(application) && Bbs is not null)
+        {
+            EnterBbs(context, application);
+
+            Logged?.Invoke(this, new ServerLogEventArgs
+            {
+                Callsign = callsign,
+                PortNum = portNum,
+                Message = $"connected on {context.PortId} to the BBS ({application.Callsign})",
+            });
+
+            return;
+        }
+
+        // The gateway speaks first and decides what the peer is from its first
+        // bytes. No banner, because a B2F client would take it for protocol.
+        if (application is not null && IsRms(application) && Rms is not null)
+        {
+            EnterRms(context, application);
+
+            Logged?.Invoke(this, new ServerLogEventArgs
+            {
+                Callsign = callsign,
+                PortNum = portNum,
+                Message = $"connected on {context.PortId} to the RMS gateway ({application.Callsign})",
+            });
+
+            return;
+        }
+
+        // The small text applications answer their own callsign the same way:
+        // dialling WHO reaches WHO, not the node lobby.
+        if (application is not null && IsTextApp(application))
+        {
+            EnterApp(context, application);
+
+            Logged?.Invoke(this, new ServerLogEventArgs
+            {
+                Callsign = callsign,
+                PortNum = portNum,
+                Message = $"connected on {context.PortId} to {application.Alias} ({application.Callsign})",
+            });
+
+            return;
+        }
 
         // Landing page: brief lobby with essentials — identity, apps, and
         // a prompt to use the assistant. Air time matters on RF.
@@ -412,6 +555,13 @@ public sealed class NodeCommandServer : IAsyncDisposable
         Send(context, $"***  {_runtime.Identity.NodeCall}" +
                       (_runtime.Identity.NodeAlias.Length > 0 ? $" ({_runtime.Identity.NodeAlias})" : "") +
                       "  ***");
+
+        // Reached an application's callsign that has nothing behind it, or a
+        // mailbox that is not running: say so instead of pretending the station
+        // arrived at the node for no reason.
+        if (application is not null)
+            Send(context, $"{application.Alias} ({application.Callsign}) is not running, so this is the node.");
+
         Send(context, "");
 
         // Applications, listed compactly.
@@ -419,9 +569,7 @@ public sealed class NodeCommandServer : IAsyncDisposable
         if (apps.Count > 0)
         {
             var appLine = string.Join(", ", apps.OrderBy(a => a.ApplNum).Select(a =>
-                a.Alias.Equals("BBS", StringComparison.OrdinalIgnoreCase) && Bbs is not null
-                    ? $"{a.Alias} ({a.Callsign})"
-                    : $"{a.Alias} ({a.Callsign})"));
+                a.AnswersOnSsid ? $"{a.Alias} {a.Callsign}" : $"{a.Alias} (node command)"));
             Send(context, $"Apps: {appLine}");
             Send(context, "");
         }
@@ -448,9 +596,42 @@ public sealed class NodeCommandServer : IAsyncDisposable
         });
     }
 
+    /// <summary>
+    /// Hands a connection that dialled the gateway callsign to the RMS service.
+    /// The gateway sends its SID itself, so nothing is written here: a B2F
+    /// client must not see a human banner before the protocol starts.
+    /// </summary>
+    private void EnterRms(StationContext context, ApplicationConfig application)
+    {
+        context.Mode = StationMode.Rms;
+        context.App = "RMS";
+
+        var session = _sessions.FindSession(context.PortNum, context.Callsign);
+
+        if (Rms is null || session is null)
+        {
+            // The store or the link is missing: answer as the text app rather
+            // than leave the station looking at a silent link.
+            context.Mode = StationMode.App;
+            EnterApp(context, application);
+            return;
+        }
+
+        var connection = Rms.Begin(
+            _sessions, context.PortNum, session.Context.Remote.ToString(), session);
+
+        _ = connection.StartAsync();
+    }
+
+    private static bool IsRms(ApplicationConfig application) =>
+        application.Alias.Equals("RMS", StringComparison.OrdinalIgnoreCase);
+
     private void OnSessionClosed(object? sender, SessionClosedEventArgs e)
     {
         Llm?.ClearHistory(e.Callsign);
+
+        bool wasChatting;
+
         lock (_gate)
         {
             // Tear down any active circuit bridge for this station.
@@ -460,10 +641,17 @@ public sealed class NodeCommandServer : IAsyncDisposable
                 _circuitSessions.Remove((e.PortNum, e.Callsign));
             }
 
+            wasChatting = _stations.TryGetValue((e.PortNum, e.Callsign), out var closing) &&
+                          closing.Mode == StationMode.Chat;
+
             _stations.Remove((e.PortNum, e.Callsign));
             _buffers.Remove((e.PortNum, e.Callsign));
             _pending.Remove(e.Callsign);
         }
+
+        // A station whose link drops leaves the room the same way one that typed
+        // B does, so nobody is left talking to a station that has gone.
+        if (wasChatting) AnnounceChatLeft(e.Callsign);
     }
 
     // -------------------------------------------------------------- the commands
@@ -512,6 +700,20 @@ public sealed class NodeCommandServer : IAsyncDisposable
         if (context.Mode == StationMode.Bbs)
         {
             HandleBbsCommand(context, line);
+            return;
+        }
+
+        // Likewise a station in the chat room: its lines are chat, not commands.
+        if (context.Mode == StationMode.Chat)
+        {
+            HandleChatCommand(context, line);
+            return;
+        }
+
+        // And a station inside a text application answers that application.
+        if (context.Mode == StationMode.App)
+        {
+            HandleAppLine(context, line);
             return;
         }
 
@@ -579,6 +781,10 @@ public sealed class NodeCommandServer : IAsyncDisposable
                 HandleBbs(context);
                 break;
 
+            case "CHAT":
+                HandleChat(context);
+                break;
+
             case "FWD" or "FORWARD":
                 HandleForward(context, parts);
                 break;
@@ -632,9 +838,44 @@ public sealed class NodeCommandServer : IAsyncDisposable
                 break;
 
             default:
+            {
+                // An application's alias is also its command. An application
+                // kept off the air (NODEONLY) has to be reachable some way, and
+                // typing its alias is what a packet operator tries first.
+                var application = _config().Applications.FirstOrDefault(a =>
+                    a.Alias.Length > 0 && a.Alias.Equals(command, StringComparison.OrdinalIgnoreCase));
+
+                if (application is not null && IsBbs(application))
+                {
+                    HandleBbs(context);
+                    break;
+                }
+
+                if (application is not null && IsChat(application) && Chat is not null)
+                {
+                    HandleChat(context, application);
+                    break;
+                }
+
+                if (application is not null && IsTextApp(application))
+                {
+                    EnterApp(context, application, parts);
+                    break;
+                }
+
+                if (application is not null)
+                {
+                    Send(context,
+                        $"{application.Alias} ({application.Callsign}) is configured, but nothing is running " +
+                        "behind it yet.");
+                    SendPrompt(context);
+                    break;
+                }
+
                 Send(context, $"Unknown command: {parts[0]}. Type ? for a list.");
                 SendPrompt(context);
                 break;
+            }
         }
     }
 
@@ -652,14 +893,20 @@ public sealed class NodeCommandServer : IAsyncDisposable
         Send(context, "  U            stations using the node");
         Send(context, "  S            node status");
         Send(context, "  C <call>     connect to another station");
+
+        var apps = _config().Applications;
+        if (apps.Count > 0)
+            Send(context, "Apps: " + string.Join(", ", apps.OrderBy(a => a.ApplNum).Select(a => a.Alias)));
+
         Send(context, "  B            connect to the BBS, if one is configured");
+        Send(context, "  CHAT         join the chat room, if one is configured");
         Send(context, "  FWD <call>   forward pending mail to a BBS peer");
-        Send(context, "  FWDADD/DROP/LIST/FWDALL   manage forwarding peers");
-        Send(context, "  LOOKUP <call> licence class and location for a callsign");
+        Send(context, "  FWDADD/DROP/LIST/FWDALL   forwarding peers");
+        Send(context, "  LOOKUP <call> licence class and location");
         Send(context, "  LICCHECK <call> <port>   whether a callsign may use a port");
         Send(context, "  PASSWORD     identify as sysop");
-        Send(context, "  ASK <text>   plain-English assistant (try: ASK show status)");
-        Send(context, "  CONFIRM      confirm an action proposed by the assistant");
+        Send(context, "  ASK <text>   plain-English assistant");
+        Send(context, "  CONFIRM      confirm the assistant's action");
         Send(context, "  BYE          disconnect");
         SendPrompt(context);
     }
@@ -1083,6 +1330,15 @@ public sealed class NodeCommandServer : IAsyncDisposable
             return;
         }
 
+        EnterBbs(context, bbs);
+    }
+
+    /// <summary>
+    /// Puts a station into the mailbox, whether it typed <c>B</c> or dialled the
+    /// BBS callsign.
+    /// </summary>
+    private void EnterBbs(StationContext context, ApplicationConfig bbs)
+    {
         context.Mode = StationMode.Bbs;
 
         var user = new UserSession
@@ -1093,10 +1349,314 @@ public sealed class NodeCommandServer : IAsyncDisposable
             Mode = "BBS",
         };
 
-        foreach (var line in Bbs.Enter(user))
+        foreach (var line in Bbs!.Enter(user))
             Send(context, line);
 
         SendPrompt(context);
+    }
+
+    /// <summary>
+    /// The configured application whose callsign a station dialled, or null
+    /// when it reached the node itself. The node call is never an application's,
+    /// even if a slot lists it.
+    /// </summary>
+    private ApplicationConfig? ApplicationFor(string? localCall)
+    {
+        if (localCall is null || localCall.Length == 0) return null;
+
+        string nodeCall = _config().NodeCall.Length > 0
+            ? _config().NodeCall
+            : _runtime.Identity.NodeCall;
+
+        if (nodeCall.Length > 0 && localCall.Equals(nodeCall, StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        return _config().Applications.FirstOrDefault(a =>
+            a.AnswersOnSsid &&
+            a.Callsign.Length > 0 &&
+            a.Callsign.Equals(localCall, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool IsBbs(ApplicationConfig application) =>
+        application.Alias.Equals("BBS", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsChat(ApplicationConfig application) =>
+        application.Alias.Equals("CHAT", StringComparison.OrdinalIgnoreCase);
+
+    // --------------------------------------------------------------- chat room
+
+    /// <summary>
+    /// Enters the chat room, whether the station typed <c>CHAT</c> or dialled
+    /// the application's callsign. The room is shared by every port, so this is
+    /// also how a station that arrived over NET/ROM or a backbone link gets in.
+    /// </summary>
+    private void HandleChat(StationContext context)
+    {
+        var application = _config().Applications.FirstOrDefault(a => IsChat(a));
+
+        if (application is null)
+        {
+            Send(context, "No chat room is configured on this node.");
+            SendPrompt(context);
+            return;
+        }
+
+        if (Chat is null)
+        {
+            Send(context,
+                $"{application.Alias} ({application.Callsign}) is configured, but nothing is running " +
+                "behind it yet.");
+            SendPrompt(context);
+            return;
+        }
+
+        HandleChat(context, application);
+    }
+
+    private void HandleChat(StationContext context, ApplicationConfig application)
+    {
+        if (Chat is null)
+        {
+            Send(context,
+                $"{application.Alias} ({application.Callsign}) is configured, but nothing is running " +
+                "behind it yet.");
+            SendPrompt(context);
+            return;
+        }
+
+        EnterChat(context, application);
+    }
+
+    private void EnterChat(StationContext context, ApplicationConfig application)
+    {
+        var join = Chat!.Join(context.Callsign, context.PortNum, context.PortId, context.IsSysop);
+
+        if (!join.Entered)
+        {
+            Send(context, join.Refusal);
+            SendPrompt(context);
+            return;
+        }
+
+        context.Mode = StationMode.Chat;
+
+        foreach (var line in join.Lines) Send(context, line);
+        FlushChat(context);
+
+        // The room is told who arrived, from which port, so a station joined
+        // over a backbone link is visible as such rather than as a mystery call.
+        foreach (var other in join.Others)
+            SendToChatter(other, $"*** {context.Callsign} joined from {context.PortId}");
+
+        Logged?.Invoke(this, new ServerLogEventArgs
+        {
+            Callsign = context.Callsign,
+            PortNum = context.PortNum,
+            Message = $"entered the chat room ({application.Callsign})",
+        });
+    }
+
+    /// <summary>Handles one line typed inside the chat room.</summary>
+    private void HandleChatCommand(StationContext context, string line)
+    {
+        if (Chat is null)
+        {
+            context.Mode = StationMode.Node;
+            Send(context, "The chat room has stopped.");
+            SendPrompt(context);
+            return;
+        }
+
+        string trimmed = line.Trim();
+        var parts = trimmed.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return;
+
+        string command = parts[0].ToUpperInvariant();
+        string rest = trimmed.Length > parts[0].Length
+            ? trimmed[parts[0].Length..].Trim()
+            : "";
+
+        switch (command)
+        {
+            case "B" or "BYE" or "Q" or "QUIT" or "EXIT":
+                LeaveChat(context);
+                return;
+
+            case "N" or "NAMES" or "U" or "USERS" or "WHO":
+                Send(context, $"Chat room {Chat.Callsign} ({Chat.Alias})");
+                if (Chat.Topic.Length > 0) Send(context, $"Topic: {Chat.Topic}");
+                foreach (var member in Chat.Members)
+                    Send(context, $"  {member.Callsign,-12} {member.PortId}" +
+                                  (member.IsSysop ? "  (sysop)" : ""));
+
+                FlushChat(context);
+                return;
+
+            case "T" or "TOPIC":
+                if (rest.Length == 0)
+                {
+                    Send(context, Chat.Topic.Length > 0 ? $"Topic: {Chat.Topic}" : "No topic is set.");
+                    FlushChat(context);
+                    return;
+                }
+
+                if (!context.IsSysop)
+                {
+                    Send(context, "Only the sysop can set the topic.");
+                    FlushChat(context);
+                    return;
+                }
+
+                Chat.SetTopic(rest);
+                BroadcastToChatters($"*** {context.Callsign} set the topic: {rest}");
+                return;
+
+            case "M" or "MSG" or "PRIV":
+            {
+                if (parts.Length < 3)
+                {
+                    Send(context, "Usage: M <callsign> <text>");
+                    FlushChat(context);
+                    return;
+                }
+
+                string to = parts[1].ToUpperInvariant();
+                string body = rest.Length > parts[1].Length
+                    ? rest[parts[1].Length..].Trim()
+                    : "";
+
+                var said = Chat.Private(context.Callsign, to, body);
+
+                if (!said.Said)
+                {
+                    Send(context, said.Refusal);
+                    FlushChat(context);
+                    return;
+                }
+
+                foreach (var member in said.Recipients)
+                    SendToChatter(member, said.Line!.Format());
+
+                return;
+            }
+
+            case "L" or "LAST":
+                foreach (var recent in Chat.Recent(10)) Send(context, recent.Format());
+                Send(context, "(end of the last lines)");
+                FlushChat(context);
+                return;
+
+            case "H" or "?" or "HELP":
+                foreach (var helpLine in ChatHelp()) Send(context, helpLine);
+                FlushChat(context);
+                return;
+
+            default:
+            {
+                var said = Chat.Say(context.Callsign, trimmed);
+
+                if (!said.Said)
+                {
+                    if (said.Refusal.Length > 0)
+                    {
+                        Send(context, said.Refusal);
+                        FlushChat(context);
+                    }
+
+                    return;
+                }
+
+                foreach (var member in said.Recipients)
+                    SendToChatter(member, said.Line!.Format());
+
+                return;
+            }
+        }
+    }
+
+    private void LeaveChat(StationContext context)
+    {
+        context.Mode = StationMode.Node;
+        AnnounceChatLeft(context.Callsign);
+
+        Send(context, $"{_runtime.Identity.NodeCall} chat out.");
+        SendPrompt(context);
+    }
+
+    /// <summary>
+    /// Takes a station out of the room and tells the others. Called both when a
+    /// station types B and when its session closes, because a dropped link
+    /// should not leave the room talking to someone who is no longer there.
+    /// </summary>
+    private void AnnounceChatLeft(string callsign)
+    {
+        var left = Chat?.Leave(callsign);
+        if (left?.Notice is null) return;
+
+        foreach (var other in left.Others)
+            SendToChatter(other, left.Notice.Format());
+    }
+
+    private void BroadcastToChatters(string line)
+    {
+        if (Chat is null) return;
+
+        foreach (var member in Chat.Members) SendToChatter(member, line);
+    }
+
+    private void SendToChatter(ChatService.Member member, string line)
+    {
+        // An inbound circuit has no AX.25 session of its own, so the station's
+        // context decides how the line leaves.
+        var context = FindContext(member.Callsign);
+
+        if (context is not null)
+        {
+            WriteTo(context, line + "\r");
+            return;
+        }
+
+        _sessions.SendRaw(member.PortNum, member.Callsign, line + "\r");
+    }
+
+    private StationContext? FindContext(string callsign)
+    {
+        lock (_gate)
+        {
+            return _stations.Values.FirstOrDefault(context =>
+                context.Callsign.Equals(callsign, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    /// <summary>
+    /// Flushes the room's replies at once. Chat has no prompt to mark the end
+    /// of a reply, and a station waiting to type should not be made to wait for
+    /// a prompt that is never coming.
+    /// </summary>
+    private void FlushChat(StationContext context)
+    {
+        string payload;
+
+        lock (_gate)
+        {
+            payload = _pending.TryGetValue(context.Callsign, out var buffer)
+                ? buffer.ToString()
+                : "";
+
+            buffer?.Clear();
+        }
+
+        if (payload.Length > 0) WriteTo(context, payload);
+    }
+
+    private static IEnumerable<string> ChatHelp()
+    {
+        yield return "Type a line to send it to everyone in the room.";
+        yield return "  N              who is here";
+        yield return "  L              the last ten lines";
+        yield return "  T              the topic (sysop: T <text> sets it)";
+        yield return "  M <call> <text>  private message";
+        yield return "  B              leave the room";
     }
 
     /// <summary>Handles one command from a station inside the BBS.</summary>
@@ -1642,6 +2202,104 @@ public sealed class NodeCommandServer : IAsyncDisposable
     /// client can wait for.
     /// </para>
     /// </summary>
+    // ------------------------------------------------------- NET/ROM circuits
+
+    /// <summary>
+    /// Attaches an inbound NET/ROM L4 circuit to the command surface, so a
+    /// station that routed here gets the node prompt instead of silence.
+    /// <para>
+    /// The library hands over the circuit, not a session: input arrives on
+    /// <c>DataReceived</c> and replies leave through <c>Send</c>. From here on
+    /// the station is treated exactly like one that dialled us, which is what
+    /// lets it type CHAT or BBS and be answered.
+    /// </para>
+    /// </summary>
+    public void AttachCircuit(NetRomCircuit circuit, int portNum, string portId, string userCall)
+    {
+        var context = GetOrCreateContext(portNum, userCall);
+        context.Circuit = circuit;
+
+        circuit.DataReceived += data =>
+            ReceiveText(portNum, userCall, System.Text.Encoding.ASCII.GetString(data.Span));
+
+        circuit.Closed += _ => OnCircuitClosed(portNum, userCall);
+
+        Logged?.Invoke(this, new ServerLogEventArgs
+        {
+            Callsign = userCall,
+            PortNum = portNum,
+            Message = $"arrived over NET/ROM on {portId}",
+        });
+
+        GreetStation(portNum, userCall);
+    }
+
+    /// <summary>
+    /// Feeds text to a connected station as if it had typed it. The AX.25 path
+    /// and the NET/ROM circuit path both arrive here, so a station is answered
+    /// the same way whichever way it reached the node.
+    /// </summary>
+    public void ReceiveText(int portNum, string callsign, string text)
+    {
+        var context = GetOrCreateContext(portNum, callsign);
+        context.LastActivity = DateTimeOffset.UtcNow;
+
+        foreach (var line in SplitLines(text, context))
+        {
+            if (line.Length == 0) continue;
+
+            try { HandleLine(context, line); }
+            catch (Exception ex)
+            {
+                Send(context, $"*** Command failed: {ex.Message}");
+                SendPrompt(context);
+            }
+        }
+    }
+
+    private void OnCircuitClosed(int portNum, string callsign)
+    {
+        lock (_gate)
+        {
+            _stations.Remove((portNum, callsign));
+            _buffers.Remove((portNum, callsign));
+            _pending.Remove(callsign);
+        }
+
+        AnnounceChatLeft(callsign);
+    }
+
+    /// <summary>
+    /// Writes to a station wherever it is: down its circuit when it routed in
+    /// over NET/ROM, otherwise on its AX.25 session.
+    /// </summary>
+    private void WriteTo(StationContext context, string text)
+    {
+        if (context.Circuit is { } circuit)
+        {
+            // A circuit can close between a station's last line and our reply.
+            // That is an ordinary end of session, not a fault, and it must not
+            // throw a command handler off its feet.
+            try
+            {
+                circuit.Send(System.Text.Encoding.ASCII.GetBytes(text));
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException or ArgumentException)
+            {
+                Logged?.Invoke(this, new ServerLogEventArgs
+                {
+                    Callsign = context.Callsign,
+                    PortNum = context.PortNum,
+                    Message = $"reply dropped: the circuit has closed ({ex.GetType().Name})",
+                });
+            }
+
+            return;
+        }
+
+        _sessions.SendRaw(context.PortNum, context.Callsign, text);
+    }
+
     private void SendPrompt(StationContext context)
     {
         string payload;
@@ -1655,7 +2313,7 @@ public sealed class NodeCommandServer : IAsyncDisposable
             if (buffer is not null) buffer.Clear();
         }
 
-        _sessions.SendRaw(context.PortNum, context.Callsign, payload + "\r> ");
+        WriteTo(context, payload + "\r> ");
     }
 
     /// <summary>
@@ -1663,8 +2321,7 @@ public sealed class NodeCommandServer : IAsyncDisposable
     /// they typed. Sent immediately rather than batched, because echo that
     /// arrives with the reply would be useless.
     /// </summary>
-    private void SendEcho(StationContext context, string text) =>
-        _sessions.SendRaw(context.PortNum, context.Callsign, text);
+    private void SendEcho(StationContext context, string text) => WriteTo(context, text);
 
     /// <summary>Replies queued for each station, flushed at the prompt.</summary>
     private readonly Dictionary<string, StringBuilder> _pending = new(StringComparer.OrdinalIgnoreCase);

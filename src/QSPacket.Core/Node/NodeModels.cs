@@ -235,6 +235,16 @@ public sealed class PortStatus
 
     public DateTimeOffset? LastActivity { get; set; }
 
+    /// <summary>
+    /// When this port last transmitted a frame. Null means never, which is
+    /// different from "a while ago": the UI lights a TX lamp only for a moment
+    /// after a frame passes, so an idle port must not read as busy.
+    /// </summary>
+    public DateTimeOffset? LastTx { get; set; }
+
+    /// <summary>When this port last received a frame. Null means never.</summary>
+    public DateTimeOffset? LastRx { get; set; }
+
     /// <summary>NET/ROM quality contribution from this port's config.</summary>
     public int ConfiguredBand { get; set; }
 

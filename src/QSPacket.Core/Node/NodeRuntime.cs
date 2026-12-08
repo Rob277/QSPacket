@@ -140,10 +140,13 @@ public sealed class NodeRuntime
             var port = _ports.FirstOrDefault(p => p.PortNum == portNum);
             if (port is null) return;
 
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+
             if (transmitted)
             {
                 port.FramesTx++;
                 port.BytesTx += bytes;
+                port.LastTx = now;
                 Stats.TotalFramesTx++;
                 Stats.TotalBytesTx += bytes;
             }
@@ -151,12 +154,13 @@ public sealed class NodeRuntime
             {
                 port.FramesRx++;
                 port.BytesRx += bytes;
+                port.LastRx = now;
                 Stats.TotalFramesRx++;
                 Stats.TotalBytesRx += bytes;
                 if (bad) port.FramesBad++;
             }
 
-            port.LastActivity = DateTimeOffset.UtcNow;
+            port.LastActivity = now;
         }
     }
 

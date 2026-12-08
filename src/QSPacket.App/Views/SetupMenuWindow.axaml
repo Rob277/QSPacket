@@ -7,19 +7,19 @@
         Width="820" Height="680"
         MinWidth="680" MinHeight="520"
         WindowStartupLocation="CenterOwner"
-        Background="{StaticResource SurfaceBrush}">
+        Background="{DynamicResource SurfaceBrush}">
 
     <DockPanel LastChildFill="True">
 
         <Border DockPanel.Dock="Bottom"
-                Background="{StaticResource PanelBrush}"
-                BorderBrush="{StaticResource BorderBrush}"
+                Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="0,1,0,0"
                 Padding="16,12">
             <Grid ColumnDefinitions="*,Auto,Auto,Auto">
                 <TextBlock Grid.Column="0"
                            Text="{Binding ConfigPath}"
-                           Foreground="{StaticResource MutedBrush}"
+                           Foreground="{DynamicResource MutedBrush}"
                            FontSize="11"
                            VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis" />
@@ -40,173 +40,223 @@
             <TabItem Header="Station">
                 <ScrollViewer Padding="16">
                     <StackPanel Spacing="14" MaxWidth="460" HorizontalAlignment="Left">
+                        <TextBlock FontSize="11.5" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource MutedBrush}"
+                                   Text="Identity is what other stations see; behaviour is how this node acts once they connect." />
+
+                        <TextBlock Text="Identity" FontWeight="SemiBold" FontSize="12.5" />
+
                         <StackPanel Spacing="3">
-                            <TextBlock Text="Node callsign" FontSize="12.5" />
+                            <TextBlock Text="Node callsign" FontSize="12.5" ToolTip.Tip="The callsign the node identifies itself with on air. Required." />
                             <TextBox Text="{Binding NodeCall}" PlaceholderText="W1ABC-7" />
+                            <TextBlock Classes="hint" Text="How the node announces itself. Usually your callsign with a -7 or -1 suffix." />
                         </StackPanel>
                         <StackPanel Spacing="3">
-                            <TextBlock Text="Node alias" FontSize="12.5" />
+                            <TextBlock Text="Node alias" FontSize="12.5" ToolTip.Tip="NET/ROM alias, up to 6 characters." />
                             <TextBox Text="{Binding NodeAlias}" MaxLength="6" PlaceholderText="W1ABC" />
+                            <TextBlock Classes="hint" Text="Short name other nodes use to reach this one over NET/ROM. Six characters max." />
                         </StackPanel>
                         <StackPanel Spacing="3">
-                            <TextBlock Text="Locator" FontSize="12.5" />
+                            <TextBlock Text="Locator" FontSize="12.5" ToolTip.Tip="Maidenhead grid square, e.g. FN20." />
                             <TextBox Text="{Binding Locator}" MaxLength="8" PlaceholderText="FN20" />
                         </StackPanel>
                         <StackPanel Spacing="3">
-                            <TextBlock Text="Description" FontSize="12.5" />
+                            <TextBlock Text="Description" FontSize="12.5" ToolTip.Tip="Free text shown to connecting stations." />
                             <TextBox Text="{Binding MapComment}" AcceptsReturn="True" Height="70"
                                      TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <Separator />
+
+                        <TextBlock Text="Behaviour" FontWeight="SemiBold" FontSize="12.5" />
+
+                        <StackPanel Spacing="3">
+                            <TextBlock Text="Idle timeout (minutes)" FontSize="12.5"
+                                       ToolTip.Tip="How long a connected station may sit idle before being disconnected." />
+                            <NumericUpDown Value="{Binding IdleTimeoutMinutes}" Minimum="1" Maximum="240" />
+                            <TextBlock Classes="hint" Text="Idle sessions hold a circuit someone else could use. 15 is a reasonable default." />
+                        </StackPanel>
+                        <StackPanel Spacing="3">
+                            <TextBlock Text="Sysop password" FontSize="12.5"
+                                       ToolTip.Tip="Password a station sends with PASSWORD to gain sysop privilege. Empty disables elevation." />
+                            <TextBox Text="{Binding SysopPassword}" />
+                            <TextBlock Classes="hint" Text="Stored in the clear, because it travels in the clear over RF. Treat it as a shared secret among operators." />
+                        </StackPanel>
+                        <StackPanel Spacing="3">
+                            <TextBlock Text="Connect text" FontSize="12.5"
+                                       ToolTip.Tip="Text shown to a station when it connects." />
+                            <TextBox Text="{Binding ConnectText}" AcceptsReturn="True" Height="70"
+                                     TextWrapping="Wrap" />
+                            <TextBlock Classes="hint" Text="Blank lines are preserved." />
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
 
             <!--   Ports -->
-            <TabItem Header="Ports">
-                <Grid ColumnDefinitions="240,*" Margin="12" ColumnSpacing="12">
-                    <DockPanel Grid.Column="0">
-                        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
-                            <Button Content="Add" Command="{Binding AddPortCommand}" />
-                            <Button Content="Remove" Command="{Binding RemovePortCommand}"
-                                    IsEnabled="{Binding HasSelectedPort}" />
-                        </StackPanel>
+                        <TabItem Header="Ports">
+                <StackPanel Margin="12" Spacing="8">
+                    <TextBlock FontSize="11.5" TextWrapping="Wrap"
+                               Foreground="{DynamicResource MutedBrush}"
+                               Text="A port is one radio path. Pick how it reaches the TNC, then set the band and access rules; the rest are timing defaults that rarely need changing. Hover a label for what it does." />
 
-                        <ListBox ItemsSource="{Binding Ports}" SelectedItem="{Binding SelectedPort}">
-                            <ListBox.ItemTemplate>
-                                <DataTemplate x:DataType="vm:PortEditRow">
-                                    <StackPanel>
-                                        <TextBlock Text="{Binding Id}" FontSize="12.5" />
-                                        <TextBlock Text="{Binding PortNum, StringFormat='port {0}'}"
-                                                   Foreground="{StaticResource MutedBrush}" FontSize="11" />
+                    <Grid ColumnDefinitions="240,*" ColumnSpacing="12">
+                        <DockPanel Grid.Column="0">
+                            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+                                <Button Content="Add" Command="{Binding AddPortCommand}" />
+                                <Button Content="Remove" Command="{Binding RemovePortCommand}"
+                                        IsEnabled="{Binding HasSelectedPort}" />
+                            </StackPanel>
+
+                            <ListBox ItemsSource="{Binding Ports}" SelectedItem="{Binding SelectedPort}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:PortEditRow">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Id}" FontSize="12.5" />
+                                            <TextBlock Text="{Binding PortNum, StringFormat='port {0}'}"
+                                                       Foreground="{DynamicResource MutedBrush}" FontSize="11" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+
+                        <ScrollViewer Grid.Column="1" IsVisible="{Binding HasSelectedPort}">
+                            <StackPanel DataContext="{Binding SelectedPort}" Spacing="10" MaxWidth="420"
+                                        HorizontalAlignment="Left">
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="Name" FontSize="12" ToolTip.Tip="Display name shown in PORTS and the status bar." />
+                                    <TextBox Text="{Binding Id}" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="Connection" FontSize="12" ToolTip.Tip="How this port reaches the TNC: serial, TCP/IP, or loopback." />
+                                    <ComboBox ItemsSource="{x:Static vm:PortEditRow.Kinds}"
+                                              SelectedItem="{Binding Kind}"
+                                              HorizontalAlignment="Stretch" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="3" IsVisible="{Binding UsesSerial}">
+                                    <TextBlock Text="Serial port" FontSize="12" ToolTip.Tip="COM port the TNC is on. Leave blank to auto-detect." />
+                                    <ComboBox ItemsSource="{x:Static vm:PortEditRow.AvailableSerialPorts}"
+                                              SelectedItem="{Binding ComPort}" IsEditable="True"
+                                              HorizontalAlignment="Stretch" />
+                                    <TextBlock Text="Baud rate" FontSize="12" Margin="0,6,0,0" ToolTip.Tip="Serial line speed. Match the TNC's setting (commonly 9600 or 38400)." />
+                                    <NumericUpDown Value="{Binding BaudRate}" Minimum="300" Maximum="1000000"
+                                                   Increment="1200" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="3" IsVisible="{Binding UsesTcp}">
+                                    <TextBlock Text="Modem address" FontSize="12" ToolTip.Tip="IP address of a TCP KISS TNC (e.g. Dire Wolf on 127.0.0.1)." />
+                                    <TextBox Text="{Binding IpAddress}" />
+                                    <TextBlock Text="Modem port" FontSize="12" Margin="0,6,0,0" ToolTip.Tip="TCP port the KISS TNC listens on (commonly 8001)." />
+                                    <NumericUpDown Value="{Binding TcpPort}" Minimum="0" Maximum="65535" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="Band" FontSize="12" ToolTip.Tip="VHF/UHF ports allow all licence classes; HF ports restrict by default. Unstated means HF." />
+                                    <ComboBox ItemsSource="{x:Static vm:PortEditRow.Bands}"
+                                              SelectedItem="{Binding Band}"
+                                              HorizontalAlignment="Stretch" />
+                                    <TextBlock Text="An unstated band is treated as HF, which restricts who may connect."
+                                               Foreground="{DynamicResource MutedBrush}" FontSize="11"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+
+                                <CheckBox IsChecked="{Binding AllowRestrictedClasses}"
+                                          Content="Allow restricted licence classes"
+                                          ToolTip.Tip="Permit Novice/Tech/etc. on this port even on HF." />
+
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="Always allow" FontSize="12" ToolTip.Tip="Callsigns that may use this port regardless of the rules above." />
+                                    <TextBox Text="{Binding AllowCalls}" PlaceholderText="W1ABC, K2DEF" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="Always deny" FontSize="12" ToolTip.Tip="Callsigns blocked from this port." />
+                                    <TextBox Text="{Binding DenyCalls}" PlaceholderText="W3GHI" />
+                                </StackPanel>
+
+                                <Separator />
+
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="NET/ROM quality (0-255)" FontSize="12" ToolTip.Tip="How attractive this port is for NET/ROM routing, 0-255. Higher is preferred." />
+                                    <NumericUpDown Value="{Binding Quality}" Minimum="0" Maximum="255" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="TX delay (ms)" FontSize="12" ToolTip.Tip="Time after PTT before sending, in ms. Too short clips the start of frames." />
+                                    <NumericUpDown Value="{Binding TxDelay}" Minimum="0" Maximum="2000" Increment="10" />
+                                </StackPanel>
+
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                    <StackPanel Grid.Column="0" Spacing="3">
+                                        <TextBlock Text="Slot time (ms)" FontSize="12" ToolTip.Tip="Random backoff slot, in ms. Larger means less collision, slower channel." />
+                                        <NumericUpDown Value="{Binding SlotTime}" Minimum="0" Maximum="2000" Increment="10" />
                                     </StackPanel>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
-                    </DockPanel>
-
-                    <ScrollViewer Grid.Column="1" IsVisible="{Binding HasSelectedPort}">
-                        <StackPanel DataContext="{Binding SelectedPort}" Spacing="10" MaxWidth="420"
-                                    HorizontalAlignment="Left">
-                            <StackPanel Spacing="3">
-                                <TextBlock Text="Name" FontSize="12" />
-                                <TextBox Text="{Binding Id}" />
+                                    <StackPanel Grid.Column="1" Spacing="3">
+                                        <TextBlock Text="Persistence" FontSize="12" ToolTip.Tip="How long a heard route stays valid before it ages out." />
+                                        <NumericUpDown Value="{Binding Persist}" Minimum="0" Maximum="255" />
+                                    </StackPanel>
+                                </Grid>
                             </StackPanel>
-
-                            <StackPanel Spacing="3">
-                                <TextBlock Text="Connection" FontSize="12" />
-                                <ComboBox ItemsSource="{x:Static vm:PortEditRow.Kinds}"
-                                          SelectedItem="{Binding Kind}"
-                                          HorizontalAlignment="Stretch" />
-                            </StackPanel>
-
-                            <StackPanel Spacing="3" IsVisible="{Binding UsesSerial}">
-                                <TextBlock Text="Serial port" FontSize="12" />
-                                <ComboBox ItemsSource="{x:Static vm:PortEditRow.AvailableSerialPorts}"
-                                          SelectedItem="{Binding ComPort}" IsEditable="True"
-                                          HorizontalAlignment="Stretch" />
-                                <TextBlock Text="Baud rate" FontSize="12" Margin="0,6,0,0" />
-                                <NumericUpDown Value="{Binding BaudRate}" Minimum="300" Maximum="1000000"
-                                               Increment="1200" />
-                            </StackPanel>
-
-                            <StackPanel Spacing="3" IsVisible="{Binding UsesTcp}">
-                                <TextBlock Text="Modem address" FontSize="12" />
-                                <TextBox Text="{Binding IpAddress}" />
-                                <TextBlock Text="Modem port" FontSize="12" Margin="0,6,0,0" />
-                                <NumericUpDown Value="{Binding TcpPort}" Minimum="0" Maximum="65535" />
-                            </StackPanel>
-
-                            <StackPanel Spacing="3">
-                                <TextBlock Text="Band" FontSize="12" />
-                                <ComboBox ItemsSource="{x:Static vm:PortEditRow.Bands}"
-                                          SelectedItem="{Binding Band}"
-                                          HorizontalAlignment="Stretch" />
-                                <TextBlock Text="An unstated band is treated as HF, which restricts who may connect."
-                                           Foreground="{StaticResource MutedBrush}" FontSize="11"
-                                           TextWrapping="Wrap" />
-                            </StackPanel>
-
-                            <CheckBox IsChecked="{Binding AllowRestrictedClasses}"
-                                      Content="Allow restricted licence classes" />
-
-                            <StackPanel Spacing="3">
-                                <TextBlock Text="Always allow" FontSize="12" />
-                                <TextBox Text="{Binding AllowCalls}" PlaceholderText="W1ABC, K2DEF" />
-                            </StackPanel>
-
-                            <StackPanel Spacing="3">
-                                <TextBlock Text="Always deny" FontSize="12" />
-                                <TextBox Text="{Binding DenyCalls}" PlaceholderText="W3GHI" />
-                            </StackPanel>
-
-                            <Separator />
-
-                            <StackPanel Spacing="3">
-                                <TextBlock Text="NET/ROM quality (0-255)" FontSize="12" />
-                                <NumericUpDown Value="{Binding Quality}" Minimum="0" Maximum="255" />
-                            </StackPanel>
-
-                            <StackPanel Spacing="3">
-                                <TextBlock Text="TX delay (ms)" FontSize="12" />
-                                <NumericUpDown Value="{Binding TxDelay}" Minimum="0" Maximum="2000" Increment="10" />
-                            </StackPanel>
-
-                            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-                                <StackPanel Grid.Column="0" Spacing="3">
-                                    <TextBlock Text="Slot time (ms)" FontSize="12" />
-                                    <NumericUpDown Value="{Binding SlotTime}" Minimum="0" Maximum="2000" Increment="10" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Spacing="3">
-                                    <TextBlock Text="Persistence" FontSize="12" />
-                                    <NumericUpDown Value="{Binding Persist}" Minimum="0" Maximum="255" />
-                                </StackPanel>
-                            </Grid>
-                        </StackPanel>
-                    </ScrollViewer>
-                </Grid>
+                        </ScrollViewer>
+                    </Grid>
+                </StackPanel>
             </TabItem>
 
-            <!--   Applications -->
-            <TabItem Header="Applications">
-                <Grid ColumnDefinitions="280,*" Margin="12" ColumnSpacing="12">
-                    <DockPanel Grid.Column="0">
-                        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
-                            <Button Content="Add" Command="{Binding AddApplicationCommand}" />
-                            <Button Content="Remove" Command="{Binding RemoveApplicationCommand}"
-                                    IsEnabled="{Binding HasSelectedApplication}" />
-                        </StackPanel>
+            <!--   Beacons -->
+            <TabItem Header="Beacons">
+                <StackPanel Margin="12" Spacing="8">
+                    <TextBlock FontSize="11.5" TextWrapping="Wrap"
+                               Foreground="{DynamicResource MutedBrush}"
+                               Text="A beacon is a short text the node transmits on a port at an interval. Ports sharing one radio are staggered so they never key up together." />
 
-                        <ListBox ItemsSource="{Binding Applications}"
-                                 SelectedItem="{Binding SelectedApplication}">
-                            <ListBox.ItemTemplate>
-                                <DataTemplate x:DataType="vm:ApplicationEditRow">
-                                    <StackPanel>
-                                        <TextBlock Text="{Binding Callsign}" FontSize="12.5" />
-                                        <TextBlock Text="{Binding Alias}"
-                                                   Foreground="{StaticResource MutedBrush}" FontSize="11" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
-                    </DockPanel>
+                    <Grid ColumnDefinitions="240,*" ColumnSpacing="12">
+                        <DockPanel Grid.Column="0">
+                            <ListBox ItemsSource="{Binding Ports}" SelectedItem="{Binding SelectedPort}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:PortEditRow">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Id}" FontSize="12.5" />
+                                            <TextBlock Text="{Binding BeaconIntervalMinutes, StringFormat='every {0} min (0 = off)'}"
+                                                       FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
 
-                    <StackPanel Grid.Column="1" Spacing="10" MaxWidth="360"
-                                HorizontalAlignment="Left"
-                                IsVisible="{Binding HasSelectedApplication}">
-                        <StackPanel Spacing="3">
-                            <TextBlock Text="Application number" FontSize="12" />
-                            <NumericUpDown Value="{Binding SelectedApplication.ApplNum}" Minimum="1" Maximum="32" />
-                        </StackPanel>
-                        <StackPanel Spacing="3">
-                            <TextBlock Text="Callsign" FontSize="12" />
-                            <TextBox Text="{Binding SelectedApplication.Callsign}" PlaceholderText="W1ABC-1" />
-                        </StackPanel>
-                        <StackPanel Spacing="3">
-                            <TextBlock Text="Alias" FontSize="12" />
-                            <TextBox Text="{Binding SelectedApplication.Alias}" PlaceholderText="BBS" />
-                        </StackPanel>
-                    </StackPanel>
-                </Grid>
+                        <ScrollViewer Grid.Column="1" IsVisible="{Binding HasSelectedPort}">
+                            <StackPanel DataContext="{Binding SelectedPort}" Spacing="10" MaxWidth="420"
+                                        HorizontalAlignment="Left">
+                                <CheckBox IsChecked="{Binding BeaconEnabled}"
+                                          Content="Enable beacon on this port" />
+
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="Beacon text" FontSize="12" ToolTip.Tip="Text transmitted in the beacon." />
+                                    <TextBox Text="{Binding BeaconText}" AcceptsReturn="True" Height="60"
+                                             TextWrapping="Wrap" PlaceholderText="QSPacket node W1ABC-7" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="Interval (minutes, 0 = off)" FontSize="12"
+                                               ToolTip.Tip="Minutes between beacons. 0 disables." />
+                                    <NumericUpDown Value="{Binding BeaconIntervalMinutes}" Minimum="0" Maximum="1440" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="Radio group" FontSize="12"
+                                               ToolTip.Tip="Ports sharing one radio (one transmitter) must use the same group so their beacons are staggered. Leave blank for a port with its own radio." />
+                                    <TextBox Text="{Binding BeaconRadioGroup}" PlaceholderText="e.g. rig1" />
+                                </StackPanel>
+
+                                <TextBlock Classes="hint"
+                                           Text="Ports with the same radio group never key up together: their beacon timers are offset automatically." />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </StackPanel>
             </TabItem>
 
             <!--   Network -->
@@ -214,22 +264,65 @@
                 <ScrollViewer Padding="16">
                     <StackPanel Spacing="10" MaxWidth="520" HorizontalAlignment="Left">
                         <TextBlock Text="All bridges are off by default. Nothing here reaches the network until you enable it."
-                                   Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
+                                   Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
 
                         <CheckBox IsChecked="{Binding AprsIsGate}" Content="APRS-IS gateway" />
-                        <CheckBox IsChecked="{Binding InternetGateway}" Content="Internet gateway (TCP/IP over AX.25)" />
+                        <TextBlock Classes="hint" Margin="24,0,0,4" Text="Carries APRS position and status traffic between RF and the APRS-IS servers." />
+
+                        <CheckBox IsChecked="{Binding InternetGateway}"
+                                 Content="Internet gateway (TCP/IP over AX.25)" />
+                        <TextBlock Classes="hint" Margin="24,0,0,4" Text="Lets stations on the radio reach IP networks. This opens your internet connection to whoever can connect." />
+
                         <CheckBox IsChecked="{Binding WinlinkRms}" Content="Winlink RMS" />
+                        <TextBlock Classes="hint" Margin="24,0,0,4" Text="Switches the gateway on. Packet peer-to-peer works with Winlink Express and Pat without a key; reaching the Winlink CMS needs an access key and authorisation." />
+
+                        <StackPanel Margin="24,0,0,4" Spacing="3">
+                            <TextBox Text="{Binding RmsAccessKey}" MaxWidth="360" HorizontalAlignment="Left"
+                                     PlaceholderText="Winlink access key" />
+                            <TextBlock Classes="hint" TextWrapping="Wrap"
+                                       Text="Issued by the Winlink Development Team for this software. Leave it empty until you have one: the RMS application prints the steps, and passes no mail without it." />
+                        </StackPanel>
+
+                        <StackPanel Margin="24,0,0,4" Spacing="3">
+                            <TextBlock Classes="hint" TextWrapping="Wrap"
+                                       Text="Telnet P2P port for Winlink Express and Pat (8774 is the usual one). Empty keeps it off; loopback only unless you type another address." />
+                            <TextBox Text="{Binding RmsTelnetPort}" MaxWidth="100" HorizontalAlignment="Left"
+                                     PlaceholderText="off" />
+                            <TextBox Text="{Binding RmsTelnetBind}" MaxWidth="200" HorizontalAlignment="Left"
+                                     PlaceholderText="127.0.0.1" />
+                            <TextBox Text="{Binding RmsTelnetPassword}" MaxWidth="200" HorizontalAlignment="Left"
+                                     PlaceholderText="Password (optional)" />
+                        </StackPanel>
+
                         <CheckBox IsChecked="{Binding DxCluster}" Content="DX cluster" />
+                        <TextBlock Classes="hint" Margin="24,0,0,4" Text="Connects stations to a DX cluster, so they can read and post spots." />
+
+                        <StackPanel Margin="24,0,0,4" Spacing="3">
+                            <TextBox Text="{Binding DxClusterHost}" MaxWidth="260" HorizontalAlignment="Left"
+                                     PlaceholderText="dxc.nc7j.com" />
+                            <TextBox Text="{Binding DxClusterPort}" MaxWidth="100" HorizontalAlignment="Left"
+                                     PlaceholderText="7373" />
+                            <TextBlock Classes="hint" TextWrapping="Wrap"
+                                       Text="Cluster host and telnet port. The node logs in with its own callsign and keeps the connection open." />
+                        </StackPanel>
+
                         <CheckBox IsChecked="{Binding NodeMap}" Content="Node map registration" />
+                        <TextBlock Classes="hint" Margin="24,0,0,4" Text="Publishes this node's callsign, alias and locator to a public node map." />
+
                         <CheckBox IsChecked="{Binding Snmp}" Content="SNMP counters" />
+                        <TextBlock Classes="hint" Margin="24,0,0,4" Text="Offers traffic counters to a monitoring system. Read-only; nothing is changed remotely." />
+
                         <CheckBox IsChecked="{Binding AxipUdp}" Content="AXIP/AXUDP tunnelling" />
+                        <TextBlock Classes="hint" Margin="24,0,0,4" Text="Carries AX.25 over UDP to another node. Needs a peer and is not a substitute for a radio link." />
+
                         <CheckBox IsChecked="{Binding Telnet}" Content="Telnet server" />
+                        <TextBlock Classes="hint" Margin="24,0,0,4" Text="Accepts TCP logins from anywhere that can reach the port, so anyone who finds it can use the node." />
 
                         <Separator />
                         <CheckBox IsChecked="{Binding NetRomOnHf}" Content="Run NET/ROM on HF ports" />
                         <TextBlock Text="{Binding NetRomOnHfWarning}"
-                                   Foreground="{StaticResource WarnBrush}" FontSize="11.5"
-                                   TextWrapping="Wrap" IsVisible="{Binding NetRomOnHf}" />
+                                   Foreground="{DynamicResource WarnBrush}" FontSize="11.5"
+                                   TextWrapping="Wrap" Margin="24,0,0,0" />
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
@@ -241,7 +334,7 @@
                                 DataContext="{Binding Licenses}">
 
                         <TextBlock Text="How the node decides who may use which ports."
-                                   Foreground="{StaticResource MutedBrush}" FontSize="12"
+                                   Foreground="{DynamicResource MutedBrush}" FontSize="12"
                                    TextWrapping="Wrap" />
 
                         <StackPanel Spacing="4">
@@ -260,7 +353,7 @@
                                 <TextBlock Text="Database" FontSize="12.5" FontWeight="SemiBold" />
                                 <TextBlock Text="{Binding StatusSummary}" FontSize="12.5" />
                                 <TextBlock Text="{Binding StatusDetail}"
-                                           Foreground="{StaticResource MutedBrush}"
+                                           Foreground="{DynamicResource MutedBrush}"
                                            FontSize="11.5" TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>
@@ -269,7 +362,7 @@
                             <TextBlock Text="Import" FontSize="12.5" FontWeight="SemiBold" />
 
                             <TextBlock FontSize="11.5" TextWrapping="Wrap"
-                                       Foreground="{StaticResource MutedBrush}"
+                                       Foreground="{DynamicResource MutedBrush}"
                                        Text="The FCC publishes the complete amateur database weekly. Importing it is a one-off step; after that, callsigns resolve with no network access at all." />
 
                             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -285,7 +378,7 @@
                             </StackPanel>
 
                             <TextBlock FontSize="11" TextWrapping="Wrap"
-                                       Foreground="{StaticResource WarnBrush}"
+                                       Foreground="{DynamicResource WarnBrush}"
                                        Text="Downloading is the only step here that uses the network, and it only happens when you press the button. Use Import from file on a machine that should never reach out." />
                         </StackPanel>
 
@@ -308,44 +401,65 @@
                                   Content="Look up unknown callsigns over the network" />
 
                         <TextBlock FontSize="11" TextWrapping="Wrap"
-                                   Foreground="{StaticResource MutedBrush}"
+                                   Foreground="{DynamicResource MutedBrush}"
                                    IsVisible="{Binding ShowsLookupOption}"
                                    Text="With this off, an unknown callsign simply gets no RF access on any band. Nothing is looked up and nothing leaves the machine." />
 
-                        <CheckBox IsChecked="{Binding AutoRefresh}"
-                                  Content="Refresh the database from the FCC weekly" />
-                    </StackPanel>
-                </ScrollViewer>
-            </TabItem>
-
-            <!--   Assistant -->
-            <TabItem Header="Assistant">
-                <ScrollViewer Padding="16">
-                    <StackPanel Spacing="12" MaxWidth="520" HorizontalAlignment="Left">
-                        <CheckBox IsChecked="{Binding LlmEnabled}" Content="Enable the assistant" />
-
-                        <StackPanel Spacing="3" IsVisible="{Binding LlmEnabled}">
-                            <TextBlock Text="Model override (optional)" FontSize="12.5" />
-                            <TextBox Text="{Binding LlmModelPath}" PlaceholderText="Leave blank to use the installed local model" />
+                        <StackPanel Spacing="3">
+                            <TextBlock Text="Refresh interval (days, 0 = off)" FontSize="12"
+                                       ToolTip.Tip="How often to re-download the FCC licence database. 0 disables automatic refresh (the default); 7 is the traditional weekly refresh." />
+                            <NumericUpDown Value="{Binding RefreshIntervalDays}" Minimum="0" Maximum="365" />
+                            <TextBlock Classes="hint"
+                                       Text="Automatic refresh only happens if on-demand lookup is also enabled; otherwise nothing reaches the network." />
                         </StackPanel>
-
-                        <Border Classes="panel" Padding="12">
-                            <TextBlock Text="{Binding LlmStatus}" FontSize="12" TextWrapping="Wrap" />
-                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
 
-            <!--   Models   -->
+            <!--   Models (the assistant's model lives here, so its on/off
+                  switch does too: there is no separate Assistant tab)   -->
             <TabItem Header="Models">
                 <ScrollViewer Padding="16">
                     <StackPanel Spacing="12" MaxWidth="640" HorizontalAlignment="Left">
+
+                        <Border Classes="panel" Padding="12">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Assistant" FontWeight="SemiBold" FontSize="13" />
+
+                                <CheckBox IsChecked="{Binding LlmEnabled}"
+                                          Content="Enable the assistant" />
+
+                                <StackPanel Spacing="4" IsVisible="{Binding LlmEnabled}">
+                                    <TextBlock Text="Model to use" FontSize="12.5" />
+                                    <ComboBox ItemsSource="{Binding ModelChoices}"
+                                              SelectedItem="{Binding SelectedModelChoice}"
+                                              HorizontalAlignment="Stretch" />
+
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"
+                                          IsVisible="{Binding ShowsModelPathField}">
+                                        <TextBox Grid.Column="0" Text="{Binding LlmModelPath}"
+                                                 PlaceholderText="C:\models\model.gguf or https://host/v1" />
+                                        <Button Grid.Column="1" Content="Browse…" MinWidth="84"
+                                                Command="{Binding BrowseForModelCommand}" />
+                                    </Grid>
+
+                                    <TextBlock Classes="hint"
+                                               Text="The list covers the models QSPacket knows about, anything already in the models folder, a file of your own, and an OpenAI-compatible endpoint." />
+                                </StackPanel>
+
+                                <TextBlock Text="{Binding LlmStatus}" FontSize="12" TextWrapping="Wrap" />
+
+                                <TextBlock Classes="hint"
+                                           Text="Installing a model below does not turn the assistant on: press Use this model, tick Enable the assistant, then Apply. A local model loads at start-up. Remove… deletes the file and frees the space; it can be downloaded again later." />
+                            </StackPanel>
+                        </Border>
+
                         <TextBlock Text="{Binding Models.NetworkNote}" FontSize="11" TextWrapping="Wrap"
-                                   Foreground="{StaticResource MutedBrush}" />
+                                   Foreground="{DynamicResource MutedBrush}" />
                         <TextBlock Text="{Binding Models.SpaceSummary}" FontSize="11" TextWrapping="Wrap"
-                                   Foreground="{StaticResource MutedBrush}" />
+                                   Foreground="{DynamicResource MutedBrush}" />
                         <TextBlock Text="{Binding Models.AmbiguityNote}" FontSize="11" TextWrapping="Wrap"
-                                   Foreground="{StaticResource MutedBrush}"
+                                   Foreground="{DynamicResource MutedBrush}"
                                    IsVisible="{Binding Models.HasAmbiguityNote}" />
 
                         <ItemsControl ItemsSource="{Binding Models.Groups}">
@@ -372,6 +486,13 @@
                                                                         Command="{Binding InstallCommand}"
                                                                         IsVisible="{Binding ShowInstall}"
                                                                         IsEnabled="{Binding CanInstall}" />
+                                                                <Button Content="{Binding UseLabel}" MinWidth="110"
+                                                                        Command="{Binding UseCommand}"
+                                                                        IsEnabled="{Binding CanUse}"
+                                                                        IsVisible="{Binding ShowUse}" />
+                                                                <Button Content="Remove…" MinWidth="88"
+                                                                        Command="{Binding RemoveCommand}"
+                                                                        IsVisible="{Binding ShowRemove}" />
                                                                 <Button Content="Cancel" MinWidth="80"
                                                                         Command="{Binding CancelCommand}"
                                                                         IsVisible="{Binding IsBusy}" />
@@ -380,7 +501,7 @@
                                                             </StackPanel>
                                                             <TextBlock Text="{Binding Message}" FontSize="11"
                                                                        TextWrapping="Wrap"
-                                                                       Foreground="{StaticResource MutedBrush}"
+                                                                       Foreground="{DynamicResource MutedBrush}"
                                                                        IsVisible="{Binding HasMessage}" />
                                                         </StackPanel>
                                                     </Border>
@@ -391,6 +512,64 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!--   Theme   -->
+            <TabItem Header="Theme">
+                <ScrollViewer Padding="16">
+                    <StackPanel Spacing="12" MaxWidth="580" HorizontalAlignment="Left">
+                        <TextBlock Text="The window's colours. A change is previewed as soon as you make it; Apply saves the palette in theme.json beside the configuration, and Cancel puts the saved one back."
+                                   Foreground="{DynamicResource MutedBrush}" FontSize="12"
+                                   TextWrapping="Wrap" />
+
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                            <TextBlock Text="Theme" FontSize="12" VerticalAlignment="Center" />
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding Theme.Themes}"
+                                      SelectedItem="{Binding Theme.SelectedTheme}"
+                                      MinWidth="200" HorizontalAlignment="Left"
+                                      ToolTip.Tip="Load a theme: the built-in ones, then the ones you have saved" />
+                        </Grid>
+
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <TextBox Text="{Binding Theme.NewThemeName}"
+                                     Watermark="Name for this theme" />
+                            <Button Grid.Column="1" Content="Save theme"
+                                    Command="{Binding Theme.SaveThemeCommand}" />
+                        </Grid>
+
+                        <TextBlock Text="{Binding Theme.Status}" FontSize="11"
+                                   TextWrapping="Wrap"
+                                   Foreground="{DynamicResource MutedBrush}" />
+
+                        <ItemsControl ItemsSource="{Binding Theme.Colors}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ThemeColorRow">
+                                    <Grid ColumnDefinitions="110,Auto,*" ColumnSpacing="10" Margin="0,3">
+                                        <TextBlock Text="{Binding Label}" FontSize="12"
+                                                   VerticalAlignment="Center" />
+                                        <!--  The button is the colour sample: it shows the colour in use and opens the palette.  -->
+                                        <ColorPicker Grid.Column="1"
+                                                     Width="150" Height="26"
+                                                     Color="{Binding Color, Mode=TwoWay}"
+                                                     HorizontalAlignment="Left"
+                                                     ToolTip.Tip="Pick a colour" />
+                                        <TextBlock Grid.Column="2" Text="{Binding Name}"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource MutedBrush}"
+                                                   VerticalAlignment="Center" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="Reset to defaults"
+                                    Command="{Binding Theme.ResetToDefaultsCommand}" />
+                        </StackPanel>
+
+                        <TextBlock Classes="hint" Text="{Binding Theme.Path}" />
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

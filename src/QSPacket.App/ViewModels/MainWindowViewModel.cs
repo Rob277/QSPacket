@@ -1,16 +1,22 @@
 using System.Collections.ObjectModel;
+using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using QSPacket.App.Services;
 using QSPacket.Core.Bbs;
+using QSPacket.Core.Chat;
 using QSPacket.Core.Config;
+using QSPacket.Core.Internet;
 using QSPacket.Core.Licensing;
 using QSPacket.Core.Node;
 using QSPacket.Core.Ports;
+using QSPacket.Core.Rms;
 using QSPacket.Core.Services;
 using QSPacket.Core.Sessions;
+using QSPacket.Core.Yapp;
 
 namespace QSPacket.App.ViewModels;
 
@@ -32,12 +38,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// periodic NODES broadcast.
     /// </summary>
     private NetRomService? _netRom;
+    private BeaconService? _beacon;
     private LicenseDatabase? _licenses;
     private SessionManager? _sessions;
     private NodeCommandServer? _commandServer;
 
     /// <summary>Shared HTTP client for the LLM assistant.</summary>
     private readonly HttpClient _llmHttp = new() { Timeout = TimeSpan.FromSeconds(30) };
+
+    /// <summary>Shared client for the internet-backed applications (WX, PROP).</summary>
+    private HttpClient? _internetHttp;
+    private WeatherService? _weather;
+    private PropagationService? _propagation;
+    private DxClusterService? _dx;
+    private RmsTelnetListener? _rmsTelnet;
     private LlmCommandService? _llmService;
     private ILlmProvider? _llmProvider;
     private string? _activeLlmModel;
@@ -45,10 +59,30 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     public MainWindowViewModel()
     {
         State = new NodeStateViewModel(_runtime);
+        State.AppStatusProvider = ApplicationStatus;
+        Monitor = new TrafficMonitorViewModel(PortIdFor);
+
+        // Slot 1 is the console and is never dropped, so the tab strip always
+        // holds a live connection to the node itself.
+        var consoleTab = new TerminalTabViewModel(1, "Console", isConsole: true) { IsConnected = true };
+        Terminals.Add(consoleTab);
+        SelectedTerminal = consoleTab;
         Config = new QspacketConfig();
         _commands = new CommandProcessor(_runtime, Config, null, PortNumber => _portManager?.IsPortRunning(PortNumber) ?? false);
 
         ConfigPath = DefaultConfigPath();
+
+        Yapp = new YappTransferViewModel(
+            (portNum, remote, frame) => _sessions?.SendBytes(portNum, remote, frame) ?? false,
+            new YappOptions
+            {
+                // Beside the configuration, so received files land somewhere a
+                // sysop can find them instead of the working directory.
+                ReceiveDirectory = Path.Combine(Path.GetDirectoryName(ConfigPath) ?? ".", "downloads"),
+            });
+
+        Yapp.Finished += (_, message) => AppendLine(ConsoleLineKind.Info, message);
+        Yapp.Line += (_, text) => AppendLine(ConsoleLineKind.Info, $"YAPP: {text}");
 
         AppendBanner();
     }
@@ -56,6 +90,111 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     // ------------------------------------------------------------------ bindings
 
     public NodeStateViewModel State { get; }
+
+    /// <summary>
+    /// The all-ports frame trace shown in place of a table when its bar is open.
+    /// </summary>
+    public TrafficMonitorViewModel Monitor { get; }
+
+    /// <summary>Port id for the monitor; the number stands in when unconfigured.</summary>
+    private string PortIdFor(int portNum) =>
+        Config.Ports.FirstOrDefault(p => p.PortNum == portNum)?.Id ?? $"port {portNum}";
+
+    /// <summary>
+    /// Conversation tabs. The first is the local console; the rest are AX.25
+    /// sessions the operator opened from here.
+    /// </summary>
+    public ObservableCollection<TerminalTabViewModel> Terminals { get; } = [];
+
+    /// <summary>Ports offered in the connect bar.</summary>
+    public ObservableCollection<PortOption> ConnectPorts { get; } = [];
+
+    [ObservableProperty] private TerminalTabViewModel? _selectedTerminal;
+    [ObservableProperty] private bool _isConnectBarOpen;
+    [ObservableProperty] private string _connectCall = "";
+    [ObservableProperty] private PortOption? _connectPort;
+
+    /// <summary>
+    /// Hint for the entry box. The same box sends a node command in the console
+    /// tab and a message in a session tab, so it should say which it is.
+    /// </summary>
+    public string EntryHint => SelectedTerminal is { IsConsole: false } tab
+        ? $"Type a message to {tab.RemoteCall} — Enter sends it"
+        : "Type a command — HELP lists them, ↑ recalls history";
+
+    partial void OnSelectedTerminalChanged(TerminalTabViewModel? value)
+    {
+        foreach (var tab in Terminals)
+            tab.IsSelected = ReferenceEquals(tab, value);
+
+        OnPropertyChanged(nameof(EntryHint));
+    }
+
+    // ---------------------------------------------------------------------- yapp
+
+    /// <summary>The YAPP transfer running on the open session, if there is one.</summary>
+    public YappTransferViewModel Yapp { get; }
+
+    [ObservableProperty] private bool _isYappBarOpen;
+
+    [RelayCommand]
+    private void ToggleYapp() => IsYappBarOpen = !IsYappBarOpen;
+
+    /// <summary>Arms the open session for a file the far end will send.</summary>
+    [RelayCommand]
+    private void StartYappReceive()
+    {
+        if (YappTab() is not { } tab)
+        {
+            AppendLine(ConsoleLineKind.Warning, "Connect to a station first: YAPP runs over a session.");
+            return;
+        }
+
+        if (Yapp.IsActive)
+        {
+            AppendLine(ConsoleLineKind.Warning, "A YAPP transfer is already running on this session.");
+            return;
+        }
+
+        Yapp.ArmReceive(tab.PortNum, tab.RemoteCall);
+        AppendLine(ConsoleLineKind.Info,
+            $"YAPP: waiting for {tab.RemoteCall} to send a file. Files arrive in {Yapp.ReceiveDirectory}.");
+    }
+
+    [RelayCommand]
+    private void CancelYapp() => Yapp.Cancel();
+
+    /// <summary>Sends a file the operator has picked over the open session.</summary>
+    public void SendYappFile(string path)
+    {
+        if (YappTab() is not { } tab)
+        {
+            AppendLine(ConsoleLineKind.Warning, "Connect to a station first: YAPP runs over a session.");
+            return;
+        }
+
+        if (Yapp.IsActive)
+        {
+            AppendLine(ConsoleLineKind.Warning, "A YAPP transfer is already running on this session.");
+            return;
+        }
+
+        try
+        {
+            Yapp.SendFile(path, tab.PortNum, tab.RemoteCall);
+            AppendLine(ConsoleLineKind.Info, $"YAPP: sending {Path.GetFileName(path)} to {tab.RemoteCall}.");
+        }
+        catch (Exception ex)
+        {
+            AppendLine(ConsoleLineKind.Error, $"YAPP could not send {Path.GetFileName(path)}: {ex.Message}");
+        }
+    }
+
+    /// <summary>Advances the transfer's inactivity timer; the window drives this.</summary>
+    public void TickYapp(TimeSpan elapsed) => Yapp.Tick(elapsed);
+
+    private TerminalTabViewModel? YappTab() =>
+        SelectedTerminal is { IsConsole: false, IsConnected: true } tab ? tab : null;
 
     public QspacketConfig Config { get; private set; }
 
@@ -106,6 +245,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         StatusMessage = "Loading configuration…";
 
         Config = _parser.ParseFile(ConfigPath);
+
+        // A callsign left double-suffixed by an earlier version (GB7TST-7-4) is
+        // repaired on the way in: the node call already carries its own SSID, and
+        // an application's is the base call plus one suffix. Left alone, the node
+        // would never answer the station that dials the right one.
+        foreach (var application in Config.Applications)
+            application.Callsign = ApplicationEditRow.CorrectedCallsign(
+                application.Callsign, Config.NodeCall);
+
         _commands.UpdateConfig(Config);
         State.ApplyConfig(Config);
         _runtime.ApplyConfig(Config);
@@ -129,6 +277,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         await LoadLicenseDatabaseAsync();
         StartLlm();
         await StartPortsAsync();
+
+        // Traffic counters are bumped without a state change, so the TX and RX
+        // lamps need their own tick to go out again.
+        State.StartActivityTimer();
 
         IsRunning = true;
         StatusMessage = "Running";
@@ -301,6 +453,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     private async Task StartPortsAsync()
     {
         _portManager = new PortManager(_runtime, Config.DireWolfPath);
+        Monitor.Attach(_portManager);
         _portManager.PortStateChanged += (_, e) =>
             AppendLine(e.IsActive ? ConsoleLineKind.Info : ConsoleLineKind.Warning,
                 $"Port {e.PortNum}: {(e.IsActive ? "up" : $"down — {e.Message}")}");
@@ -311,6 +464,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             AppendLine(ConsoleLineKind.Warning, $"Port {port.PortNum} ({port.Id}): {port.StatusMessage}");
 
         StartNetRom();
+
+        StartBeacons();
 
         await StartSessionsAsync();
     }
@@ -325,6 +480,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// with who is allowed to connect.
     /// </para>
     /// </summary>
+    private void StartBeacons()
+    {
+        if (_portManager is null) return;
+
+        _beacon = new BeaconService(_runtime, _portManager, () => Config);
+        _beacon.Logged += (_, e) => AppendLine(ConsoleLineKind.Info, $"[BEACON] {e.Message}");
+        _beacon.Start();
+    }
+
     private void StartNetRom()
     {
         if (_portManager is null) return;
@@ -334,8 +498,26 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         _netRom.Logged += (_, e) => AppendLine(ConsoleLineKind.Warning, $"[NET/ROM] {e.Message}");
 
         _netRom.CircuitOpened += (_, e) =>
+        {
             AppendLine(ConsoleLineKind.Info,
                 $"NET/ROM circuit {(e.IsInbound ? "from" : "to")} {e.OriginatingUser} on {e.PortId}");
+
+            // A station that routed here over NET/ROM is a station at the node,
+            // so it gets the node prompt. Without this it is connected to a node
+            // that never speaks to it.
+            if (!e.IsInbound || _commandServer is null) return;
+
+            try
+            {
+                _commandServer.AttachCircuit(e.Circuit, e.PortNum, e.PortId, e.OriginatingUser);
+            }
+            catch (Exception ex)
+            {
+                // A circuit that cannot be greeted must not take the node down.
+                AppendLine(ConsoleLineKind.Warning,
+                    $"Could not greet {e.OriginatingUser} over NET/ROM: {ex.Message}");
+            }
+        };
 
         // Let the console report and probe routing state.
         _commands.NetRom = _netRom;
@@ -352,77 +534,387 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     }
 
     /// <summary>
-    /// Starts the BBS if the config declares one.
+    /// Starts the mailbox and whatever is configured to use it.
     /// <para>
-    /// A BBS is an <c>APPLICATION</c> whose alias is BBS. Without one the node
-    /// has no mailbox, and <c>B</c> says so rather than offering an empty one.
+    /// A BBS is an <c>APPLICATION</c> whose alias is BBS; without one the node
+    /// has no <c>B</c> command. The Winlink gateway is a separate slot that
+    /// shares the same message store, so an RMS-only node gets a store and a
+    /// gateway without a BBS, and a BBS-only node gets no gateway. Neither
+    /// needs a Winlink access key: that is only for the CMS link.
     /// </para>
     /// </summary>
     private async Task StartBbsAsync()
     {
-        var application = Config.Applications.FirstOrDefault(a =>
+        // A reload rebuilds this service; the old socket must be closed first,
+        // or the second bind fails with a port already in use.
+        await StopRmsTelnetAsync();
+
+        var bbsApplication = Config.Applications.FirstOrDefault(a =>
             a.Alias.Equals("BBS", StringComparison.OrdinalIgnoreCase));
 
-        if (application is null)
+        var rmsApplication = Config.Applications.FirstOrDefault(a =>
+            a.Alias.Equals("RMS", StringComparison.OrdinalIgnoreCase));
+
+        if (bbsApplication is null && rmsApplication is null)
         {
             BbsState = "No BBS is configured.";
-            if (_commandServer is not null) _commandServer.Bbs = null;
+            BbsStatus = "not configured";
+            _bbs = null;
+            if (_commandServer is not null)
+            {
+                _commandServer.Bbs = null;
+                _commandServer.BbsForwarding = null;
+                _commandServer.Rms = null;
+            }
+            State.Refresh();
             return;
         }
 
         string dataDir = Path.GetDirectoryName(ConfigPath) ?? ".";
         string storePath = Path.Combine(dataDir, "bbs-messages.json");
 
+        // The store belongs to the mailbox, not to the BBS command: a node that
+        // runs only the gateway still needs somewhere to hold what it accepts.
+        string storeCall = (bbsApplication ?? rmsApplication)!.Callsign.Trim().ToUpperInvariant();
+
         try
         {
-            _bbsStore = new BbsStore(storePath, application.Callsign);
+            _bbsStore = new BbsStore(storePath, storeCall);
             await _bbsStore.LoadAsync();
 
-            _bbs = new BbsService(_bbsStore, application.Callsign, application.Alias);
-            if (_commandServer is not null) _commandServer.Bbs = _bbs;
+            // The user list sits beside the messages: name, QTH, ZIP and the
+            // home BBS a caller's mail is routed through.
+            _bbsUsers = new BbsUserStore(Path.Combine(dataDir, "bbs-users.json"));
+            await _bbsUsers.LoadAsync();
 
-            // Wire BBS forwarding: the command server's FWD command uses this.
-            // Use per-peer route policy from the config.
-            var forwarding = new BbsForwardingService(
-                _bbsStore,
-                application.Callsign,
-                (message, peer) =>
-                {
-                    var entry = Config.ForwardPeers.FirstOrDefault(p =>
-                        string.Equals(p.Callsign, peer, StringComparison.OrdinalIgnoreCase));
-                    if (entry is null) return message.Type == Packet.Fbb.B2MessageType.Bulletin;
-                    if (entry.ForwardPersonalMail) return true;
-                    return message.Type == Packet.Fbb.B2MessageType.Bulletin;
-                });
-            if (_commandServer is not null) _commandServer.BbsForwarding = forwarding;
+            // The configured partners, read afresh: a peer added while the node
+            // runs must be seen by routing and by the listings alike.
+            Func<IReadOnlyList<string>> neighbours =
+                () => [.. Config.ForwardPeers.Select(peer => peer.Callsign)];
 
-            BbsState = $"{application.Callsign} ({application.Alias}), {_bbsStore.Count} message(s)";
-            AppendLine(ConsoleLineKind.Info,
-                $"BBS started: {application.Callsign} ({application.Alias}), " +
-                $"{_bbsStore.Count} message(s) held");
-
-            // Start the scheduled forwarding loop if an interval is configured.
-            if (Config.ForwardIntervalMinutes > 0)
+            if (bbsApplication is not null)
             {
-                _ = ScheduleForwardAsync();
+                _bbs = new BbsService(
+                    _bbsStore, bbsApplication.Callsign, bbsApplication.Alias,
+                    users: _bbsUsers, neighbours: neighbours);
+                if (_commandServer is not null) _commandServer.Bbs = _bbs;
+
+                // Wire BBS forwarding: the command server's FWD command uses
+                // this. Per-peer route policy comes from the config.
+                var forwarding = new BbsForwardingService(
+                    _bbsStore,
+                    bbsApplication.Callsign,
+                    (message, peer) =>
+                    {
+                        var entry = Config.ForwardPeers.FirstOrDefault(p =>
+                            string.Equals(p.Callsign, peer, StringComparison.OrdinalIgnoreCase));
+                        if (entry is null) return message.Type == Packet.Fbb.B2MessageType.Bulletin;
+                        if (entry.ForwardPersonalMail) return true;
+                        return message.Type == Packet.Fbb.B2MessageType.Bulletin;
+                    },
+                    _bbsUsers,
+                    neighbours);
+                if (_commandServer is not null) _commandServer.BbsForwarding = forwarding;
+
+                BbsStatus = "running";
+                BbsState = $"{bbsApplication.Callsign} ({bbsApplication.Alias}), {_bbsStore.Count} message(s)";
                 AppendLine(ConsoleLineKind.Info,
-                    $"BBS forwarding scheduled every {Config.ForwardIntervalMinutes} minute(s)");
+                    $"BBS started: {bbsApplication.Callsign} ({bbsApplication.Alias}), " +
+                    $"{_bbsStore.Count} message(s) held");
+
+                // Start the scheduled forwarding loop if an interval is configured.
+                if (Config.ForwardIntervalMinutes > 0)
+                {
+                    _ = ScheduleForwardAsync();
+                    AppendLine(ConsoleLineKind.Info,
+                        $"BBS forwarding scheduled every {Config.ForwardIntervalMinutes} minute(s)");
+                }
             }
+            else
+            {
+                _bbs = null;
+                if (_commandServer is not null)
+                {
+                    _commandServer.Bbs = null;
+                    _commandServer.BbsForwarding = null;
+                }
+                BbsStatus = "not configured";
+                BbsState = "No BBS is configured; the mailbox is held for the RMS gateway.";
+            }
+
+            StartRmsGateway(rmsApplication);
         }
         catch (Exception ex)
         {
             // A corrupt message store must not stop the node: the radio part
             // still works, and the sysop needs to be told what is wrong.
-            BbsState = "BBS failed to start.";
-            AppendLine(ConsoleLineKind.Error, $"The BBS could not start: {ex.Message}");
-            if (_commandServer is not null) _commandServer.Bbs = null;
+            BbsStatus = "failed";
+            BbsState = "The mailbox failed to start.";
+            AppendLine(ConsoleLineKind.Error, $"The message store could not start: {ex.Message}");
+            _bbs = null;
+            if (_commandServer is not null)
+            {
+                _commandServer.Bbs = null;
+                _commandServer.BbsForwarding = null;
+                _commandServer.Rms = null;
+            }
+        }
+
+        // The dashboard's application box shows this, so it has to reflect the
+        // outcome either way.
+        State.Refresh();
+    }
+
+    /// <summary>
+    /// Starts the Winlink gateway when the RMS slot exists and the switch is on.
+    /// No key is consulted: packet peer-to-peer needs none, and the access key
+    /// only ever belongs to the CMS link.
+    /// </summary>
+    private void StartRmsGateway(ApplicationConfig? rmsApplication)
+    {
+        if (_commandServer is null) return;
+
+        if (rmsApplication is null)
+        {
+            _commandServer.Rms = null;
+            return;
+        }
+
+        if (!Config.WinlinkRmsEnabled)
+        {
+            // The switch is the gateway's on/off, for both the radio and the
+            // telnet port. With it off, dialling the callsign gets the page
+            // that says exactly that.
+            _commandServer.Rms = null;
+            AppendLine(ConsoleLineKind.Info, "RMS gateway is switched off in Setup > Network.");
+            return;
+        }
+
+        if (_bbsStore is null)
+        {
+            _commandServer.Rms = null;
+            return;
+        }
+
+        string rmsCall = rmsApplication.Callsign.Trim().ToUpperInvariant();
+
+        _commandServer.Rms = new RmsService(
+            _bbsStore,
+            rmsCall,
+            () => RmsSetup.Status(
+                rmsCall, enabled: true,
+                Config.RmsAccessKey.Length > 0, p2pReady: true),
+            message => AppendLine(ConsoleLineKind.Info, message));
+
+        AppendLine(ConsoleLineKind.Info,
+            $"RMS gateway: packet B2F on {rmsCall} (no key needed), attachments allowed; " +
+            "the CMS relay waits for a Winlink access key");
+
+        if (Config.RmsTelnetPort > 0)
+            StartRmsTelnet(_commandServer.Rms, rmsCall);
+    }
+
+    /// <summary>
+    /// Opens the Winlink telnet P2P port, when the sysop asked for one. The
+    /// listener is the same gateway the radio reaches, so mail is not duplicated
+    /// and a session over TCP behaves exactly like one over AX.25.
+    /// </summary>
+    private void StartRmsTelnet(RmsService gateway, string callsign)
+    {
+        IPAddress bind = Config.RmsTelnetBind.Trim().ToLowerInvariant() switch
+        {
+            "" or "loopback" or "localhost" => IPAddress.Loopback,
+            "any" or "0.0.0.0" or "*" => IPAddress.Any,
+            _ => IPAddress.TryParse(Config.RmsTelnetBind.Trim(), out var address)
+                ? address
+                : IPAddress.Loopback,
+        };
+
+        try
+        {
+            _rmsTelnet = new RmsTelnetListener(
+                gateway, bind, Config.RmsTelnetPort, Config.RmsTelnetPassword,
+                message => AppendLine(ConsoleLineKind.Info, message));
+
+            _rmsTelnet.Start();
+
+            AppendLine(ConsoleLineKind.Info,
+                $"RMS telnet P2P: {callsign} on {bind}:{_rmsTelnet.Port}" +
+                (Config.RmsTelnetPassword.Length > 0 ? " (password required)" : ""));
+        }
+        catch (Exception ex) when (ex is SocketException or ArgumentException)
+        {
+            // A busy port is a configuration fault, not a reason to lose the
+            // radio gateway that is already running.
+            _rmsTelnet = null;
+            AppendLine(ConsoleLineKind.Error,
+                $"RMS telnet listener could not start on {Config.RmsTelnetBind}:" +
+                $"{Config.RmsTelnetPort}: {ex.Message}");
         }
     }
+
+    private async Task StopRmsTelnetAsync()
+    {
+        if (_rmsTelnet is null) return;
+
+        RmsTelnetListener listener = _rmsTelnet;
+        _rmsTelnet = null;
+        await listener.DisposeAsync();
+    }
+
+    /// <summary>
+    /// Starts the chat room if the config declares a CHAT application.
+    /// <para>
+    /// Nothing is stored on disk: a chat room is a conversation, not a mailbox,
+    /// and it starts empty every time the node starts. It is created before the
+    /// ports open so the first station to arrive finds a room rather than a
+    /// closed door.
+    /// </para>
+    /// </summary>
+    private void StartChat()
+    {
+        var application = Config.Applications.FirstOrDefault(a =>
+            a.Alias.Equals("CHAT", StringComparison.OrdinalIgnoreCase));
+
+        if (application is null)
+        {
+            _chat = null;
+            ChatStatus = "not configured";
+            ChatState = "No chat room is configured.";
+            if (_commandServer is not null) _commandServer.Chat = null;
+            State.Refresh();
+            return;
+        }
+
+        _chat = new ChatService(application.Callsign, application.Alias);
+        if (_commandServer is not null) _commandServer.Chat = _chat;
+
+        // The console sits in the room as the node's own call while it is open
+        // there, so the sysop sees what the stations see.
+        _chat.LineAdded += (_, line) =>
+        {
+            if (_consoleChat) AppendLine(ConsoleLineKind.Output, line.Format());
+        };
+
+        ChatStatus = "running";
+        ChatState = $"{application.Callsign} ({application.Alias}), one room on every port";
+        AppendLine(ConsoleLineKind.Info,
+            $"Chat room started: {application.Callsign} ({application.Alias})");
+
+        State.Refresh();
+    }
+
+    /// <summary>
+    /// Starts the internet-backed applications. Weather and space weather are
+    /// always made available to the command server: a station may reach WX or
+    /// PROP long after the node started, and neither costs anything until it is
+    /// asked. The DX feed is started only when its slot, its switch and a host
+    /// are all present, because it holds a connection open.
+    /// </summary>
+    private async Task StartInternetAppsAsync()
+    {
+        _internetHttp ??= new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+
+        _weather = new WeatherService(_internetHttp);
+        _propagation = new PropagationService(_internetHttp);
+
+        if (_commandServer is not null)
+        {
+            _commandServer.Weather = _weather;
+            _commandServer.Propagation = _propagation;
+        }
+
+        if (_dx is not null)
+        {
+            await _dx.DisposeAsync();
+            _dx = null;
+        }
+
+        bool hasSlot = Config.Applications.Any(a =>
+            a.Alias.Equals("DX", StringComparison.OrdinalIgnoreCase));
+
+        if (!hasSlot || !Config.DxClusterEnabled || Config.DxClusterHost.Trim().Length == 0)
+        {
+            if (_commandServer is not null) _commandServer.Dx = null;
+            return;
+        }
+
+        _dx = new DxClusterService(Config.DxClusterHost.Trim(), Config.DxClusterPort, Config.NodeCall);
+        _dx.Start();
+
+        if (_commandServer is not null) _commandServer.Dx = _dx;
+
+        AppendLine(ConsoleLineKind.Info,
+            $"DX cluster: connecting to {_dx.Host}:{_dx.Port} as {Config.NodeCall}.");
+    }
+
+    private ChatService? _chat;
+
+    /// <summary>The live chat room, for the applications window.</summary>
+    public ChatService? Chat => _chat;
+
+    /// <summary>A one-line chat status for the UI.</summary>
+    [ObservableProperty] private string _chatState = "No chat room is configured.";
+
+    /// <summary>Short state word for the CHAT application box.</summary>
+    [ObservableProperty] private string _chatStatus = "not configured";
 
     /// <summary>A one-line BBS status for the UI.</summary>
     [ObservableProperty] private string _bbsState = "No BBS is configured.";
 
+    /// <summary>Short state word for the BBS application box.</summary>
+    [ObservableProperty] private string _bbsStatus = "not configured";
+
+    /// <summary>
+    /// Registers each application's callsign with the AX.25 listener, so a
+    /// station dialling GB7TST-1 is answered by the BBS instead of silence.
+    /// <para>
+    /// Only applications set to answer on their own callsign are registered;
+    /// the rest stay reachable by typing their alias at the node prompt, and
+    /// the node's own call is never added twice.
+    /// </para>
+    /// </summary>
+    private void RegisterApplicationCalls(int portNum)
+    {
+        if (_sessions is null) return;
+
+        foreach (var application in Config.Applications)
+        {
+            if (!application.AnswersOnSsid) continue;
+            if (application.Callsign.Length == 0) continue;
+            if (application.Callsign.Equals(Config.NodeCall, StringComparison.OrdinalIgnoreCase)) continue;
+
+            if (!_sessions.AddLocalAlias(portNum, application.Callsign))
+            {
+                AppendLine(ConsoleLineKind.Warning,
+                    $"Could not answer {application.Callsign} ({application.Alias}) on port {portNum}: " +
+                    "the callsign is not usable or the port is not attached.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// One status word for an application alias. Something behind the alias
+    /// (the BBS) reports its own state; everything else says how stations reach
+    /// it. A box never claims a service that does not exist.
+    /// </summary>
+    private string ApplicationStatus(string alias)
+    {
+        if (string.Equals(alias, "BBS", StringComparison.OrdinalIgnoreCase)) return BbsStatus;
+        if (string.Equals(alias, "CHAT", StringComparison.OrdinalIgnoreCase)) return ChatStatus;
+
+        var application = Config.Applications.FirstOrDefault(a =>
+            a.Alias.Equals(alias, StringComparison.OrdinalIgnoreCase));
+
+        if (application is null) return "alias only";
+
+        return application.AnswersOnSsid && application.Callsign.Length > 0
+            ? $"answers {application.Callsign}"
+            : "node command";
+    }
+
     private BbsStore? _bbsStore;
+    private BbsUserStore? _bbsUsers;
     private BbsService? _bbs;
 
     /// <summary>How many messages the BBS holds, for the console.</summary>
@@ -509,6 +1001,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         _commandServer = new NodeCommandServer(_runtime, _sessions, () => Config)
         {
             Llm = _llmService,
+            InfoText = ReadInfoPage,
             LicenseLookup = call => _licenses?.LookupAsync(call).GetAwaiter().GetResult(),
             AccessCheck = (call, port) =>
                 _licenses is null
@@ -523,13 +1016,22 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         // connecting immediately finds a working mailbox rather than one that
         // is still coming up.
         await StartBbsAsync();
+        StartChat();
+        await StartInternetAppsAsync();
 
         _sessions.SendFailed += (_, e) =>
             AppendLine(ConsoleLineKind.Warning, $"Could not send to {e.Callsign}: {e.Reason}");
 
+        // Text on a terminal's own session goes to that tab and nowhere else.
+        _sessions.InputReceived += OnTerminalInput;
+        _sessions.SessionClosed += OnTerminalClosed;
+        _sessions.Layer3DataReceived += OnSessionBytes;
+
         _sessions.ConnectionDecided += (_, e) =>
         {
-            if (e.IsAllowed) _commandServer.GreetStation(e.PortNum, e.Callsign);
+            // The call the station dialled decides what answers it: the node
+            // prompt, or an application's own callsign such as the BBS.
+            if (e.IsAllowed) _commandServer.GreetStation(e.PortNum, e.Callsign, e.Local);
         };
 
         if (!_sessions.IsEnforcing)
@@ -548,6 +1050,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             try
             {
                 await _sessions.AttachAsync(port.PortNum, transport, Config.NodeCall);
+                RegisterApplicationCalls(port.PortNum);
             }
             catch (Exception ex)
             {
@@ -579,6 +1082,23 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// </summary>
     public async Task SendCommandCoreAsync()
     {
+        // A session tab's entry box is a message to that station. The same Enter
+        // key has to do the obvious thing in both places.
+        if (SelectedTerminal is { IsConsole: false } sessionTab)
+        {
+            // Typing into a session mid-transfer would put text in the middle
+            // of a binary stream and break both.
+            if (Yapp.Handles(sessionTab.PortNum, sessionTab.RemoteCall))
+            {
+                AppendLine(ConsoleLineKind.Warning,
+                    "A YAPP transfer is running on this session; wait for it to finish.");
+                return;
+            }
+
+            SendSessionLine(sessionTab);
+            return;
+        }
+
         string input = CommandInput.Trim();
         if (input.Length == 0) return;
 
@@ -587,6 +1107,42 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         _historyIndex = _history.Count;
 
         AppendLine(ConsoleLineKind.Command, $"> {input}");
+
+        // The chat room is a mode, not a command: once the console is in it,
+        // every line is speech or a chat command until B.
+        if (_consoleChat)
+        {
+            HandleConsoleChatLine(input);
+            return;
+        }
+
+        // Nor is the mailbox: once the console is inside it, every line is a
+        // BBS command, and a message being typed is body until a single dot.
+        if (_consoleBbs is not null)
+        {
+            IReadOnlyList<string> mailbox;
+
+            try
+            {
+                mailbox = await _consoleBbs.LineAsync(input);
+            }
+            catch (Exception ex)
+            {
+                AppendLine(ConsoleLineKind.Error, $"The BBS could not answer: {ex.Message}");
+                return;
+            }
+
+            foreach (var line in mailbox) AppendLine(ConsoleLineKind.Output, line);
+
+            if (!_consoleBbs.IsOpen) _consoleBbs = null;
+
+            State.Refresh();
+            return;
+        }
+
+        // An application the node offers is opened here rather than sent to the
+        // assistant, whose job is not to guess at commands.
+        if (TryOpenApplication(input)) return;
 
         string? output;
         try
@@ -627,11 +1183,249 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         State.Refresh();
     }
 
+    // ------------------------------------------------------------- console chat
+
+    /// <summary>True while the console is sitting in the chat room.</summary>
+    private bool _consoleChat;
+
+    /// <summary>The callsign the console joins as.</summary>
+    private string ConsoleChatCall => Config.NodeCall.Length > 0 ? Config.NodeCall : "CONSOLE";
+
+    /// <summary>
+    /// Opens an application named at the console, however it is asked for:
+    /// <c>chat</c>, <c>open chat</c>, <c>take me to chat</c>. Returns true when
+    /// the line was an application, whether or not it could be opened.
+    /// </summary>
+    public bool TryOpenApplication(string input)
+    {
+        string phrase = NormaliseNavigation(input);
+        if (phrase.Length == 0) return false;
+
+        var application = Config.Applications.FirstOrDefault(a =>
+            a.Alias.Length > 0 && a.Alias.Equals(phrase, StringComparison.OrdinalIgnoreCase));
+
+        if (application is null)
+        {
+            // A name the node could offer but does not: say so here rather than
+            // letting the assistant invent an answer about it.
+            bool known = ApplicationEditRow.CommonApplications
+                .Any(info => info.Alias.Equals(phrase, StringComparison.OrdinalIgnoreCase));
+
+            if (!known) return false;
+
+            AppendLine(ConsoleLineKind.Warning,
+                $"This node does not offer {phrase.ToUpperInvariant()}. Switch it on in File > Applications.");
+
+            return true;
+        }
+
+        if (application.Alias.Equals("BBS", StringComparison.OrdinalIgnoreCase))
+        {
+            if (_bbs is null)
+            {
+                AppendLine(ConsoleLineKind.Warning,
+                    $"{application.Alias} ({application.Callsign}) is configured but is not running.");
+                return true;
+            }
+
+            EnterConsoleBbs();
+            return true;
+        }
+
+        if (application.Alias.Equals("CHAT", StringComparison.OrdinalIgnoreCase))
+        {
+            if (_chat is null)
+            {
+                AppendLine(ConsoleLineKind.Warning,
+                    $"The chat room ({application.Callsign}) is configured but is not running.");
+                return true;
+            }
+
+            EnterConsoleChat();
+            return true;
+        }
+
+        // Everything else has no desktop face yet. Say where it is, rather than
+        // leaving the sysop to wonder whether the command failed.
+        string reach = application.AnswersOnSsid && application.Callsign.Length > 0
+            ? $"connecting to {application.Callsign} from a terminal"
+            : $"typing {application.Alias} at the node prompt";
+
+        AppendLine(ConsoleLineKind.Info,
+            $"{application.Alias} has no desktop screen yet. Stations reach it by {reach}.");
+
+        return true;
+    }
+
+    /// <summary>Set while the console is inside the mailbox.</summary>
+    private ConsoleBbsSession? _consoleBbs;
+
+    private void EnterConsoleBbs()
+    {
+        if (_bbs is null) return;
+
+        _consoleBbs = new ConsoleBbsSession(
+            _bbs,
+            Config.NodeCall.Length > 0 ? Config.NodeCall : "SYSOP");
+
+        foreach (var line in _consoleBbs.Enter())
+            AppendLine(ConsoleLineKind.Output, line);
+    }
+
+    private void EnterConsoleChat()
+    {
+        if (_chat is null) return;
+
+        var join = _chat.Join(ConsoleChatCall, -1, "console", isSysop: true);
+
+        if (!join.Entered)
+        {
+            AppendLine(ConsoleLineKind.Warning, join.Refusal);
+            return;
+        }
+
+        _consoleChat = true;
+        foreach (var line in join.Lines) AppendLine(ConsoleLineKind.Info, line);
+    }
+
+    private void HandleConsoleChatLine(string input)
+    {
+        if (_chat is null)
+        {
+            _consoleChat = false;
+            return;
+        }
+
+        string trimmed = input.Trim();
+        var parts = trimmed.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return;
+
+        string command = parts[0].ToUpperInvariant();
+        string rest = trimmed.Length > parts[0].Length ? trimmed[parts[0].Length..].Trim() : "";
+
+        switch (command)
+        {
+            case "B" or "BYE" or "Q" or "QUIT" or "EXIT":
+            {
+                _chat.Leave(ConsoleChatCall);
+                _consoleChat = false;
+                AppendLine(ConsoleLineKind.Info, "Left the chat room.");
+                return;
+            }
+
+            case "N" or "NAMES" or "USERS" or "WHO":
+                foreach (var member in _chat.Members)
+                    AppendLine(ConsoleLineKind.Output, $"  {member.Callsign,-12} {member.PortId}");
+                return;
+
+            case "L" or "LAST":
+                foreach (var line in _chat.Recent(10))
+                    AppendLine(ConsoleLineKind.Output, line.Format());
+                return;
+
+            case "H" or "?" or "HELP":
+                AppendLine(ConsoleLineKind.Output,
+                    "Chat: type to talk. N names, L last lines, T topic, M <call> private, B leave.");
+                return;
+
+            case "T" or "TOPIC":
+                if (rest.Length == 0)
+                {
+                    AppendLine(ConsoleLineKind.Output,
+                        _chat.Topic.Length > 0 ? $"Topic: {_chat.Topic}" : "No topic is set.");
+                    return;
+                }
+
+                _chat.SetTopic(rest);
+                BroadcastChat($"*** console set the topic: {rest}");
+                return;
+
+            case "M" or "MSG" or "PRIV":
+            {
+                if (parts.Length < 3)
+                {
+                    AppendLine(ConsoleLineKind.Warning, "Usage: M <callsign> <text>");
+                    return;
+                }
+
+                string body = rest.Length > parts[1].Length ? rest[parts[1].Length..].Trim() : "";
+                var said = _chat.Private(ConsoleChatCall, parts[1].ToUpperInvariant(), body);
+
+                if (!said.Said)
+                {
+                    AppendLine(ConsoleLineKind.Warning, said.Refusal);
+                    return;
+                }
+
+                DeliverChat(said.Line, said.Recipients);
+                return;
+            }
+
+            default:
+            {
+                var said = _chat.Say(ConsoleChatCall, trimmed);
+
+                if (!said.Said)
+                {
+                    if (said.Refusal.Length > 0) AppendLine(ConsoleLineKind.Warning, said.Refusal);
+                    return;
+                }
+
+                DeliverChat(said.Line, said.Recipients);
+                return;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Sends a chat line to the stations in the room. The console's own copy is
+    /// shown by the room's line event, so it is not repeated here.
+    /// </summary>
+    private void DeliverChat(ChatService.ChatLine? line, IEnumerable<ChatService.Member> recipients)
+    {
+        if (line is null) return;
+
+        foreach (var member in recipients)
+        {
+            if (member.PortNum < 0) continue;
+            _sessions?.SendRaw(member.PortNum, member.Callsign, line.Format() + "\r");
+        }
+    }
+
+    private void BroadcastChat(string text)
+    {
+        if (_chat is null) return;
+
+        foreach (var member in _chat.Members)
+        {
+            if (member.PortNum < 0) continue;
+            _sessions?.SendRaw(member.PortNum, member.Callsign, text + "\r");
+        }
+    }
+
+    /// <summary>
+    /// Strips the polite ways a sysop asks to be taken somewhere, so the same
+    /// destination answers to "chat", "open chat" and "take me to the chat".
+    /// </summary>
+    public static string NormaliseNavigation(string input)
+    {
+        string text = input.Trim().ToLowerInvariant().TrimEnd('.', '!', '?', ',');
+
+        text = Regex.Replace(text, @"^(please\s+)?(can|could|would|will)\s+you\s+", "");
+        text = Regex.Replace(text,
+            @"^(please\s+)?(take\s+me\s+to|open|show\s+me|join|go\s+to|enter|start|connect\s+to)\s+",
+            "");
+        text = Regex.Replace(text, @"^(the|a)\s+", "");
+        text = Regex.Replace(text, @"\s+(room|screen|please)$", "");
+
+        return text.Trim();
+    }
+
     private bool TryNavigateTable(string input, out string table)
     {
         table = "";
         var match = Regex.Match(input,
-            @"^(?:please\s+)?(?:open|show|view|switch\s+to|go\s+to)(?:\s+me)?\s+(?:the\s+)?(?<table>nodes|routes|heard|mheard|links|warnings|unmapped|ports)(?:\s+(?:tab|table))?(?:\s+please)?[.!?]?$",
+            @"^(?:please\s+)?(?:open|show|view|switch\s+to|go\s+to)(?:\s+me)?\s+(?:the\s+)?(?<table>nodes|routes|heard|mheard|links|users|warnings)(?:\s+(?:tab|table))?(?:\s+please)?[.!?]?$",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         if (!match.Success) return false;
 
@@ -640,17 +1434,26 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         {
             "nodes" => (0, "Nodes"),
             "routes" => (1, "Routes"),
-            "heard" or "mheard" => (2, "Heard"),
-            "links" => (3, "Links"),
-            "warnings" => (4, "Warnings"),
-            "unmapped" => (5, "Unmapped"),
-            "ports" => (6, "Ports"),
+            "links" => (2, "Links"),
+            "heard" or "mheard" => (3, "Heard"),
+            "users" => (4, "Users"),
+            "warnings" => (5, "Warnings"),
             _ => (-1, ""),
         };
         if (index < 0) return false;
         SelectedTableIndex = index;
         table = name;
         return true;
+    }
+
+    /// <summary>
+    /// Opens a table from its summary tile on the right. The parameter comes
+    /// from XAML, so it is parsed rather than trusted.
+    /// </summary>
+    [RelayCommand]
+    private void SelectTable(string? index)
+    {
+        if (int.TryParse(index, out int table) && table >= 0) SelectedTableIndex = table;
     }
 
     /// <summary>Recalls a previous command, for the up/down arrow keys.</summary>
@@ -694,6 +1497,26 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     private void OpenSetupMenu() => WindowRequested?.Invoke(this, "setup");
 
     [RelayCommand]
+    private void OpenApplications() => WindowRequested?.Invoke(this, "applications");
+
+    /// <summary>
+    /// The sysop's INFO page, from <c>info.txt</c> beside the configuration.
+    /// A page the sysop can edit in any text editor, with no parser to learn.
+    /// </summary>
+    private string? ReadInfoPage()
+    {
+        try
+        {
+            string path = Path.Combine(Path.GetDirectoryName(ConfigPath) ?? ".", "info.txt");
+            return File.Exists(path) ? File.ReadAllText(path) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    [RelayCommand]
     private void ShowAbout() => WindowRequested?.Invoke(this, "about");
 
     [RelayCommand]
@@ -711,6 +1534,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     {
         StatusMessage = "Reloading…";
 
+        // Beacons first: they send through the port manager, so detach before
+        // the ports they depend on are torn down.
+        if (_beacon is not null)
+        {
+            await _beacon.DisposeAsync();
+            _beacon = null;
+        }
+
         // NET/ROM first: it subscribes to the port manager's frame stream, so
         // it must detach before that manager is disposed and replaced.
         if (_netRom is not null)
@@ -721,6 +1552,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
         _commands.NetRom = null;
 
+        // The DX feed holds a TCP connection of its own; stop it before the node
+        // is torn down so nothing reconnects into a node that is restarting.
+        if (_dx is not null)
+        {
+            await _dx.DisposeAsync();
+            _dx = null;
+        }
+
         if (_sessions is not null)
         {
             if (_commandServer is not null)
@@ -729,9 +1568,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
                 _commandServer = null;
             }
 
+                        _sessions.InputReceived -= OnTerminalInput;
+            _sessions.SessionClosed -= OnTerminalClosed;
+            _sessions.Layer3DataReceived -= OnSessionBytes;
+
             await _sessions.DisposeAsync();
             _sessions = null;
         }
+
+        // The monitor subscribes to the manager, so it must let go before the
+        // manager is disposed and replaced.
+        Monitor.Detach();
 
         if (_portManager is not null)
         {
@@ -740,6 +1587,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         }
 
         Config = _parser.ParseFile(ConfigPath);
+
+        // A callsign left double-suffixed by an earlier version (GB7TST-7-4) is
+        // repaired on the way in: the node call already carries its own SSID, and
+        // an application's is the base call plus one suffix. Left alone, the node
+        // would never answer the station that dials the right one.
+        foreach (var application in Config.Applications)
+            application.Callsign = ApplicationEditRow.CorrectedCallsign(
+                application.Callsign, Config.NodeCall);
+
         _commands.UpdateConfig(Config);
         State.ApplyConfig(Config);
         _runtime.ApplyConfig(Config);
@@ -786,6 +1642,219 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         AppendLine(ConsoleLineKind.Info, $"Configuration saved to {ConfigPath}");
     }
 
+    // ---------------------------------------------------------------- terminals
+
+    /// <summary>Opens the connect bar, with the ports that are up offered first.</summary>
+    [RelayCommand]
+    private void OpenConnect()
+    {
+        ConnectPorts.Clear();
+        foreach (var port in Config.Ports.OrderBy(p => p.PortNum))
+            ConnectPorts.Add(new PortOption(port.PortNum, port.Id));
+
+        if (ConnectPorts.Count == 0)
+        {
+            AppendLine(ConsoleLineKind.Warning, "No ports are configured, so there is nothing to connect over.");
+            return;
+        }
+
+        ConnectPort = ConnectPorts.FirstOrDefault(p => _portManager?.IsPortRunning(p.PortNum) == true)
+                      ?? ConnectPorts[0];
+
+        IsConnectBarOpen = true;
+    }
+
+    [RelayCommand]
+    private void CancelConnect() => IsConnectBarOpen = false;
+
+    /// <summary>
+    /// Opens an outbound AX.25 session and gives it a tab: the desktop
+    /// equivalent of EasyTerm's Connect. The tab is only created once the link
+    /// is up, so a failed attempt leaves the strip as it was and reports why.
+    /// </summary>
+    [RelayCommand]
+    private async Task ConnectAsync()
+    {
+        if (_sessions is null)
+        {
+            AppendLine(ConsoleLineKind.Error, "No ports are running, so there is nothing to connect over.");
+            return;
+        }
+
+        string call = ConnectCall.Trim().ToUpperInvariant();
+
+        if (call.Length == 0)
+        {
+            AppendLine(ConsoleLineKind.Error, "Enter the callsign to connect to.");
+            return;
+        }
+
+        if (ConnectPort is null)
+        {
+            AppendLine(ConsoleLineKind.Error, "Choose a port to connect over.");
+            return;
+        }
+
+        // Dialling a station that is already up on this port returns the same
+        // session, so a second tab would be two views of one link — one of them
+        // silently deaf. Show the tab that is already open instead.
+        var already = Terminals.FirstOrDefault(t => !t.IsConsole && t.IsConnected
+            && t.PortNum == ConnectPort.PortNum
+            && string.Equals(LicenseDatabase.Bare(t.RemoteCall), LicenseDatabase.Bare(call),
+                StringComparison.OrdinalIgnoreCase));
+
+        if (already is not null)
+        {
+            SelectedTerminal = already;
+            IsConnectBarOpen = false;
+            AppendLine(ConsoleLineKind.Info,
+                $"Already connected to {already.RemoteCall} on {ConnectPort} (tab {already.Slot}).");
+            return;
+        }
+
+        int slot = NextFreeSlot();
+        if (slot == 0)
+        {
+            AppendLine(ConsoleLineKind.Error, "All eight conversation tabs are in use. Disconnect one first.");
+            return;
+        }
+
+        try
+        {
+            var session = await _sessions.ConnectAsync(ConnectPort.PortNum, call);
+            string remote = session.Context.Remote.ToString();
+            string portLabel = ConnectPort.ToString();
+
+            var tab = new TerminalTabViewModel(slot, remote, isConsole: false)
+            {
+                PortNum = ConnectPort.PortNum,
+                RemoteCall = remote,
+                IsConnected = true,
+                Status = $"connected on {portLabel}",
+            };
+
+            tab.Append($"*** Connected to {remote} on {portLabel} ***\n");
+
+            Terminals.Add(tab);
+            SelectedTerminal = tab;
+            IsConnectBarOpen = false;
+            ConnectCall = "";
+
+            AppendLine(ConsoleLineKind.Info, $"Connected to {remote} on {portLabel} (tab {slot}).");
+        }
+        catch (Exception ex)
+        {
+            AppendLine(ConsoleLineKind.Error, $"Could not connect to {call}: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Ends the selected session. Its tab stays so the transcript can still be
+    /// read; the console tab is never disconnected.
+    /// </summary>
+    [RelayCommand]
+    private void Disconnect()
+    {
+        if (SelectedTerminal is not { IsConsole: false } tab) return;
+
+        if (tab.IsConnected && _sessions is not null)
+            _sessions.Disconnect(tab.PortNum, tab.RemoteCall, "Disconnected from the terminal");
+
+        CloseTab(tab, "disconnected");
+    }
+
+    [RelayCommand]
+    private void SelectTerminal(TerminalTabViewModel? tab)
+    {
+        if (tab is not null) SelectedTerminal = tab;
+    }
+
+    private int NextFreeSlot()
+    {
+        for (int slot = 2; slot <= 8; slot++)
+            if (Terminals.All(t => t.Slot != slot)) return slot;
+
+        return 0;
+    }
+
+    private void CloseTab(TerminalTabViewModel tab, string reason)
+    {
+        tab.IsConnected = false;
+        tab.Status = reason;
+        tab.Append($"\n*** {reason} ***\n");
+    }
+
+    /// <summary>Sends the open session tab's message to its station.</summary>
+    private void SendSessionLine(TerminalTabViewModel tab)
+    {
+        string text = tab.Input.Trim();
+        if (text.Length == 0) return;
+
+        tab.Input = "";
+        tab.Append($"> {text}\n");
+
+        if (!tab.IsConnected || _sessions is null)
+        {
+            tab.Append("*** not connected ***\n");
+            return;
+        }
+
+        if (!_sessions.SendLine(tab.PortNum, tab.RemoteCall, text))
+            tab.Append("*** the link is gone ***\n");
+    }
+
+    private void OnTerminalInput(object? sender, SessionInputEventArgs e)
+    {
+        // While a transfer owns this session the bytes are binary and already
+        // consumed by the engine; printing them would corrupt the console and
+        // bury the progress.
+        if (Yapp.Handles(e.PortNum, e.Remote)) return;
+
+        var tab = TerminalFor(e.PortNum, e.Remote);
+        if (tab is null) return;
+
+        string text = e.Text;
+        OnUiThread(() => tab.Append(text));
+    }
+
+    /// <summary>
+    /// Raw bytes from a session. YAPP travels as binary under the no-layer-3
+    /// PID, so it has to be picked off before anything reads the data as text.
+    /// </summary>
+    private void OnSessionBytes(object? sender, SessionLayer3DataEventArgs e)
+    {
+        if (e.Pid != YappSession.Pid) return;
+        if (!Yapp.Handles(e.PortNum, e.Remote)) return;
+
+        byte[] data = e.Info.ToArray();
+        OnUiThread(() => Yapp.Feed(e.PortNum, e.Remote, data));
+    }
+
+    private void OnTerminalClosed(object? sender, SessionClosedEventArgs e)
+    {
+        var tab = TerminalFor(e.PortNum, e.Remote);
+        if (tab is null) return;
+
+        OnUiThread(() => CloseTab(tab, e.Reason));
+    }
+
+    /// <summary>
+    /// The tab that owns a session, matched on the full callsign: two SSIDs of
+    /// one station are two independent sessions, and one of them is not the
+    /// other's conversation.
+    /// </summary>
+    private TerminalTabViewModel? TerminalFor(int portNum, string remote) =>
+        Terminals.FirstOrDefault(t => !t.IsConsole && t.IsConnected
+            && t.PortNum == portNum
+            && string.Equals(t.RemoteCall, remote, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Runs on the UI thread, from whichever thread raised the event.</summary>
+    private static void OnUiThread(Action action)
+    {
+        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) action();
+        else Avalonia.Threading.Dispatcher.UIThread.Post(action);
+    }
+
     // -------------------------------------------------------------------- output
 
     private void AppendBanner()
@@ -815,13 +1884,22 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
     public async ValueTask DisposeAsync()
     {
+        State.StopActivityTimer();
         StopLlm();
+        await StopRmsTelnetAsync();
+
+        if (_beacon is not null) await _beacon.DisposeAsync();
+        _beacon = null;
 
         // NET/ROM stops first: it holds a subscription to the port manager's
         // frame stream and sends through it, so it must be detached before the
         // ports it depends on are torn down.
         if (_netRom is not null) await _netRom.DisposeAsync();
         _commands.NetRom = null;
+
+        if (_dx is not null) await _dx.DisposeAsync();
+        _dx = null;
+
         if (_commandServer is not null) await _commandServer.DisposeAsync();
         if (_sessions is not null) await _sessions.DisposeAsync();
         if (_portManager is not null) await _portManager.DisposeAsync();

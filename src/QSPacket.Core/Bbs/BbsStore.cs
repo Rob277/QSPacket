@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -129,6 +130,12 @@ public sealed class BbsStore
                 }, JsonOptions);
             }
 
+            // The folder can be gone - a fresh install, or a sysop tidying up -
+            // and a mailbox that cannot save is worse than one that recreates
+            // its own file.
+            string? folder = Path.GetDirectoryName(_path);
+            if (!string.IsNullOrEmpty(folder)) Directory.CreateDirectory(folder);
+
             // A unique sibling avoids collisions and keeps the rename on the
             // same filesystem. Failed/cancelled writes leave the old file intact.
             temp = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -159,7 +166,7 @@ public sealed class BbsStore
             message.Number = _nextNumber++;
 
             if (message.Mid.Length == 0)
-                message.Mid = $"{_nextMidSequence++}_{_boardCall}";
+                message.Mid = NextMid();
 
             message.StoredAt = DateTimeOffset.UtcNow;
 
@@ -171,6 +178,30 @@ public sealed class BbsStore
 
         await SaveAsync(cancellationToken).ConfigureAwait(false);
         return message;
+    }
+
+    /// <summary>
+    /// Builds the next message ID: a sequence and the board's base callsign.
+    /// <para>
+    /// FBB limits a MID to twelve characters, and Packet.Fbb enforces it when
+    /// it writes a proposal line, so a longer ID would not merely look odd - it
+    /// would throw in the middle of a forwarding or RMS session. The sequence
+    /// keeps IDs unique, so the board part is what gets shortened.
+    /// </para>
+    /// </summary>
+    private string NextMid()
+    {
+        string sequence = (_nextMidSequence++).ToString(CultureInfo.InvariantCulture);
+
+        string board = _boardCall;
+        int dash = board.IndexOf('-');
+        if (dash > 0) board = board[..dash];
+
+        int room = 12 - sequence.Length - 1;
+        if (room < 1) return sequence[..Math.Min(12, sequence.Length)];
+        if (board.Length > room) board = board[..room];
+
+        return sequence + "_" + board;
     }
 
     /// <summary>
