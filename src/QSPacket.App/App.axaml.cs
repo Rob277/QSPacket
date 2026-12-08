@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using QSPacket.App.Services;
 using QSPacket.App.ViewModels;
 using QSPacket.App.Views;
 
@@ -26,6 +27,12 @@ public partial class App : Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            // The sysop's palette, if one was saved. Applied before the window
+            // exists, so it opens already in the right colours.
+            AppTheme.Apply(
+                this,
+                AppTheme.Load(AppTheme.PathFor(MainWindowViewModel.DefaultConfigPath())));
+
             var viewModel = new MainWindowViewModel();
             var window = new MainWindow { DataContext = viewModel };
 

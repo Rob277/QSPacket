@@ -46,9 +46,56 @@ public sealed class AssistantModelsViewModel
                 ModelCatalog.ForTier(tier.Tier)
                     .Select(entry => new ModelEntryViewModel(entry, _modelsFolder, _downloader, AskAsync))
                     .ToList())));
+
+        // An installed model offers a button that points the assistant at it,
+        // because downloading a file and leaving the override alone is exactly
+        // the step a sysop cannot guess from this page.
+        foreach (var entry in Groups.SelectMany(g => g.Entries))
+        {
+            entry.UseRequested += path =>
+            {
+                SetSelected(path);
+                UseModelRequested?.Invoke(path);
+            };
+
+            // Installing or deleting a file changes the assistant's model list,
+            // so the window rebuilds it rather than showing a stale one.
+            entry.Installed += () => ModelsChanged?.Invoke(null);
+
+            entry.Removed += path =>
+            {
+                if (IsSelected(path)) SetSelected(null);
+                ModelsChanged?.Invoke(path);
+            };
+        }
     }
 
     public ObservableCollection<ModelTierGroupViewModel> Groups { get; }
+
+    /// <summary>Where weights live, so the override list can name the same files.</summary>
+    public string ModelsFolder => _modelsFolder;
+
+    /// <summary>Raised when the sysop presses "Use this model" on an installed entry.</summary>
+    public event Action<string>? UseModelRequested;
+
+    /// <summary>
+    /// Raised when a file appears or disappears: the argument is the file that
+    /// was removed, or null when one was installed.
+    /// </summary>
+    public event Action<string?>? ModelsChanged;
+
+    /// <summary>Marks the card whose file the assistant is currently set to use.</summary>
+    public void SetSelected(string? path)
+    {
+        foreach (var entry in Groups.SelectMany(g => g.Entries))
+            entry.IsSelected = path is { Length: > 0 } && IsSelected(entry.FilePath, path);
+    }
+
+    private bool IsSelected(string path) =>
+        Groups.SelectMany(g => g.Entries).Any(e => e.IsSelected && IsSelected(e.FilePath, path));
+
+    private static bool IsSelected(string candidate, string path) =>
+        string.Equals(candidate, path, StringComparison.OrdinalIgnoreCase);
 
     public string NetworkNote =>
         "Nothing here is downloaded until you press Install, and nothing is fetched on its own. "
@@ -74,8 +121,8 @@ public sealed class AssistantModelsViewModel
     /// </summary>
     public string AmbiguityNote =>
         ModelFiles() > 1
-            ? "More than one model is in the folder. Set the model override on the Assistant tab so "
-              + "the node knows which one to load."
+            ? "More than one model is in the folder. Pick the one to load in \"Model to use\" above "
+              + "so the node knows which one to run."
             : "";
 
     public bool HasAmbiguityNote => AmbiguityNote.Length > 0;
@@ -172,11 +219,15 @@ public sealed partial class ModelEntryViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowInstall))]
     [NotifyPropertyChangedFor(nameof(CanInstall))]
+    [NotifyPropertyChangedFor(nameof(ShowUse))]
+    [NotifyPropertyChangedFor(nameof(CanUse))]
+    [NotifyPropertyChangedFor(nameof(ShowRemove))]
     private bool _isInstalled;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowInstall))]
     [NotifyPropertyChangedFor(nameof(CanInstall))]
+    [NotifyPropertyChangedFor(nameof(ShowRemove))]
     private bool _isBusy;
 
     [ObservableProperty]
@@ -258,7 +309,10 @@ public sealed partial class ModelEntryViewModel : ObservableObject
             {
                 IsInstalled = true;
                 State = "Installed";
-                Message = result.Path ?? "";
+                Message = $"{result.Path} — press Use this model to select it, then enable the "
+                        + "assistant at the top of this tab. Nothing loads until then.";
+
+                Installed?.Invoke();
             }
             else if (result.WasCancelled)
             {
@@ -281,6 +335,78 @@ public sealed partial class ModelEntryViewModel : ObservableObject
             _operation?.Dispose();
             _operation = null;
         }
+    }
+
+    /// <summary>Full path of the file this entry installs, installed or not.</summary>
+    public string FilePath => System.IO.Path.Combine(
+        _modelsFolder, System.IO.Path.GetFileName(_entry.FileName));
+
+    /// <summary>Shown once the file is on disk: one press points the assistant at it.</summary>
+    public bool ShowUse => IsInstalled;
+
+    /// <summary>The button says which model is live, so switching is visible.</summary>
+    public string UseLabel => IsSelected ? "In use" : "Use this model";
+
+    /// <summary>Only offered for a model that is installed and not already the one in use.</summary>
+    public bool CanUse => IsInstalled && !IsSelected;
+
+    /// <summary>Deleting is only possible for a file that is actually there.</summary>
+    public bool ShowRemove => IsInstalled && !IsBusy;
+
+    /// <summary>True when the assistant is set to load this file.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UseLabel))]
+    [NotifyPropertyChangedFor(nameof(CanUse))]
+    private bool _isSelected;
+
+    /// <summary>Raised by the "Use this model" button, with the file's full path.</summary>
+    public event Action<string>? UseRequested;
+
+    /// <summary>Raised after a successful download, so the model list can be rebuilt.</summary>
+    public event Action? Installed;
+
+    /// <summary>Raised after the file is deleted, with the path that went away.</summary>
+    public event Action<string>? Removed;
+
+    [RelayCommand]
+    private void Use() => UseRequested?.Invoke(FilePath);
+
+    /// <summary>
+    /// Deletes the weights from the models folder. The file is re-downloadable,
+    /// so this is a disk-space decision rather than a destructive one, but it
+    /// still asks first: a 1 GB download the sysop did not mean to throw away
+    /// costs an hour on a slow line.
+    /// </summary>
+    [RelayCommand]
+    private async Task RemoveAsync()
+    {
+        if (!IsInstalled) return;
+
+        bool confirmed = await _confirm(new ConfirmRequest
+        {
+            Title = $"Remove {_entry.DisplayName}",
+            Message = $"This deletes {FilePath} from the models folder, freeing about {SizeText}. "
+                    + "You can download it again later. The configuration is not changed.",
+            ConfirmLabel = "Remove",
+        });
+
+        if (!confirmed) return;
+
+        try
+        {
+            File.Delete(FilePath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Message = $"The file could not be removed: {ex.Message}";
+            return;
+        }
+
+        IsSelected = false;
+        RefreshFromDisk();
+        State = "Not installed";
+        Message = "Removed from the models folder.";
+        Removed?.Invoke(FilePath);
     }
 
     [RelayCommand]

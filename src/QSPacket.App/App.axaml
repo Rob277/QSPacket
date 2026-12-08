@@ -6,6 +6,9 @@
     <Application.Styles>
         <FluentTheme />
         <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml" />
+        <!--  The colour picker is its own package, so like the DataGrid it needs
+              its theme included or its controls have no template at all.  -->
+        <StyleInclude Source="avares://Avalonia.Controls.ColorPicker/Themes/Fluent/Fluent.xaml" />
         <StyleInclude Source="avares://QSPacket/Styles/NodeTheme.axaml" />
     </Application.Styles>
 

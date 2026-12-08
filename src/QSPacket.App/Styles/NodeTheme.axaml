@@ -25,6 +25,11 @@
         <SolidColorBrush x:Key="UpBrush" Color="{StaticResource UpColor}" />
         <SolidColorBrush x:Key="DownBrush" Color="{StaticResource DownColor}" />
         <SolidColorBrush x:Key="WarnBrush" Color="{StaticResource WarnColor}" />
+
+        <!-- The theme draws a bar along the selected tab, filled from the system
+             accent colour (which on some machines is a stray red line). Selected
+             tabs are highlighted instead, so the bar is filled with nothing. -->
+        <SolidColorBrush x:Key="TabItemHeaderSelectedPipeFill" Color="Transparent" />
     </Styles.Resources>
 
     <!-- Console line styles, chosen by the line's kind. -->
@@ -33,42 +38,140 @@
         <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,DejaVu Sans Mono,monospace" />
         <Setter Property="FontSize" Value="12.5" />
         <Setter Property="TextWrapping" Value="NoWrap" />
-        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     </Style>
 
     <Style Selector="TextBlock.console.info">
-        <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     </Style>
 
     <Style Selector="TextBlock.console.command">
-        <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
 
     <Style Selector="TextBlock.console.warning">
-        <Setter Property="Foreground" Value="{StaticResource WarnBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource WarnBrush}" />
     </Style>
 
     <Style Selector="TextBlock.console.error">
-        <Setter Property="Foreground" Value="{StaticResource DownBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource DownBrush}" />
     </Style>
 
     <Style Selector="TextBlock.console.timestamp">
         <Setter Property="Foreground" Value="#5A6068" />
     </Style>
 
+    <!-- Quiet one-line explanations under a setting in the setup menu. -->
+    <Style Selector="TextBlock.hint">
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Margin" Value="0,0,0,4" />
+    </Style>
+
     <!-- Section headings in the side panels. -->
 
     <Style Selector="TextBlock.sectionHeading">
-        <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
         <Setter Property="FontSize" Value="11" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Margin" Value="0,8,0,4" />
     </Style>
 
+    <Style Selector="Border.card">
+        <Setter Property="Background" Value="#1B1D21" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Padding" Value="10,8" />
+    </Style>
+
+    <!-- Summary tiles on the right: a count, a label and when it last moved.
+         Each is a button, because clicking one opens the table it counts. -->
+
+    <!-- Conversation tabs and the console's own buttons. -->
+    <!-- Accent buttons follow the palette's own accent. Left to the theme they
+         take the system accent colour, which on Windows is whatever the user
+         picked, and that has nothing to do with this window. -->
+    <Style Selector="Button.accent">
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Foreground" Value="#10202B" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    </Style>
+
+    <Style Selector="Button.accent /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Foreground" Value="#10202B" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    </Style>
+
+    <Style Selector="Button.accent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Foreground" Value="#10202B" />
+    </Style>
+
+    <Style Selector="Button.accent:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Foreground" Value="#10202B" />
+    </Style>
+
+    <Style Selector="Button.tab">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="Padding" Value="8,2" />
+        <Setter Property="Margin" Value="0,0,4,0" />
+        <Setter Property="Background" Value="#22262B" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="3" />
+    </Style>
+
+    <Style Selector="Button.tab.selected">
+        <Setter Property="Background" Value="#2E4A5C" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+
+    <Style Selector="Button.statTile">
+        <Setter Property="Background" Value="#1B1D21" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Padding" Value="9,6" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+
+    <Style Selector="Button.statTile:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="#262A30" />
+    </Style>
+
+    <!-- The open table's tile. Without a tab strip this is the only thing that
+         says which table is on screen. -->
+    <Style Selector="Button.statTile.active">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Background" Value="#232A31" />
+    </Style>
+
+    <Style Selector="TextBlock.statValue">
+        <Setter Property="FontSize" Value="19" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+
+    <Style Selector="TextBlock.statLabel">
+        <Setter Property="FontSize" Value="10.5" />
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
+
+    <Style Selector="TextBlock.statNote">
+        <Setter Property="FontSize" Value="9.5" />
+        <Setter Property="Foreground" Value="#6A717A" />
+    </Style>
+
     <Style Selector="Border.panel">
-        <Setter Property="Background" Value="{StaticResource PanelBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+        <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="4" />
     </Style>
@@ -89,7 +192,7 @@
 
     <Style Selector="DataGridCell">
         <Setter Property="Padding" Value="6,3" />
-        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     </Style>
 
     <Style Selector="DataGridColumnHeader">
@@ -110,8 +213,20 @@
         <Setter Property="MinHeight" Value="0" />
     </Style>
 
+    <!-- The selected tab is marked by a highlight on the tab itself, in the
+         same accent tint as a selected conversation tab, rather than by a line
+         under it. -->
     <Style Selector="TabItem:selected">
         <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Background" Value="#2E4A5C" />
+    </Style>
+
+    <Style Selector="TabItem:selected /template/ Border#PART_LayoutRoot">
+        <Setter Property="CornerRadius" Value="3" />
+    </Style>
+
+    <Style Selector="TabItem:selected:pointerover /template/ Border#PART_LayoutRoot">
+        <Setter Property="Background" Value="#36566B" />
     </Style>
 
 </Styles>

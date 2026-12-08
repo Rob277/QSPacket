@@ -6,14 +6,13 @@ namespace QSPacket.App.Tests;
 public class ConsoleNavigationTests
 {
     [Theory]
-    [InlineData("open ports", 6, "Ports")]
     [InlineData("Please show me the routes tab!", 1, "Routes")]
     [InlineData("view nodes", 0, "Nodes")]
-    [InlineData("switch to heard", 2, "Heard")]
-    [InlineData("go to mheard table", 2, "Heard")]
-    [InlineData("open links", 3, "Links")]
-    [InlineData("show warnings", 4, "Warnings")]
-    [InlineData("open unmapped", 5, "Unmapped")]
+    [InlineData("switch to heard", 3, "Heard")]
+    [InlineData("go to mheard table", 3, "Heard")]
+    [InlineData("open links", 2, "Links")]
+    [InlineData("show users", 4, "Users")]
+    [InlineData("show warnings", 5, "Warnings")]
     public async Task Complete_allowlisted_phrases_select_real_tab(string input, int index, string title)
     {
         await using var vm = new MainWindowViewModel();

@@ -9,22 +9,27 @@
         Width="1200" Height="780"
         MinWidth="900" MinHeight="600"
         WindowStartupLocation="CenterScreen"
-        Background="{StaticResource SurfaceBrush}">
+        Background="{DynamicResource SurfaceBrush}">
 
     <Window.Resources>
         <conv:ConsoleLineBrushConverter x:Key="LineBrush" />
         <conv:BoolToStateBrushConverter x:Key="StateBrush" />
+        <conv:BoolToOpacityConverter x:Key="LampOpacity" />
+        <conv:IndexMatchConverter x:Key="IndexMatch" />
+        <conv:SeverityBrushConverter x:Key="SeverityBrush" />
     </Window.Resources>
 
     <DockPanel LastChildFill="True">
 
         <!--   menu -->
-        <Menu DockPanel.Dock="Top" Background="{StaticResource PanelBrush}">
+        <Menu DockPanel.Dock="Top" Background="{DynamicResource PanelBrush}">
             <MenuItem Header="_File">
                 <MenuItem Header="_Setup Wizard…" Command="{Binding OpenSetupWizardCommand}"
                           ToolTip.Tip="Configure the node from scratch. Re-runnable at any time." />
                 <MenuItem Header="_Setup…" Command="{Binding OpenSetupMenuCommand}"
                           ToolTip.Tip="Change individual settings" />
+                <MenuItem Header="Appl_ications…" Command="{Binding OpenApplicationsCommand}"
+                          ToolTip.Tip="Switch applications on or off, one tab each" />
                 <Separator />
                 <MenuItem Header="_Save Configuration" Command="{Binding SaveConfigCommand}" />
                 <MenuItem Header="Reload Configuration" Command="{Binding ReloadConfigCommand}" />
@@ -33,6 +38,9 @@
             </MenuItem>
 
             <MenuItem Header="_View">
+                <MenuItem Header="Save Console _Log…" Click="OnSaveConsoleClick"
+                          ToolTip.Tip="Write the whole console to a text file" />
+                <Separator />
                 <MenuItem Header="_Clear Console" Command="{Binding ClearConsoleCommand}" />
             </MenuItem>
 
@@ -43,8 +51,8 @@
 
         <!--   status bar -->
         <Border DockPanel.Dock="Bottom"
-                Background="{StaticResource PanelBrush}"
-                BorderBrush="{StaticResource BorderBrush}"
+                Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="0,1,0,0"
                 Padding="10,5">
             <Grid>
@@ -55,13 +63,13 @@
 
                 <TextBlock Grid.Column="0"
                            Text="{Binding State.StatusLine}"
-                           Foreground="{StaticResource MutedBrush}"
+                           Foreground="{DynamicResource MutedBrush}"
                            FontSize="11.5"
                            VerticalAlignment="Center" />
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14">
                     <TextBlock Text="{Binding StatusMessage}"
-                               Foreground="{StaticResource AccentBrush}"
+                               Foreground="{DynamicResource AccentBrush}"
                                FontSize="11.5"
                                VerticalAlignment="Center" />
                 </StackPanel>
@@ -70,13 +78,13 @@
 
         <!--   command entry -->
         <Border DockPanel.Dock="Bottom"
-                Background="{StaticResource PanelBrush}"
-                BorderBrush="{StaticResource BorderBrush}"
+                Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="0,1,0,0"
                 Padding="8">
             <Grid ColumnDefinitions="Auto,*,Auto,Auto">
                 <TextBlock Grid.Column="0" Text="&gt;"
-                           Foreground="{StaticResource AccentBrush}"
+                           Foreground="{DynamicResource AccentBrush}"
                            FontFamily="Cascadia Mono,Consolas,monospace"
                            FontSize="14" FontWeight="Bold"
                            VerticalAlignment="Center"
@@ -85,11 +93,11 @@
                 <TextBox Grid.Column="1"
                          x:Name="CommandBox"
                          Text="{Binding CommandInput}"
-                         PlaceholderText="Type a command or 'open ports' — HELP for commands, ↑ for history"
+                         PlaceholderText="{Binding EntryHint}"
                          FontFamily="Cascadia Mono,Consolas,monospace"
                          FontSize="13"
                          Background="#1B1D21"
-                         BorderBrush="{StaticResource BorderBrush}"
+                         BorderBrush="{DynamicResource BorderBrush}"
                          KeyDown="OnCommandKeyDown" />
 
                 <Button Grid.Column="2" Content="Send"
@@ -107,113 +115,431 @@
         <!--   body -->
         <Grid ColumnDefinitions="260,4,*,4,380" Margin="8">
 
-            <!--   left: live tables -->
+            <!--   left: dashboard -->
             <Border Grid.Column="0" Classes="panel">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="10">
-                    <StackPanel Spacing="2">
+                    <StackPanel Spacing="10">
 
-                        <TextBlock Classes="sectionHeading" Text="NODE" />
-                        <TextBlock Text="{Binding State.NodeCall, FallbackValue='(not configured)'}"
-                                   Foreground="{StaticResource TextBrush}"
-                                   FontSize="15" FontWeight="SemiBold" />
-                        <TextBlock Text="{Binding State.NodeAlias}"
-                                   Foreground="{StaticResource MutedBrush}"
-                                   FontSize="12" />
-                        <TextBlock Text="{Binding State.Locator}"
-                                   Foreground="{StaticResource MutedBrush}"
-                                   FontSize="11" />
+                        <!-- identity + live status -->
+                        <Border Classes="card">
+                            <StackPanel Spacing="3">
+                                <StackPanel Orientation="Horizontal" Spacing="7">
+                                    <Ellipse Width="9" Height="9"
+                                             Fill="{Binding IsRunning, Converter={StaticResource StateBrush}}"
+                                             VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding StatusMessage}"
+                                               Foreground="{DynamicResource TextBrush}"
+                                               FontSize="11.5" FontWeight="SemiBold"
+                                               TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding State.NodeCall, FallbackValue='(not configured)'}"
+                                           Foreground="{DynamicResource TextBrush}"
+                                           FontSize="17" FontWeight="Bold"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding State.NodeAlias}"
+                                           Foreground="{DynamicResource MutedBrush}"
+                                           FontSize="12" />
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="{Binding State.Locator}"
+                                               Foreground="{DynamicResource MutedBrush}"
+                                               FontSize="11" />
+                                    <TextBlock Grid.Column="1"
+                                               Text="{Binding State.Uptime, StringFormat='up {0}'}"
+                                               Foreground="{DynamicResource MutedBrush}"
+                                               FontSize="11" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
 
-                        <TextBlock Classes="sectionHeading" Text="PORTS" />
-                        <ItemsControl ItemsSource="{Binding State.Ports}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,2">
-                                        <Ellipse Grid.Column="0"
-                                                 Width="8" Height="8"
-                                                 Fill="{Binding IsActive, Converter={StaticResource StateBrush}}"
-                                                 VerticalAlignment="Center"
-                                                 Margin="0,0,7,0" />
-                                        <TextBlock Grid.Column="1"
-                                                   Text="{Binding Id}"
-                                                   Foreground="{StaticResource TextBrush}"
-                                                   FontSize="12"
-                                                   TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Grid.Column="2"
-                                                   Text="{Binding FramesRx}"
-                                                   Foreground="{StaticResource MutedBrush}"
-                                                   FontSize="11" />
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                        <!-- ports -->
+                        <StackPanel Spacing="5">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Classes="sectionHeading" Text="PORTS" />
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding State.PortsSummary}"
+                                           Foreground="{DynamicResource MutedBrush}"
+                                           FontSize="10.5" VerticalAlignment="Center" />
+                            </Grid>
+                            <Border Classes="card" Padding="8,6">
+                                <ItemsControl ItemsSource="{Binding State.Ports}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Margin="0,3">
+                                                <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                                                    <Ellipse Grid.Column="0"
+                                                             Width="8" Height="8"
+                                                             Fill="{Binding IsActive, Converter={StaticResource StateBrush}}"
+                                                             VerticalAlignment="Center"
+                                                             Margin="0,0,7,0" />
+                                                    <TextBlock Grid.Column="1"
+                                                               Text="{Binding Id}"
+                                                               Foreground="{DynamicResource TextBrush}"
+                                                               FontSize="12"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                    <!-- TX lamp: amber while a frame is actually going out -->
+                                                    <StackPanel Grid.Column="2" Orientation="Horizontal"
+                                                                Spacing="4" Margin="6,0"
+                                                                VerticalAlignment="Center">
+                                                        <Ellipse Width="6" Height="6"
+                                                                 Fill="{DynamicResource WarnBrush}"
+                                                                 VerticalAlignment="Center"
+                                                                 Opacity="{Binding IsTransmitting, Converter={StaticResource LampOpacity}}" />
+                                                        <TextBlock Text="{Binding FramesTx, StringFormat='TX {0}'}"
+                                                                   Foreground="{DynamicResource MutedBrush}"
+                                                                   FontSize="10.5" />
+                                                    </StackPanel>
 
-                        <TextBlock Classes="sectionHeading" Text="COUNTS" />
-                        <Grid ColumnDefinitions="*,Auto" Margin="0,1">
-                            <TextBlock Grid.Column="0" Text="Nodes" Foreground="{StaticResource MutedBrush}" FontSize="12" />
-                            <TextBlock Grid.Column="1" Text="{Binding State.NodeCount}" Foreground="{StaticResource TextBrush}" FontSize="12" />
-                        </Grid>
-                        <Grid ColumnDefinitions="*,Auto" Margin="0,1">
-                            <TextBlock Grid.Column="0" Text="Routes" Foreground="{StaticResource MutedBrush}" FontSize="12" />
-                            <TextBlock Grid.Column="1" Text="{Binding State.RouteCount}" Foreground="{StaticResource TextBrush}" FontSize="12" />
-                        </Grid>
-                        <Grid ColumnDefinitions="*,Auto" Margin="0,1">
-                            <TextBlock Grid.Column="0" Text="Links" Foreground="{StaticResource MutedBrush}" FontSize="12" />
-                            <TextBlock Grid.Column="1" Text="{Binding State.LinkCount}" Foreground="{StaticResource TextBrush}" FontSize="12" />
-                        </Grid>
-                        <Grid ColumnDefinitions="*,Auto" Margin="0,1">
-                            <TextBlock Grid.Column="0" Text="Heard" Foreground="{StaticResource MutedBrush}" FontSize="12" />
-                            <TextBlock Grid.Column="1" Text="{Binding State.MheardCount}" Foreground="{StaticResource TextBrush}" FontSize="12" />
-                        </Grid>
-                        <Grid ColumnDefinitions="*,Auto" Margin="0,1">
-                            <TextBlock Grid.Column="0" Text="Frames TX" Foreground="{StaticResource MutedBrush}" FontSize="12" />
-                            <TextBlock Grid.Column="1" Text="{Binding State.TotalFramesTx}" Foreground="{StaticResource TextBrush}" FontSize="12" />
-                        </Grid>
-                        <Grid ColumnDefinitions="*,Auto" Margin="0,1">
-                            <TextBlock Grid.Column="0" Text="Frames RX" Foreground="{StaticResource MutedBrush}" FontSize="12" />
-                            <TextBlock Grid.Column="1" Text="{Binding State.TotalFramesRx}" Foreground="{StaticResource TextBrush}" FontSize="12" />
-                        </Grid>
+                                                    <!-- RX lamp: blue while a frame is actually coming in -->
+                                                    <StackPanel Grid.Column="3" Orientation="Horizontal"
+                                                                Spacing="4"
+                                                                VerticalAlignment="Center">
+                                                        <Ellipse Width="6" Height="6"
+                                                                 Fill="{DynamicResource AccentBrush}"
+                                                                 VerticalAlignment="Center"
+                                                                 Opacity="{Binding IsReceiving, Converter={StaticResource LampOpacity}}" />
+                                                        <TextBlock Text="{Binding FramesRx, StringFormat='RX {0}'}"
+                                                                   Foreground="{DynamicResource MutedBrush}"
+                                                                   FontSize="10.5" />
+                                                    </StackPanel>
+                                                </Grid>
+
+                                                <!-- who is connected on this port, indented under it -->
+                                                <TextBlock Text="{Binding StationLine}"
+                                                           IsVisible="{Binding HasStations}"
+                                                           Foreground="{DynamicResource AccentBrush}"
+                                                           FontSize="10.5"
+                                                           FontFamily="Cascadia Mono,Consolas,monospace"
+                                                           TextWrapping="Wrap"
+                                                           Margin="15,1,0,0" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- applications attached to the node, one box each -->
+                        <StackPanel Spacing="5" IsVisible="{Binding State.HasApps}">
+                            <TextBlock Classes="sectionHeading" Text="APPLICATIONS" />
+                            <!-- Two per row: half-width boxes, so a node with several
+                                 applications still fits the column without scrolling as
+                                 far. -->
+                            <ItemsControl ItemsSource="{Binding State.Apps}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="2" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Classes="card" Padding="7,5" Margin="0,0,4,4">
+                                            <StackPanel Spacing="1">
+                                                <TextBlock Text="{Binding Alias}"
+                                                           Foreground="{DynamicResource TextBrush}"
+                                                           FontSize="11.5" FontWeight="SemiBold"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Callsign}"
+                                                           Foreground="{DynamicResource MutedBrush}"
+                                                           FontFamily="Cascadia Mono,Consolas,monospace"
+                                                           FontSize="10"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Status}"
+                                                           Foreground="{DynamicResource MutedBrush}"
+                                                           FontSize="10"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding UsersText}"
+                                                           Foreground="{DynamicResource AccentBrush}"
+                                                           FontSize="10" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+
+                        <!-- traffic footer -->
+                        <Border Classes="card" Padding="9,7">
+                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                                <TextBlock Text="Frames" FontSize="11" Foreground="{DynamicResource MutedBrush}"
+                                           VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding State.TotalFramesTx, StringFormat='TX {0}'}"
+                                           FontSize="11" Foreground="{DynamicResource TextBrush}" />
+                                <TextBlock Grid.Column="2"
+                                           Text="{Binding State.TotalFramesRx, StringFormat='RX {0}'}"
+                                           FontSize="11" Foreground="{DynamicResource TextBrush}" />
+                            </Grid>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </Border>
 
             <GridSplitter Grid.Column="1" Background="Transparent" />
 
-            <!--   console -->
+            <!--   console: the local command line, plus a tab per station -->
             <Border Grid.Column="2" Classes="panel">
                 <DockPanel>
                     <Border DockPanel.Dock="Top"
                             Background="#1F2226"
-                            BorderBrush="{StaticResource BorderBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="0,0,0,1"
-                            Padding="10,6">
-                        <TextBlock Text="Console"
-                                   Foreground="{StaticResource MutedBrush}"
-                                   FontSize="11.5"
-                                   FontWeight="SemiBold" />
+                            Padding="8,4">
+                        <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+                            <TextBlock Text="Console"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource MutedBrush}"
+                                       FontSize="11.5"
+                                       FontWeight="SemiBold" />
+                            <Button Grid.Column="1" Content="Connect…"
+                                    Command="{Binding OpenConnectCommand}"
+                                    Classes="tab"
+                                    ToolTip.Tip="Open an AX.25 session to a station" />
+                            <Button Grid.Column="2" Content="Disconnect"
+                                    Command="{Binding DisconnectCommand}"
+                                    IsEnabled="{Binding !SelectedTerminal.IsConsole}"
+                                    Classes="tab"
+                                    ToolTip.Tip="End the session in the open tab" />
+                            <Button Grid.Column="3" Content="YAPP"
+                                    Command="{Binding ToggleYappCommand}"
+                                    Classes="tab"
+                                    ToolTip.Tip="Send or receive a file over this session" />
+                        </Grid>
                     </Border>
 
-                    <!-- A single read-only text surface supports selection across
-                         lines and the standard platform copy shortcuts. -->
+                    <!-- YAPP: a file transfer over the open session -->
+                    <Border DockPanel.Dock="Top"
+                            IsVisible="{Binding IsYappBarOpen}"
+                            Background="#1B1D21"
+                            BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="0,0,0,1"
+                            Padding="8,5">
+                        <StackPanel Spacing="5">
+                            <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto">
+                                <Button Content="Send file…"
+                                        Click="OnYappSendClick"
+                                        IsEnabled="{Binding !SelectedTerminal.IsConsole}"
+                                        Classes="tab"
+                                        ToolTip.Tip="Pick a file and send it to the station on the other end" />
+                                <Button Grid.Column="1" Content="Receive"
+                                        Command="{Binding StartYappReceiveCommand}"
+                                        IsEnabled="{Binding !SelectedTerminal.IsConsole}"
+                                        Classes="tab"
+                                        ToolTip.Tip="Wait for the far end to send a file" />
+                                <Button Grid.Column="2" Content="Cancel"
+                                        Command="{Binding CancelYappCommand}"
+                                        IsEnabled="{Binding Yapp.IsActive}"
+                                        Classes="tab"
+                                        ToolTip.Tip="Stop the transfer and tell the far end" />
+                                <TextBlock Grid.Column="4"
+                                           Text="{Binding Yapp.Status}"
+                                           Foreground="{DynamicResource MutedBrush}"
+                                           FontSize="11"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" />
+                            </Grid>
+                            <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding Yapp.IsActive}">
+                                <ProgressBar Value="{Binding Yapp.Progress}" Maximum="100" Height="6" />
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding Yapp.ProgressText}"
+                                           Margin="8,0,0,0"
+                                           FontSize="11"
+                                           Foreground="{DynamicResource MutedBrush}"
+                                           VerticalAlignment="Center" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- connect bar: a station and a port, then Connect -->
+                    <Border DockPanel.Dock="Top"
+                            IsVisible="{Binding IsConnectBarOpen}"
+                            Background="#1B1D21"
+                            BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="0,0,0,1"
+                            Padding="8,5">
+                        <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto" ColumnSpacing="6">
+                            <TextBlock Grid.Column="0" Text="Connect to"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource MutedBrush}"
+                                       FontSize="11.5" />
+                            <TextBox Grid.Column="1" Width="120"
+                                     Text="{Binding ConnectCall}"
+                                     PlaceholderText="W1ABC-7"
+                                     FontSize="12" />
+                            <TextBlock Grid.Column="2" Text="on"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource MutedBrush}"
+                                       FontSize="11.5" />
+                            <ComboBox Grid.Column="3"
+                                      ItemsSource="{Binding ConnectPorts}"
+                                      SelectedItem="{Binding ConnectPort}"
+                                      FontSize="12" />
+                            <Button Grid.Column="4" Content="Connect"
+                                    Command="{Binding ConnectCommand}"
+                                    Classes="tab" />
+                            <Button Grid.Column="5" Content="Cancel"
+                                    Command="{Binding CancelConnectCommand}"
+                                    Classes="tab" />
+                        </Grid>
+                    </Border>
+
+                    <!-- Conversation tabs, as EasyTerm puts them above the status
+                         line. Slot 1 is the console and never goes away. -->
+                    <Border DockPanel.Dock="Bottom"
+                            Background="#1F2226"
+                            BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="0,1,0,0"
+                            Padding="6,4">
+                        <ItemsControl ItemsSource="{Binding Terminals}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Content="{Binding TabLabel}"
+                                            Classes="tab"
+                                            Classes.selected="{Binding IsSelected}"
+                                            Command="{Binding $parent[ItemsControl].DataContext.SelectTerminalCommand}"
+                                            CommandParameter="{Binding}"
+                                            ToolTip.Tip="{Binding Status}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Border>
+
+                    <!-- A read-only text surface supports selection across lines
+                         and the standard platform copy shortcuts. Lines wrap to
+                         the panel width instead of scrolling sideways. -->
                     <TextBox x:Name="ConsoleOutput"
+                             IsVisible="{Binding SelectedTerminal.IsConsole}"
                              Text="{Binding OutputText, Mode=OneWay}"
                              IsReadOnly="True"
                              AcceptsReturn="True"
-                             TextWrapping="NoWrap"
+                             TextWrapping="Wrap"
                              FontFamily="monospace"
                              Padding="10"
                              ScrollViewer.VerticalScrollBarVisibility="Auto"
-                             ScrollViewer.HorizontalScrollBarVisibility="Auto" />
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+
+                    <TextBox x:Name="SessionOutput"
+                             IsVisible="{Binding !SelectedTerminal.IsConsole}"
+                             Text="{Binding SelectedTerminal.Output, Mode=OneWay}"
+                             IsReadOnly="True"
+                             AcceptsReturn="True"
+                             TextWrapping="Wrap"
+                             FontFamily="monospace"
+                             Padding="10"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
                 </DockPanel>
             </Border>
 
             <GridSplitter Grid.Column="3" Background="Transparent" />
 
-            <!--   right: node tables -->
+            <!--   right: live tables.
+                   The six tiles are both the summary and the way in: each shows
+                   its count and when something last happened there, and clicking
+                   one opens the matching table underneath. -->
             <Border Grid.Column="4" Classes="panel">
-                <TabControl Padding="0" SelectedIndex="{Binding SelectedTableIndex, Mode=TwoWay}">
-                    <TabItem Header="Nodes">
+                <DockPanel>
+                    <!-- Each tile is a tab: it shows its count and when that table
+                         last changed, marks itself while open, and swaps the table
+                         underneath. The strip stays visible, because a tab strip
+                         that moves as you use it is worse than a fixed grid. -->
+                    <Grid DockPanel.Dock="Top" Margin="8,8,8,4"
+                          ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto,Auto"
+                          ColumnSpacing="6" RowSpacing="6">
+                        <Button Grid.Row="0" Grid.Column="0" Classes="statTile"
+                                Classes.active="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=0}"
+                                Command="{Binding SelectTableCommand}" CommandParameter="0"
+                                ToolTip.Tip="Show the Nodes table">
+                            <StackPanel>
+                                <TextBlock Classes="statValue" Text="{Binding State.NodeCount}" />
+                                <TextBlock Classes="statLabel" Text="Nodes" />
+                                <TextBlock Classes="statNote" Text="{Binding State.NodesLastActive}" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button Grid.Row="0" Grid.Column="1" Classes="statTile"
+                                Classes.active="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=1}"
+                                Command="{Binding SelectTableCommand}" CommandParameter="1"
+                                ToolTip.Tip="Show the Routes table">
+                            <StackPanel>
+                                <TextBlock Classes="statValue" Text="{Binding State.RouteCount}" />
+                                <TextBlock Classes="statLabel" Text="Routes" />
+                                <TextBlock Classes="statNote" Text="{Binding State.RoutesLastActive}" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button Grid.Row="0" Grid.Column="2" Classes="statTile"
+                                Classes.active="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=2}"
+                                Command="{Binding SelectTableCommand}" CommandParameter="2"
+                                ToolTip.Tip="Show the Links table">
+                            <StackPanel>
+                                <TextBlock Classes="statValue" Text="{Binding State.LinkCount}" />
+                                <TextBlock Classes="statLabel" Text="Links" />
+                                <TextBlock Classes="statNote" Text="{Binding State.LinksLastActive}" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button Grid.Row="1" Grid.Column="0" Classes="statTile"
+                                Classes.active="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=3}"
+                                Command="{Binding SelectTableCommand}" CommandParameter="3"
+                                ToolTip.Tip="Show the Heard table">
+                            <StackPanel>
+                                <TextBlock Classes="statValue" Text="{Binding State.MheardCount}" />
+                                <TextBlock Classes="statLabel" Text="Heard" />
+                                <TextBlock Classes="statNote" Text="{Binding State.HeardLastActive}" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button Grid.Row="1" Grid.Column="1" Classes="statTile"
+                                Classes.active="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=4}"
+                                Command="{Binding SelectTableCommand}" CommandParameter="4"
+                                ToolTip.Tip="Show the Users table">
+                            <StackPanel>
+                                <TextBlock Classes="statValue" Text="{Binding State.UserCount}" />
+                                <TextBlock Classes="statLabel" Text="Users" />
+                                <TextBlock Classes="statNote" Text="{Binding State.UsersLastActive}" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button Grid.Row="1" Grid.Column="2" Classes="statTile"
+                                Classes.active="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=5}"
+                                Command="{Binding SelectTableCommand}" CommandParameter="5"
+                                ToolTip.Tip="Show the Warnings table">
+                            <StackPanel>
+                                <TextBlock Classes="statValue" Text="{Binding State.WarningCount}"
+                                           Foreground="{DynamicResource WarnBrush}" />
+                                <TextBlock Classes="statLabel" Text="Warnings" />
+                                <TextBlock Classes="statNote" Text="{Binding State.WarningsLastActive}" />
+                            </StackPanel>
+                        </Button>
+
+                        <!-- Full-width and half the height of a tile: the monitor
+                             is one view, not a summary, so it gets a bar rather
+                             than a box. -->
+                        <Button Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3"
+                                Classes="statTile" Height="28" Padding="9,2"
+                                Classes.active="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=6}"
+                                Command="{Binding SelectTableCommand}" CommandParameter="6"
+                                ToolTip.Tip="Live trace of every frame on every port">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Grid.Column="0" Text="Traffic monitor"
+                                           FontSize="11.5" Foreground="{DynamicResource TextBrush}"
+                                           VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Classes="statNote"
+                                           VerticalAlignment="Center"
+                                           Text="{Binding Monitor.FramesSeen, StringFormat='{}{0} frames'}" />
+                            </Grid>
+                        </Button>
+                    </Grid>
+
+                    <Grid>
                         <dg:DataGrid ItemsSource="{Binding State.Nodes}" IsReadOnly="True"
-                                  CanUserResizeColumns="True">
+                                 CanUserResizeColumns="True"
+                                 IsVisible="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=0}">
                             <dg:DataGrid.Columns>
                                 <dg:DataGridTextColumn Header="Call" Binding="{Binding Callsign}" Width="105" />
                                 <dg:DataGridTextColumn Header="Alias" Binding="{Binding Alias}" Width="90" />
@@ -221,10 +547,9 @@
                                 <dg:DataGridTextColumn Header="Rts" Binding="{Binding RouteCount}" Width="*" />
                             </dg:DataGrid.Columns>
                         </dg:DataGrid>
-                    </TabItem>
 
-                    <TabItem Header="Routes">
-                        <dg:DataGrid ItemsSource="{Binding State.Routes}" IsReadOnly="True">
+                        <dg:DataGrid ItemsSource="{Binding State.Routes}" IsReadOnly="True"
+                                 IsVisible="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=1}">
                             <dg:DataGrid.Columns>
                                 <dg:DataGridTextColumn Header="Dest" Binding="{Binding DestinationCall}" Width="105" />
                                 <dg:DataGridTextColumn Header="Via" Binding="{Binding NeighbourCall}" Width="105" />
@@ -233,10 +558,19 @@
                                 <dg:DataGridTextColumn Header="Age" Binding="{Binding Obsolescence}" Width="*" />
                             </dg:DataGrid.Columns>
                         </dg:DataGrid>
-                    </TabItem>
 
-                    <TabItem Header="Heard">
-                        <dg:DataGrid ItemsSource="{Binding State.Mheard}" IsReadOnly="True">
+                        <dg:DataGrid ItemsSource="{Binding State.Links}" IsReadOnly="True"
+                                 IsVisible="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=2}">
+                            <dg:DataGrid.Columns>
+                                <dg:DataGridTextColumn Header="Remote" Binding="{Binding RemoteCall}" Width="105" />
+                                <dg:DataGridTextColumn Header="Port" Binding="{Binding Port}" Width="60" />
+                                <dg:DataGridTextColumn Header="State" Binding="{Binding State}" Width="110" />
+                                <dg:DataGridTextColumn Header="Out" Binding="{Binding Outstanding}" Width="*" />
+                            </dg:DataGrid.Columns>
+                        </dg:DataGrid>
+
+                        <dg:DataGrid ItemsSource="{Binding State.Mheard}" IsReadOnly="True"
+                                 IsVisible="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=3}">
                             <dg:DataGrid.Columns>
                                 <dg:DataGridTextColumn Header="Call" Binding="{Binding Call}" Width="105" />
                                 <dg:DataGridTextColumn Header="Port" Binding="{Binding Port}" Width="60" />
@@ -245,52 +579,85 @@
                                 <dg:DataGridTextColumn Header="Signal" Binding="{Binding Signal}" Width="*" />
                             </dg:DataGrid.Columns>
                         </dg:DataGrid>
-                    </TabItem>
 
-                    <TabItem Header="Links">
-                        <dg:DataGrid ItemsSource="{Binding State.Links}" IsReadOnly="True">
+                        <dg:DataGrid ItemsSource="{Binding State.Users}" IsReadOnly="True"
+                                 IsVisible="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=4}">
                             <dg:DataGrid.Columns>
-                                <dg:DataGridTextColumn Header="Remote" Binding="{Binding RemoteCall}" Width="105" />
-                                <dg:DataGridTextColumn Header="Port" Binding="{Binding Port}" Width="60" />
-                                <dg:DataGridTextColumn Header="State" Binding="{Binding State}" Width="110" />
-                                <dg:DataGridTextColumn Header="Out" Binding="{Binding Outstanding}" Width="*" />
+                                <dg:DataGridTextColumn Header="Call" Binding="{Binding Call}" Width="105" />
+                                <dg:DataGridTextColumn Header="Port" Binding="{Binding Port}" Width="55" />
+                                <dg:DataGridTextColumn Header="Mode" Binding="{Binding Mode}" Width="75" />
+                                <dg:DataGridTextColumn Header="Role" Binding="{Binding Role}" Width="70" />
+                                <dg:DataGridTextColumn Header="Since" Binding="{Binding ConnectedAt}" Width="*" />
                             </dg:DataGrid.Columns>
                         </dg:DataGrid>
-                    </TabItem>
 
-                    <TabItem Header="Warnings">
-                        <dg:DataGrid ItemsSource="{Binding State.Warnings}" IsReadOnly="True">
-                            <dg:DataGrid.Columns>
-                                <dg:DataGridTextColumn Header="Level" Binding="{Binding Severity}" Width="85" />
-                                <dg:DataGridTextColumn Header="Where" Binding="{Binding Where}" Width="80" />
-                                <dg:DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*" />
-                            </dg:DataGrid.Columns>
-                        </dg:DataGrid>
-                    </TabItem>
+                        <!--  Warnings are sentences, not fields: a grid column would
+                              cut them off. Each one gets its own block with the text
+                              wrapped, so a long diagnostic is readable in full.  -->
+                        <ScrollViewer
+                                 IsVisible="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=5}"
+                                 VerticalScrollBarVisibility="Auto"
+                                 HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl ItemsSource="{Binding State.Warnings}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Padding="8,6"
+                                                BorderBrush="#2A2E34" BorderThickness="0,0,0,1">
+                                            <StackPanel Spacing="2">
+                                                <Grid ColumnDefinitions="Auto,Auto,*">
+                                                    <TextBlock Grid.Column="0"
+                                                               Text="{Binding Severity}"
+                                                               Foreground="{Binding Severity, Converter={StaticResource SeverityBrush}}"
+                                                               FontSize="10.5" FontWeight="SemiBold" />
+                                                    <TextBlock Grid.Column="1"
+                                                               Text="{Binding Where}"
+                                                               Foreground="{DynamicResource MutedBrush}"
+                                                               FontSize="10.5" Margin="8,0" />
+                                                </Grid>
+                                                <TextBlock Text="{Binding Message}"
+                                                           TextWrapping="Wrap"
+                                                           Foreground="{DynamicResource TextBrush}"
+                                                           FontSize="12" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
 
-                    <TabItem Header="Unmapped">
-                        <dg:DataGrid ItemsSource="{Binding State.Unmapped}" IsReadOnly="True">
-                            <dg:DataGrid.Columns>
-                                <dg:DataGridTextColumn Header="Line" Binding="{Binding LineNumber}" Width="65" />
-                                <dg:DataGridTextColumn Header="Scope" Binding="{Binding Scope}" Width="90" />
-                                <dg:DataGridTextColumn Header="Directive" Binding="{Binding Text}" Width="*" />
-                            </dg:DataGrid.Columns>
-                        </dg:DataGrid>
-                    </TabItem>
+                        <!-- The monitor is the seventh view. It is a trace rather
+                             than a table, so it is the only non-grid here. -->
+                        <DockPanel IsVisible="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=6}">
+                            <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,Auto,*"
+                                  Margin="8,6,8,4">
+                                <Button Grid.Column="0"
+                                        Content="{Binding Monitor.PauseLabel}"
+                                        Command="{Binding Monitor.TogglePauseCommand}"
+                                        MinWidth="66" FontSize="11" />
+                                <Button Grid.Column="1" Content="Clear"
+                                        Command="{Binding Monitor.ClearCommand}"
+                                        Margin="6,0,0,0" MinWidth="56" FontSize="11" />
+                                <TextBlock Grid.Column="2" Text="{Binding Monitor.StateText}"
+                                           Margin="8,0,0,0" VerticalAlignment="Center"
+                                           FontSize="10.5"
+                                           Foreground="{DynamicResource MutedBrush}" />
+                            </Grid>
 
-                    <TabItem Header="Ports">
-                        <dg:DataGrid ItemsSource="{Binding State.Ports}" IsReadOnly="True">
-                            <dg:DataGrid.Columns>
-                                <dg:DataGridTextColumn Header="#" Binding="{Binding PortNum}" Width="40" />
-                                <dg:DataGridTextColumn Header="Name" Binding="{Binding Id}" Width="100" />
-                                <dg:DataGridTextColumn Header="State" Binding="{Binding State}" Width="60" />
-                                <dg:DataGridTextColumn Header="TX" Binding="{Binding FramesTx}" Width="55" />
-                                <dg:DataGridTextColumn Header="RX" Binding="{Binding FramesRx}" Width="55" />
-                                <dg:DataGridTextColumn Header="Reason" Binding="{Binding StatusMessage}" Width="*" />
-                            </dg:DataGrid.Columns>
-                        </dg:DataGrid>
-                    </TabItem>
-                </TabControl>
+                            <TextBox x:Name="MonitorOutput"
+                                     Text="{Binding Monitor.Text, Mode=OneWay}"
+                                     IsReadOnly="True"
+                                     AcceptsReturn="True"
+                                     TextWrapping="Wrap"
+                                     FontFamily="Cascadia Mono,Consolas,monospace"
+                                     FontSize="11.5"
+                                     Background="#16181C"
+                                     BorderThickness="0"
+                                     Padding="8"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+                        </DockPanel>
+                    </Grid>
+                </DockPanel>
             </Border>
         </Grid>
     </DockPanel>

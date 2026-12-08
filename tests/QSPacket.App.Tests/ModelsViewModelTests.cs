@@ -357,6 +357,119 @@ public sealed class ModelsViewModelTests
     }
 
     [Fact]
+    public async Task RemovingAnInstalledModel_DeletesTheFileAndAnnouncesIt()
+    {
+        string root = NewRoot();
+
+        try
+        {
+            string modelsFolder = Path.Combine(root, ModelCatalog.FolderName);
+            Directory.CreateDirectory(modelsFolder);
+
+            var entry = ModelCatalog.Entries[0];
+            string path = Path.Combine(modelsFolder, entry.FileName);
+            File.WriteAllBytes(path, [1, 2, 3]);
+
+            var models = new AssistantModelsViewModel(Path.Combine(root, "qspacket.cfg"))
+            {
+                ConfirmAsync = _ => Task.FromResult(true),
+            };
+
+            string? removed = null;
+            models.ModelsChanged += announcement => removed = announcement;
+
+            var card = models.Groups
+                .SelectMany(group => group.Entries)
+                .Single(e => e.Title == entry.DisplayName);
+
+            Assert.True(card.ShowRemove);
+
+            await card.RemoveCommand.ExecuteAsync(null);
+
+            Assert.False(File.Exists(path));
+            Assert.False(card.IsInstalled);
+            Assert.False(card.ShowRemove);
+            Assert.Equal(path, removed);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void Removing_WithoutConfirmation_LeavesTheFileAlone()
+    {
+        string root = NewRoot();
+
+        try
+        {
+            string modelsFolder = Path.Combine(root, ModelCatalog.FolderName);
+            Directory.CreateDirectory(modelsFolder);
+
+            var entry = ModelCatalog.Entries[0];
+            string path = Path.Combine(modelsFolder, entry.FileName);
+            File.WriteAllBytes(path, [1, 2, 3]);
+
+            var models = new AssistantModelsViewModel(Path.Combine(root, "qspacket.cfg"))
+            {
+                ConfirmAsync = _ => Task.FromResult(false),
+            };
+
+            var card = models.Groups
+                .SelectMany(group => group.Entries)
+                .Single(e => e.Title == entry.DisplayName);
+
+            card.RemoveCommand.Execute(null);
+
+            Assert.True(File.Exists(path));
+            Assert.True(card.IsInstalled);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void UseThisModel_MarksTheCardAsInUse()
+    {
+        string root = NewRoot();
+
+        try
+        {
+            string modelsFolder = Path.Combine(root, ModelCatalog.FolderName);
+            Directory.CreateDirectory(modelsFolder);
+
+            var entry = ModelCatalog.Entries[0];
+            string path = Path.Combine(modelsFolder, entry.FileName);
+            File.WriteAllBytes(path, [1, 2, 3]);
+
+            var models = new AssistantModelsViewModel(Path.Combine(root, "qspacket.cfg"));
+            string? used = null;
+            models.UseModelRequested += chosen => used = chosen;
+
+            var card = models.Groups
+                .SelectMany(group => group.Entries)
+                .Single(e => e.Title == entry.DisplayName);
+
+            Assert.Equal("Use this model", card.UseLabel);
+            Assert.True(card.CanUse);
+
+            card.UseCommand.Execute(null);
+
+            Assert.Equal(path, used);
+            Assert.True(card.IsSelected);
+            Assert.Equal("In use", card.UseLabel);
+            Assert.False(card.CanUse);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
     public void TwoModelsInTheFolder_RaisesTheOverrideNote()
     {
         string root = NewRoot();
@@ -387,7 +500,7 @@ public sealed class ModelsViewModelTests
 
             var two = new AssistantModelsViewModel(configPath, downloader);
             Assert.True(two.HasAmbiguityNote);
-            Assert.Contains("model override", two.AmbiguityNote);
+            Assert.Contains("Model to use", two.AmbiguityNote);
         }
         finally
         {
