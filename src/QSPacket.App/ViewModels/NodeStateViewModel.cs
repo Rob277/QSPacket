@@ -352,7 +352,8 @@ public sealed partial class NodeStateViewModel : ObservableObject
             _applications.Where(a => a.ShowsOnMainScreen).Select(a => new AppRow(
                 a.ApplNum,
                 a.Alias,
-                a.Callsign,
+                // A command-only slot has no address to show.
+                a.AnswersOnSsid ? a.Callsign : "",
                 AppStatusProvider?.Invoke(a.Alias) ?? "",
                 _runtime.Users.Count(u =>
                     string.Equals(u.Mode, a.Alias, StringComparison.OrdinalIgnoreCase)))),
@@ -488,6 +489,14 @@ public sealed record RouteRow(
 public sealed record AppRow(int ApplNum, string Alias, string Callsign, string Status, int Users)
 {
     public bool HasUsers => Users > 0;
+
+    /// <summary>
+    /// Whether the application is actually being served, for the indicator lamp.
+    /// A lamp rather than a word, because the word was long enough to be clipped
+    /// and said less than a colour does at a glance.
+    /// </summary>
+    public bool IsLive => Status is "running" or "node command" ||
+                          Status.StartsWith("answers ", StringComparison.OrdinalIgnoreCase);
 
     public string UsersText => Users == 1 ? "1 user" : $"{Users} users";
 }

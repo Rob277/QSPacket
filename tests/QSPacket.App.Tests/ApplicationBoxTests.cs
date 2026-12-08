@@ -52,6 +52,49 @@ public class ApplicationBoxTests
     }
 
     [Fact]
+    public void A_command_only_box_has_no_callsign_but_still_lights_up()
+    {
+        var config = new QspacketConfig
+        {
+            Applications =
+            [
+                // The callsign is stale, left from when this slot answered on
+                // an SSID. The box must not show an address nothing answers.
+                new ApplicationConfig
+                {
+                    ApplNum = 4, Callsign = "GB7TST-10", Alias = "DX",
+                    AnswersOnSsid = false,
+                },
+            ],
+        };
+
+        var state = new NodeStateViewModel(new NodeRuntime())
+        {
+            AppStatusProvider = _ => "node command",
+        };
+
+        state.ApplyConfig(config);
+
+        Assert.Equal("", state.Apps[0].Callsign);
+
+        // It is still offered, just not on an address: the lamp is lit.
+        Assert.True(state.Apps[0].IsLive);
+    }
+
+    [Fact]
+    public void A_box_that_is_not_being_served_has_a_dark_lamp()
+    {
+        var state = new NodeStateViewModel(new NodeRuntime())
+        {
+            AppStatusProvider = _ => "not configured",
+        };
+
+        state.ApplyConfig(WithApplications());
+
+        Assert.All(state.Apps, a => Assert.False(a.IsLive));
+    }
+
+    [Fact]
     public void A_config_with_no_applications_shows_no_boxes()
     {
         var state = new NodeStateViewModel(new NodeRuntime());

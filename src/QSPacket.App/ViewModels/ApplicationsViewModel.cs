@@ -754,7 +754,11 @@ public sealed partial class ApplicationEditRow : ObservableObject
         var row = new ApplicationEditRow
         {
             ApplNum = config.ApplNum,
-            Callsign = CorrectedCallsign(config.Callsign, nodeCall),
+            // A command-only slot has no address, and any base call other than
+            // the node's own is stale: the sysop never chose it.
+            Callsign = config.AnswersOnSsid
+                ? AlignToNodeBase(CorrectedCallsign(config.Callsign, nodeCall), nodeCall)
+                : "",
             Alias = config.Alias,
             AnswerOnSsid = config.AnswersOnSsid,
             ShowsOnMainScreen = config.ShowsOnMainScreen,
@@ -798,10 +802,32 @@ public sealed partial class ApplicationEditRow : ObservableObject
             : call;
     }
 
+    /// <summary>
+    /// Puts a callsign under the node's own base call, keeping its SSID: GB7TST-1
+    /// on a node called W4RSW-7 becomes W4RSW-1. An application is answered on
+    /// the node's callsigns, so a base left over from an earlier configuration
+    /// is an address the node no longer holds.
+    /// </summary>
+    public static string AlignToNodeBase(string callsign, string nodeCall)
+    {
+        string baseCall = BaseCall(nodeCall);
+        string call = (callsign ?? "").Trim().ToUpperInvariant();
+
+        if (baseCall.Length == 0 || call.Length == 0) return call;
+
+        int dash = call.LastIndexOf('-');
+        return dash > 0 && int.TryParse(call[(dash + 1)..], out _)
+            ? baseCall + call[dash..]
+            : baseCall;
+    }
+
     public ApplicationConfig ToConfig() => new()
     {
         ApplNum = ApplNum,
-        Callsign = Callsign.Trim().ToUpperInvariant(),
+
+        // Only a slot a station can dial carries a callsign; a command-only one
+        // is reached by typing its alias and has no address to write down.
+        Callsign = AnswerOnSsid ? Callsign.Trim().ToUpperInvariant() : "",
         Alias = Alias.Trim().ToUpperInvariant(),
         AnswersOnSsid = AnswerOnSsid,
         ShowsOnMainScreen = ShowsOnMainScreen,

@@ -248,6 +248,45 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     }
 
     /// <summary>
+    /// Brings the APPLICATION callsigns back under the node's own base call.
+    /// <para>
+    /// An application is answered on the node's callsigns, so GB7TST-1 on a node
+    /// called W4RSW-7 is an address the node does not hold. The base may be left
+    /// over from a configuration written before the node call was set, or from a
+    /// node call changed in Setup, and nothing would ever answer it. The SSID is
+    /// what the sysop actually chose, so it is kept. A command-only slot is never
+    /// dialled and gets no callsign at all.
+    /// </para>
+    /// </summary>
+    /// <returns>True when a callsign changed, so the file can be rewritten.</returns>
+    private bool NormaliseApplications()
+    {
+        bool changed = false;
+
+        foreach (var application in Config.Applications)
+        {
+            string before = application.Callsign;
+
+            application.Callsign = application.AnswersOnSsid
+                ? ApplicationEditRow.AlignToNodeBase(
+                    ApplicationEditRow.CorrectedCallsign(before, Config.NodeCall),
+                    Config.NodeCall)
+                : "";
+
+            if (!string.Equals(before, application.Callsign, StringComparison.OrdinalIgnoreCase))
+            {
+                string now = application.Callsign.Length == 0 ? "none" : application.Callsign;
+                string was = before.Length == 0 ? "none" : before;
+                AppendLine(ConsoleLineKind.Info,
+                    $"Application {application.Alias}: callsign {was} -> {now}.");
+                changed = true;
+            }
+        }
+
+        return changed;
+    }
+
+    /// <summary>
     /// Loads configuration and starts the node. A missing config is a first
     /// run, not an error: the wizard is offered instead.
     /// </summary>
@@ -257,13 +296,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
         Config = _parser.ParseFile(ConfigPath);
 
-        // A callsign left double-suffixed by an earlier version (GB7TST-7-4) is
-        // repaired on the way in: the node call already carries its own SSID, and
-        // an application's is the base call plus one suffix. Left alone, the node
-        // would never answer the station that dials the right one.
-        foreach (var application in Config.Applications)
-            application.Callsign = ApplicationEditRow.CorrectedCallsign(
-                application.Callsign, Config.NodeCall);
+        if (NormaliseApplications()) await SaveConfigAsync();
 
         _commands.UpdateConfig(Config);
         State.ApplyConfig(Config);
@@ -2032,13 +2065,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
         Config = _parser.ParseFile(ConfigPath);
 
-        // A callsign left double-suffixed by an earlier version (GB7TST-7-4) is
-        // repaired on the way in: the node call already carries its own SSID, and
-        // an application's is the base call plus one suffix. Left alone, the node
-        // would never answer the station that dials the right one.
-        foreach (var application in Config.Applications)
-            application.Callsign = ApplicationEditRow.CorrectedCallsign(
-                application.Callsign, Config.NodeCall);
+        if (NormaliseApplications()) await SaveConfigAsync();
 
         _commands.UpdateConfig(Config);
         State.ApplyConfig(Config);

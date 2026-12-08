@@ -210,6 +210,43 @@ public class ApplicationSettingsTests
         Assert.False(state.HasApps);
     }
 
+    /// <summary>
+    /// An application answers on the node's callsigns, so its base is the node's
+    /// base. A stale base from an earlier configuration is an address nothing
+    /// holds, which is how a node ends up advertising GB7TST-1 while it is called
+    /// W4RSW-7.
+    /// </summary>
+    [Fact]
+    public void AnApplicationCallsignUsesTheNodeBaseCall()
+    {
+        var (window, _) = Open("W4RSW-7");
+        var bbs = Tab(window, "BBS");
+
+        bbs.IsOn = true;
+        bbs.SelectedMode = "-1";
+
+        Assert.Equal("W4RSW-1", bbs.Slot.Callsign);
+
+        // The SSID the sysop chose is kept; only the base moves.
+        Assert.Equal("W4RSW-10", ApplicationEditRow.AlignToNodeBase("GB7TST-10", "W4RSW-7"));
+
+        // A callsign with no SSID belongs to no application slot at all, so it
+        // becomes the node's own base rather than keeping a stale one.
+        Assert.Equal("W4RSW", ApplicationEditRow.AlignToNodeBase("GB7TST", "W4RSW-7"));
+    }
+
+    [Fact]
+    public void ACommandOnlySlotWritesNoCallsign()
+    {
+        var (window, _) = Open("W4RSW-7");
+        var dx = Tab(window, "DX");
+
+        dx.IsOn = true;
+        dx.SelectedMode = ApplicationTabViewModel.CommandOnly;
+
+        Assert.Equal("", dx.Slot.ToConfig().Callsign);
+    }
+
     [Fact]
     public void ACommandOnlyApplicationShowsNoCallsign()
     {

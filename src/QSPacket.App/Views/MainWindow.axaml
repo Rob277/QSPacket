@@ -234,17 +234,22 @@
                                     <DataTemplate>
                                         <Border Classes="card" Padding="7,5" Margin="0,0,4,4">
                                             <StackPanel Spacing="1">
-                                                <TextBlock Text="{Binding Alias}"
-                                                           Foreground="{DynamicResource TextBrush}"
-                                                           FontSize="11.5" FontWeight="SemiBold"
-                                                           TextTrimming="CharacterEllipsis" />
+                                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                                    <!-- Same lamp as a port row: green when
+                                                         the application is being served. -->
+                                                    <Ellipse Grid.Column="0"
+                                                             Width="8" Height="8"
+                                                             Fill="{Binding IsLive, Converter={StaticResource StateBrush}}"
+                                                             ToolTip.Tip="{Binding Status}"
+                                                             VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding Alias}"
+                                                               Foreground="{DynamicResource TextBrush}"
+                                                               FontSize="11.5" FontWeight="SemiBold"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                </Grid>
                                                 <TextBlock Text="{Binding Callsign}"
                                                            Foreground="{DynamicResource MutedBrush}"
                                                            FontFamily="Cascadia Mono,Consolas,monospace"
-                                                           FontSize="10"
-                                                           TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Text="{Binding Status}"
-                                                           Foreground="{DynamicResource MutedBrush}"
                                                            FontSize="10"
                                                            TextTrimming="CharacterEllipsis" />
                                                 <TextBlock Text="{Binding UsersText}"
