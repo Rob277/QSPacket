@@ -109,7 +109,8 @@
                                               HorizontalAlignment="Left" MinWidth="150" />
                                     <TextBlock Classes="hint"
                                                Text="Command only keeps the application off the air; stations type its alias at the node prompt. Choosing a suffix makes the node answer on that callsign." />
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <StackPanel Orientation="Horizontal" Spacing="6"
+                                                IsVisible="{Binding ShowsCallsign}">
                                         <TextBlock Text="Callsign" FontSize="11"
                                                    Foreground="{DynamicResource MutedBrush}"
                                                    VerticalAlignment="Center" />
@@ -120,6 +121,10 @@
                                                    VerticalAlignment="Center" />
                                     </StackPanel>
                                 </StackPanel>
+
+                                <CheckBox Content="Show a button on the main screen"
+                                          IsChecked="{Binding Slot.ShowsOnMainScreen, Mode=TwoWay}"
+                                          ToolTip.Tip="Whether this application appears in the app bar on the main window. It is still offered on air and at the node prompt either way." />
 
                                 <StackPanel Spacing="3">
                                     <TextBlock Text="Alias" FontSize="12"

@@ -98,8 +98,8 @@ public class NodeCommandServerTests : IAsyncDisposable
     {
         _config.Applications.Add(new ApplicationConfig
         {
-            // No callsign: command-only slots need none, and the banner must
-            // name something the station can recognise.
+            // No callsign: command-only slots need none, and the banner names
+            // the application rather than inventing an address.
             ApplNum = 5, Alias = "INFO", AnswersOnSsid = false,
         });
 
@@ -107,7 +107,7 @@ public class NodeCommandServerTests : IAsyncDisposable
 
         string page = await SendAsync("INFO");
 
-        Assert.Contains("*** INFO at GB7TST ***", page);
+        Assert.Contains("*** INFO ***", page);
 
         // The node's own information page lists the routing table; the
         // application's page does not, so this tells them apart.
@@ -126,7 +126,10 @@ public class NodeCommandServerTests : IAsyncDisposable
 
         string page = await SendAsync("HELP");
 
-        Assert.Contains("*** HELP at GB7TST-8 ***", page);
+        // A command-only slot has no callsign on the air, so the banner names
+        // the application and invents no address.
+        Assert.Contains("*** HELP ***", page);
+        Assert.DoesNotContain("GB7TST-8", page);
         Assert.Contains("This is HELP", page);
     }
 
@@ -142,7 +145,8 @@ public class NodeCommandServerTests : IAsyncDisposable
 
         string page = await SendAsync("SYSOP");
 
-        Assert.Contains("*** SYSOP at GB7TST-3 ***", page);
+        Assert.Contains("*** SYSOP ***", page);
+        Assert.DoesNotContain("GB7TST-3", page);
         Assert.Contains("Messages for the sysop", page);
     }
 
@@ -304,7 +308,19 @@ public class NodeCommandServerTests : IAsyncDisposable
             string entry = await SendAsync("RMS");
             Assert.Contains("*** RMS at GB7TST-10 ***", entry);
 
-            string reply = await SendAsync("TEST", settleMs: 8000);
+            await SendAsync("TEST", settleMs: 8000);
+
+            // Same shape as RMS TEST from the node prompt: the session takes
+            // several AX.25 exchanges, so wait for the verdict instead of
+            // reading the buffer once and calling a slow link a failure.
+            await TestWait.UntilAsync(
+                () => Reply().Contains("Dialling GB7TST-10 over loopback", StringComparison.Ordinal)
+                   && Reply().Contains("Result: PASS", StringComparison.Ordinal),
+                "the loopback RMS test started inside RMS to report its verdict",
+                TimeSpan.FromSeconds(20),
+                Reply);
+
+            string reply = Reply();
 
             Assert.Contains("Dialling GB7TST-10 over loopback", reply);
             Assert.Contains("Result: PASS", reply);

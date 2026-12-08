@@ -347,7 +347,9 @@ public sealed partial class NodeStateViewModel : ObservableObject
     {
         Reconcile(
             Apps,
-            _applications.Select(a => new AppRow(
+            // Only the applications the sysop asked to see get a button; the
+            // rest still answer on air and at the prompt.
+            _applications.Where(a => a.ShowsOnMainScreen).Select(a => new AppRow(
                 a.ApplNum,
                 a.Alias,
                 a.Callsign,

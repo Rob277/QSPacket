@@ -1329,6 +1329,15 @@ public sealed class ConfigParser
                 continue;
             }
 
+            // NOBUTTON keeps the application off the main screen's app bar.
+            // The default is to show it, so only the exception is written.
+            if (field.Equals("NOBUTTON", StringComparison.OrdinalIgnoreCase) ||
+                field.Equals("HIDDEN", StringComparison.OrdinalIgnoreCase))
+            {
+                app.ShowsOnMainScreen = false;
+                continue;
+            }
+
             app.Diagnostics.Add(new ConfigDiagnostic(
                 DiagnosticSeverity.Info,
                 $"Unrecognised APPLICATION field ignored: {field}",
@@ -1354,6 +1363,7 @@ public sealed class ConfigParser
         var sb = new StringBuilder($"APPLICATION {app.ApplNum},{app.Callsign},{app.Alias}");
         if (app.Quality is { } quality) sb.Append(',').Append(quality);
         if (!app.AnswersOnSsid) sb.Append(",NODEONLY");
+        if (!app.ShowsOnMainScreen) sb.Append(",NOBUTTON");
         return sb.ToString();
     }
 

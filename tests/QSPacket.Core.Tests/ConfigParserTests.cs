@@ -79,6 +79,36 @@ public class ConfigParserTests
         Assert.Contains(config.Diagnostics, d => d.Message.Contains("listed twice"));
     }
 
+    /// <summary>
+    /// NOBUTTON keeps an application off the main screen without changing how
+    /// stations reach it. Both facts have to survive a round trip, or turning
+    /// the button off would also take the application off the air.
+    /// </summary>
+    [Fact]
+    public void NoButton_KeepsAnApplicationOffTheMainScreenOnly()
+    {
+        var config = _parser.Parse("""
+            NODECALL=GB7TST-7
+            APPLICATION 1,GB7TST-1,BBS
+            APPLICATION 2,GB7TST-2,CHAT,NOBUTTON
+            APPLICATION 3,,INFO,NODEONLY,NOBUTTON
+            """);
+
+        Assert.True(config.Applications[0].ShowsOnMainScreen);
+
+        Assert.False(config.Applications[1].ShowsOnMainScreen);
+        Assert.True(config.Applications[1].AnswersOnSsid);
+
+        Assert.False(config.Applications[2].ShowsOnMainScreen);
+        Assert.False(config.Applications[2].AnswersOnSsid);
+
+        var reloaded = _parser.Parse(_parser.Serialize(config));
+
+        Assert.Equal(
+            config.Applications.Select(a => (a.Callsign, a.Alias, a.AnswersOnSsid, a.ShowsOnMainScreen)),
+            reloaded.Applications.Select(a => (a.Callsign, a.Alias, a.AnswersOnSsid, a.ShowsOnMainScreen)));
+    }
+
     [Fact]
     public void Fx25TransmitSetting_RoundTrips()
     {

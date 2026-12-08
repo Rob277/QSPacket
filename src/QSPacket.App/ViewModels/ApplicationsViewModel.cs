@@ -22,7 +22,6 @@ public sealed partial class ApplicationsViewModel : ObservableObject
     public ApplicationsViewModel(MainWindowViewModel main)
     {
         _main = main;
-        NodeCall = main.Config.NodeCall;
 
         LoadInfoPage();
 
@@ -165,8 +164,8 @@ public sealed partial class ApplicationsViewModel : ObservableObject
 
     public bool HasSaveError => SaveError.Length > 0;
 
-    /// <summary>The callsign the node answers on, used to build application callsigns.</summary>
-    public string NodeCall { get; }
+    /// <summary>The callsign the node answers on, read live from the configuration.</summary>
+    public string NodeCall => _main.Config.NodeCall;
 
     public string ConfigPath => _main.ConfigPath;
 
@@ -394,8 +393,12 @@ public sealed partial class ApplicationTabViewModel : ObservableObject
 
         Slot.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName is nameof(ApplicationEditRow.Callsign) or nameof(ApplicationEditRow.AnswerOnSsid))
+            if (e.PropertyName is nameof(ApplicationEditRow.Callsign) or
+            nameof(ApplicationEditRow.AnswerOnSsid))
+            {
                 SyncMode();
+                OnPropertyChanged(nameof(ShowsCallsign));
+            }
 
             Refresh();
         };
@@ -487,6 +490,13 @@ public sealed partial class ApplicationTabViewModel : ObservableObject
 
     /// <summary>True while the application is on; a switched-off tab's panel is dimmed.</summary>
     public bool IsEditable => IsOn || IsNode;
+
+    /// <summary>
+    /// True when this application has a callsign on the air. A command-only
+    /// application has none, so its panel must not show one: an SSID nothing
+    /// answers on is worse than a blank, because a sysop will try to dial it.
+    /// </summary>
+    public bool ShowsCallsign => !IsNode && Slot.AnswerOnSsid;
 
     /// <summary>Set by the window, so WX can send the sysop to the locator.</summary>
     public Action<string>? OpenSetupSection { get; set; }
@@ -635,6 +645,7 @@ public sealed partial class ApplicationTabViewModel : ObservableObject
         OnPropertyChanged(nameof(MenuNote));
         OnPropertyChanged(nameof(Summary));
         OnPropertyChanged(nameof(IsEditable));
+        OnPropertyChanged(nameof(ShowsCallsign));
         OnPropertyChanged(nameof(SetupLinkLabel));
         OnPropertyChanged(nameof(ShowsSetupLink));
     }
@@ -708,6 +719,13 @@ public sealed partial class ApplicationEditRow : ObservableObject
     /// </summary>
     [ObservableProperty] private bool _answerOnSsid = true;
 
+    /// <summary>
+    /// True when the application gets a button on the main screen's app bar.
+    /// Independent of whether it answers on air: a sysop may offer an
+    /// application without wanting it in their own shortcut row.
+    /// </summary>
+    [ObservableProperty] private bool _showsOnMainScreen = true;
+
     /// <summary>The node call this row builds its suggested callsign from.</summary>
     private string _nodeCall = "";
 
@@ -739,6 +757,7 @@ public sealed partial class ApplicationEditRow : ObservableObject
             Callsign = CorrectedCallsign(config.Callsign, nodeCall),
             Alias = config.Alias,
             AnswerOnSsid = config.AnswersOnSsid,
+            ShowsOnMainScreen = config.ShowsOnMainScreen,
         };
 
         row._nodeCall = nodeCall;
@@ -785,6 +804,7 @@ public sealed partial class ApplicationEditRow : ObservableObject
         Callsign = Callsign.Trim().ToUpperInvariant(),
         Alias = Alias.Trim().ToUpperInvariant(),
         AnswersOnSsid = AnswerOnSsid,
+        ShowsOnMainScreen = ShowsOnMainScreen,
     };
 
     /// <summary>

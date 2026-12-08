@@ -55,9 +55,13 @@ public sealed partial class NodeCommandServer
 
         // A command-only slot may have no callsign of its own. Naming the node
         // then is honest: the station reached the application through it.
-        string at = application.Callsign.Trim().ToUpperInvariant() is { Length: > 0 } call
-            ? call
-            : _runtime.Identity.NodeCall;
+        // A command-only application has no callsign on the air. Naming one
+        // would invent an address a station could dial and never reach, so the
+        // banner says only what it is. A station that reached it by typing its
+        // alias can see the node's own call in the prompt below.
+        string at = application.AnswersOnSsid
+            ? application.Callsign.Trim().ToUpperInvariant()
+            : "";
 
         Send(context, "");
         Send(context, at.Length > 0 ? $"*** {context.App} at {at} ***" : $"*** {context.App} ***");

@@ -187,6 +187,60 @@ public class ApplicationSettingsTests
     }
 
     [Fact]
+    public async Task AButtonCanBeTurnedOffForTheMainScreenOnly()
+    {
+        var (window, main) = Open();
+        var bbs = Tab(window, "BBS");
+
+        bbs.IsOn = true;
+        bbs.Slot.ShowsOnMainScreen = false;
+
+        window.Apply();
+        await main.SaveConfigAsync();
+
+        // The application is still offered; only its shortcut is gone.
+        var saved = Assert.Single(main.Config.Applications);
+        Assert.Equal("BBS", saved.Alias);
+        Assert.False(saved.ShowsOnMainScreen);
+
+        var state = new NodeStateViewModel(new Core.Node.NodeRuntime());
+        state.ApplyConfig(main.Config);
+
+        Assert.Empty(state.Apps);
+        Assert.False(state.HasApps);
+    }
+
+    [Fact]
+    public void ACommandOnlyApplicationShowsNoCallsign()
+    {
+        var (window, _main) = Open();
+        var info = Tab(window, "INFO");
+
+        // Command only: nothing answers on a suffix, so none is shown.
+        info.SelectedMode = ApplicationTabViewModel.CommandOnly;
+
+        Assert.False(info.ShowsCallsign);
+
+        info.SelectedMode = "-5";
+        Assert.True(info.ShowsCallsign);
+        Assert.EndsWith("-5", info.Slot.Callsign);
+    }
+
+    [Fact]
+    public void TheNodeCallFollowsTheConfiguration()
+    {
+        var (window, main) = Open("GB7OLD");
+
+        Assert.Equal("GB7OLD", window.NodeCall);
+
+        // Setup saves and the host replaces the configuration object. The
+        // window was opened against the old one, and must not keep quoting it.
+        main.Config.NodeCall = "GB7NEW";
+
+        Assert.Equal("GB7NEW", window.NodeCall);
+    }
+
+    [Fact]
     public void AConfigChangeIsReadBackIntoThePanels()
     {
         var (window, main) = Open();

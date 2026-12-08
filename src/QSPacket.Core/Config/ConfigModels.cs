@@ -238,13 +238,21 @@ public sealed class ApplicationConfig
     /// </summary>
     public bool AnswersOnSsid { get; set; } = true;
 
+    /// <summary>
+    /// True when this application gets a button on the main screen's app bar.
+    /// False keeps it out of the way of a sysop who offers it on the air but does
+    /// not want it in their own shortcut row.
+    /// </summary>
+    public bool ShowsOnMainScreen { get; set; } = true;
+
     public List<RawLine> PreservedLines { get; set; } = [];
     public List<ConfigDiagnostic> Diagnostics { get; set; } = [];
 
     public override string ToString() =>
         $"APPLICATION {ApplNum},{Callsign},{Alias}" +
         (Quality is { } quality ? $",{quality}" : "") +
-        (AnswersOnSsid ? "" : ",NODEONLY");
+        (AnswersOnSsid ? "" : ",NODEONLY") +
+        (ShowsOnMainScreen ? "" : ",NOBUTTON");
 }
 
 /// <summary>
