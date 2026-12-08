@@ -27,14 +27,27 @@ namespace QSPacket.App.Tests;
 /// </summary>
 public sealed class SetupMenuWindowTests
 {
-    private static readonly HeadlessUnitTestSession Session =
-        HeadlessUnitTestSession.StartNew(typeof(TestAppBuilder));
+    /// <summary>
+    /// Runs one test body in its own headless Avalonia session.
+    /// <para>
+    /// A session shared across the class kept its dispatcher, application and
+    /// windows alive between tests, and a window left behind by an earlier test
+    /// surfaced later as a cross-thread ownership error that only appeared in a
+    /// full run. Starting and disposing a session per test keeps each one on
+    /// its own thread with nothing carried over.
+    /// </para>
+    /// </summary>
+    private static async Task RunUi(Func<Task> body)
+    {
+        using var session = HeadlessUnitTestSession.StartNew(typeof(TestAppBuilder));
+        await session.Dispatch(body, CancellationToken.None);
+    }
 
     private static string NewRoot() =>
         Path.Combine(Path.GetTempPath(), "qspacket-models-ui-" + Guid.NewGuid().ToString("N"));
 
     [Fact]
-    public Task TheCatalogueReachesTheScreen() => Session.Dispatch(async () =>
+    public Task TheCatalogueReachesTheScreen() => RunUi(async () =>
     {
         string root = NewRoot();
 
@@ -83,10 +96,10 @@ public sealed class SetupMenuWindowTests
         {
             if (Directory.Exists(root)) Directory.Delete(root, true);
         }
-    }, CancellationToken.None);
+    });
 
     [Fact]
-    public Task AnInstalledModelLosesItsInstallButton() => Session.Dispatch(async () =>
+    public Task AnInstalledModelLosesItsInstallButton() => RunUi(async () =>
     {
         string root = NewRoot();
 
@@ -120,10 +133,10 @@ public sealed class SetupMenuWindowTests
         {
             if (Directory.Exists(root)) Directory.Delete(root, true);
         }
-    }, CancellationToken.None);
+    });
 
     [Fact]
-    public Task TheSelectedTabIsHighlightedInsteadOfUnderlined() => Session.Dispatch(async () =>
+    public Task TheSelectedTabIsHighlightedInsteadOfUnderlined() => RunUi(async () =>
     {
         string root = NewRoot();
 
@@ -165,14 +178,14 @@ public sealed class SetupMenuWindowTests
         {
             if (Directory.Exists(root)) Directory.Delete(root, true);
         }
-    }, CancellationToken.None);
+    });
 
     /// <summary>
     /// The Theme tab repaints the window it is open in: the palette goes into the
     /// application's resources, and every colour on screen reads from there.
     /// </summary>
     [Fact]
-    public Task TheThemeEditorRepaintsTheOpenWindow() => Session.Dispatch(async () =>
+    public Task TheThemeEditorRepaintsTheOpenWindow() => RunUi(async () =>
     {
         string root = NewRoot();
 
@@ -238,7 +251,7 @@ public sealed class SetupMenuWindowTests
         {
             if (Directory.Exists(root)) Directory.Delete(root, true);
         }
-    }, CancellationToken.None);
+    });
 
     /// <summary>Shows the setup menu with the Models tab selected, as a sysop would see it.</summary>
     private static (SetupMenuWindow Window, MainWindowViewModel Main) ShowModelsTab(string configPath) =>

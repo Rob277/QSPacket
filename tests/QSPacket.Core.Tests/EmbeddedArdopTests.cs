@@ -79,7 +79,10 @@ public class EmbeddedArdopTests : IAsyncLifetime
 
         await host.WriteDataAsync(new byte[] { 1, 2, 3, 4 });
 
-        DateTime deadline = DateTime.UtcNow.AddSeconds(5);
+        // The modem consumes data on its own thread and the engine is slow to
+        // start under a loaded test run, so the wait is generous: the assertion
+        // below is what must hold, not how quickly the machine gets there.
+        DateTime deadline = DateTime.UtcNow.AddSeconds(20);
         while (modem.Tnc.Engine.OutboundCount < 4 && DateTime.UtcNow < deadline)
             await Task.Delay(50);
 
