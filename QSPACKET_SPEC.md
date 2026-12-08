@@ -114,11 +114,14 @@ order inverts:
   decodes FX.25 received without any setting. This is Dire Wolf's implementation,
   not ours, and applies only to soundcard ports.
 - **ROSE/X.25.** No library. Rarely deployed; low priority.
-- **APRS-IS gateway, internet gateway, node map, SNMP, telnet server.**
-  `APRSISGATE`, `INTERNETGATEWAY`, `NODEMAP`, `SNMP` and `TELNET` are parsed and
-  written back, but no service acts on them. Setup disables the switches and
-  labels them unimplemented, and the parser adds a warning when a configuration
-  sets one, so a saved switch is never mistaken for a running service.
+- **Internet gateway (TCP/IP over AX.25).** `INTERNETGATEWAY` is parsed and
+  written back, but no service acts on it. Setup disables the switch and the
+  parser adds a warning when a configuration sets it, so a saved switch is
+  never mistaken for a running service.
+- **APRS-IS, node map, SNMP and telnet.** Implemented. APRS is gated on one
+  named radio port with loop suppression; the node map uses BPQ's UDP AX.25
+  report; SNMP is a read-only v1 agent over MIB-II; the telnet console offers
+  the node prompt and leaves privilege to `PASSWORD`.
 - **The callsign/licence database.** Not a protocol concern; see §7.
 - **The LLM assistant.** See §6.
 

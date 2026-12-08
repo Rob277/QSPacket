@@ -267,8 +267,8 @@ public sealed class QspacketConfig
     // node is silent on the network until its operator decides otherwise.
 
     /// <summary>
-    /// APRS-IS internet gateway. Reserved: parsed and written back, but no
-    /// service reads it yet, and Setup shows it switched off.
+    /// APRS-IS gateway: gates APRS traffic between <see cref="AprsRfPort"/> and
+    /// the APRS-IS server. Off by default like every other bridge.
     /// </summary>
     public bool AprsIsGateEnabled { get; set; }
 
@@ -414,10 +414,58 @@ public sealed class QspacketConfig
     public bool AxipUdpEnabled { get; set; }
 
     /// <summary>
-    /// Telnet server for sysop access. Reserved: parsed and written back, but no
-    /// listener reads it yet.
+    /// Telnet console: the node prompt over TCP, for a sysop or a station with
+    /// no radio. Off by default like every other bridge.
     /// </summary>
     public bool TelnetEnabled { get; set; }
+
+    /// <summary>TCP port for the telnet console. Zero keeps the listener off.</summary>
+    public int TelnetPort { get; set; }
+
+    /// <summary>
+    /// Address the console binds to. Loopback by default: an exposed node
+    /// prompt is an open door, and opening it is a decision.
+    /// </summary>
+    public string TelnetBind { get; set; } = "127.0.0.1";
+
+    /// <summary>APRS-IS server the gateway connects to.</summary>
+    public string AprsIsHost { get; set; } = "rotate.aprs2.net";
+
+    /// <summary>APRS-IS port. 14580 is the filtered feed every server offers.</summary>
+    public int AprsIsPort { get; set; } = 14580;
+
+    /// <summary>Optional APRS-IS server-side filter, e.g. r/51.5/-0.1/200.</summary>
+    public string AprsIsFilter { get; set; } = "";
+
+    /// <summary>
+    /// The radio port APRS is gated on. Zero leaves the gateway with nowhere to
+    /// put a packet, which the startup log says rather than silently dropping.
+    /// </summary>
+    public int AprsRfPort { get; set; }
+
+    /// <summary>Node map server host. BPQ reports to update.g8bpq.net.</summary>
+    public string NodeMapServer { get; set; } = "update.g8bpq.net";
+
+    /// <summary>Node map UDP port. BPQ's map listens on 81.</summary>
+    public int NodeMapPort { get; set; } = 81;
+
+    /// <summary>
+    /// Minutes between node map reports. BPQ reports every 15 minutes; a node
+    /// that reports faster is making itself a nuisance for no benefit.
+    /// </summary>
+    public int NodeMapIntervalMinutes { get; set; } = 15;
+
+    /// <summary>SNMP agent UDP port. 161 is the standard one.</summary>
+    public int SnmpPort { get; set; } = 161;
+
+    /// <summary>Address the SNMP agent binds to. Loopback by default.</summary>
+    public string SnmpBind { get; set; } = "127.0.0.1";
+
+    /// <summary>
+    /// SNMP read community. Empty is refused at startup: an agent that answers
+    /// anyone is a counters leak, not a monitoring service.
+    /// </summary>
+    public string SnmpCommunity { get; set; } = "public";
 
     // ------------------------------------------------------ NET/ROM behaviour
 

@@ -245,6 +245,13 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
         /// <summary>The station this one is talking to, inside the TALK application.</summary>
         public string? TalkPartner { get; set; }
 
+        /// <summary>
+        /// Where replies go when the station is not on a radio: a telnet
+        /// console. Null on an AX.25 session, which leaves through
+        /// SessionManager as it always has, so the radio path is unchanged.
+        /// </summary>
+        public Action<string>? TextSink { get; set; }
+
 
     }
 
@@ -2356,6 +2363,69 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
     /// client can wait for.
     /// </para>
     /// </summary>
+    // ----------------------------------------------------------- telnet console
+
+    /// <summary>
+    /// Attaches a caller who arrived on the telnet listener, so the node prompt,
+    /// the BBS, the chat room and the text applications all answer as they do
+    /// on the air.
+    /// <para>
+    /// The caller gets a synthetic port number: node state is keyed by (port,
+    /// callsign), and a console user must never be confused with a station that
+    /// happens to share the callsign on a radio port.
+    /// </para>
+    /// </summary>
+    public void AttachTextStation(int portNum, string callsign, Action<string> send)
+    {
+        var context = GetOrCreateContext(portNum, callsign);
+        context.TextSink = send;
+
+        Logged?.Invoke(this, new ServerLogEventArgs
+        {
+            Callsign = callsign,
+            PortNum = portNum,
+            Message = "logged in to the telnet console",
+        });
+
+        GreetStation(portNum, callsign);
+    }
+
+    /// <summary>
+    /// Forgets a console caller. Nothing is sent: the socket has already gone,
+    /// and a node that keeps typing into a closed connection only queues work.
+    /// <para>
+    /// A console produces no AX.25 session close, so this is its only chance to
+    /// tidy up. It does what <see cref="OnSessionClosed"/> does, or a caller who
+    /// shuts the window would stay in the chat room for ever: the room would
+    /// keep a member who can never answer, and every line said would be written
+    /// into a dead socket.
+    /// </para>
+    /// </summary>
+    public void DetachTextStation(int portNum, string callsign)
+    {
+        Llm?.ClearHistory(callsign);
+
+        bool wasChatting;
+
+        lock (_gate)
+        {
+            var key = _stations.Keys.FirstOrDefault(k =>
+                k.PortNum == portNum &&
+                k.Callsign.Equals(callsign, StringComparison.OrdinalIgnoreCase));
+
+            wasChatting = key.Callsign is not null &&
+                          _stations[key].Mode == StationMode.Chat;
+
+            if (key.Callsign is not null) _stations.Remove(key);
+
+            _buffers.Remove((portNum, callsign));
+            _pending.Remove(callsign);
+        }
+
+        // The same farewell a station gets when it types B or its link drops.
+        if (wasChatting) AnnounceChatLeft(callsign);
+    }
+
     // ------------------------------------------------------- NET/ROM circuits
 
     /// <summary>
@@ -2429,6 +2499,28 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
     /// </summary>
     private void WriteTo(StationContext context, string text)
     {
+        if (context.TextSink is { } sink)
+        {
+            // A console can close between a station's last line and our reply.
+            // That is an ordinary end of session, not a fault, and it must not
+            // throw the command handler off its feet.
+            try
+            {
+                sink(text);
+            }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
+            {
+                Logged?.Invoke(this, new ServerLogEventArgs
+                {
+                    Callsign = context.Callsign,
+                    PortNum = context.PortNum,
+                    Message = $"reply dropped: the console has gone ({ex.GetType().Name})",
+                });
+            }
+
+            return;
+        }
+
         if (context.Circuit is { } circuit)
         {
             // A circuit can close between a station's last line and our reply.

@@ -49,8 +49,23 @@ public sealed class ConfigParser
             ["LOCATOR"] = (c, v, _) => c.Locator = v,
             ["MAPCOMMENT"] = (c, v, _) => c.MapComment = v,
 
-            ["APRSISGATE"] = (c, v, line) =>
-                c.AprsIsGateEnabled = ReservedSwitch(c, "APRSISGATE", ParseBool(v), line, v),
+            ["APRSISGATE"] = (c, v, _) => c.AprsIsGateEnabled = ParseBool(v),
+            ["APRSISHOST"] = (c, v, _) => c.AprsIsHost = v.Trim(),
+            ["APRSISNETPORT"] = (c, v, line) =>
+            {
+                if (int.TryParse(v, out int port) && port is > 0 and <= 65535) c.AprsIsPort = port;
+                else c.Diagnostics.Add(new ConfigDiagnostic(
+                    DiagnosticSeverity.Warning, $"Invalid APRSISNETPORT: {v}", line, v));
+            },
+            ["APRSISFILTER"] = (c, v, _) => c.AprsIsFilter = v.Trim(),
+            ["APRSISRFPORT"] = (c, v, line) =>
+            {
+                // Zero is the honest default: a gateway with no port to gate on
+                // is not gating anything, and the startup log says so.
+                if (int.TryParse(v, out int port) && port is >= 0 and <= 64) c.AprsRfPort = port;
+                else c.Diagnostics.Add(new ConfigDiagnostic(
+                    DiagnosticSeverity.Warning, $"Invalid APRSISRFPORT: {v}", line, v));
+            },
             ["INTERNETGATEWAY"] = (c, v, line) =>
                 c.InternetGatewayEnabled = ReservedSwitch(c, "INTERNETGATEWAY", ParseBool(v), line, v),
             ["WINLINKRMS"] = (c, v, _) => c.WinlinkRmsEnabled = ParseBool(v),
@@ -142,13 +157,40 @@ public sealed class ConfigParser
             },
             ["ARDOPPTTPORT"] = (c, v, _) => c.ArdopPttPort = v.Trim(),
             ["ARDOPGRID"] = (c, v, _) => c.ArdopGrid = v.Trim().ToUpperInvariant(),
-            ["NODEMAP"] = (c, v, line) =>
-                c.NodeMapEnabled = ReservedSwitch(c, "NODEMAP", ParseBool(v), line, v),
-            ["SNMP"] = (c, v, line) =>
-                c.SnmpEnabled = ReservedSwitch(c, "SNMP", ParseBool(v), line, v),
+            ["NODEMAP"] = (c, v, _) => c.NodeMapEnabled = ParseBool(v),
+            ["NODEMAPSERVER"] = (c, v, _) => c.NodeMapServer = v.Trim(),
+            ["NODEMAPPORT"] = (c, v, line) =>
+            {
+                if (int.TryParse(v, out int port) && port is > 0 and <= 65535) c.NodeMapPort = port;
+                else c.Diagnostics.Add(new ConfigDiagnostic(
+                    DiagnosticSeverity.Warning, $"Invalid NODEMAPPORT: {v}", line, v));
+            },
+            ["NODEMAPINTERVAL"] = (c, v, line) =>
+            {
+                if (int.TryParse(v, out int minutes) && minutes is >= 1 and <= 1440)
+                    c.NodeMapIntervalMinutes = minutes;
+                else c.Diagnostics.Add(new ConfigDiagnostic(
+                    DiagnosticSeverity.Warning,
+                    $"Invalid NODEMAPINTERVAL: {v}. Use minutes between 1 and 1440.", line, v));
+            },
+            ["SNMP"] = (c, v, _) => c.SnmpEnabled = ParseBool(v),
+            ["SNMPPORT"] = (c, v, line) =>
+            {
+                if (int.TryParse(v, out int port) && port is > 0 and <= 65535) c.SnmpPort = port;
+                else c.Diagnostics.Add(new ConfigDiagnostic(
+                    DiagnosticSeverity.Warning, $"Invalid SNMPPORT: {v}", line, v));
+            },
+            ["SNMPBIND"] = (c, v, _) => c.SnmpBind = v.Trim(),
+            ["SNMPCOMMUNITY"] = (c, v, _) => c.SnmpCommunity = v.Trim(),
             ["AXIPUDP"] = (c, v, _) => c.AxipUdpEnabled = ParseBool(v),
-            ["TELNET"] = (c, v, line) =>
-                c.TelnetEnabled = ReservedSwitch(c, "TELNET", ParseBool(v), line, v),
+            ["TELNET"] = (c, v, _) => c.TelnetEnabled = ParseBool(v),
+            ["TELNETPORT"] = (c, v, line) =>
+            {
+                if (int.TryParse(v, out int port) && port is >= 0 and <= 65535) c.TelnetPort = port;
+                else c.Diagnostics.Add(new ConfigDiagnostic(
+                    DiagnosticSeverity.Warning, $"Invalid TELNETPORT: {v}", line, v));
+            },
+            ["TELNETBIND"] = (c, v, _) => c.TelnetBind = v.Trim(),
 
             ["NETROMONHF"] = (c, v, _) => c.NetRomOnHfEnabled = ParseBool(v),
             ["NODESINTERVAL"] = (c, v, line) =>
@@ -733,6 +775,12 @@ public sealed class ConfigParser
 
         sb.Append("; --- Network bridges (all off by default: pure RF) ---").Append(nl);
         sb.Append($"APRSISGATE={Bool(config.AprsIsGateEnabled)}").Append(nl);
+        sb.Append($"APRSISHOST={config.AprsIsHost}").Append(nl);
+        sb.Append($"APRSISNETPORT={config.AprsIsPort}").Append(nl);
+        if (config.AprsIsFilter.Length > 0)
+            sb.Append($"APRSISFILTER={config.AprsIsFilter}").Append(nl);
+        if (config.AprsRfPort > 0)
+            sb.Append($"APRSISRFPORT={config.AprsRfPort}").Append(nl);
         sb.Append($"INTERNETGATEWAY={Bool(config.InternetGatewayEnabled)}").Append(nl);
         sb.Append($"WINLINKRMS={Bool(config.WinlinkRmsEnabled)}").Append(nl);
         sb.Append($"DXCLUSTER={Bool(config.DxClusterEnabled)}").Append(nl);
@@ -755,9 +803,17 @@ public sealed class ConfigParser
                 sb.Append($"RMSTELNETPASSWORD={config.RmsTelnetPassword}").Append(nl);
         }
         sb.Append($"NODEMAP={Bool(config.NodeMapEnabled)}").Append(nl);
+        sb.Append($"NODEMAPSERVER={config.NodeMapServer}").Append(nl);
+        sb.Append($"NODEMAPPORT={config.NodeMapPort}").Append(nl);
+        sb.Append($"NODEMAPINTERVAL={config.NodeMapIntervalMinutes}").Append(nl);
         sb.Append($"SNMP={Bool(config.SnmpEnabled)}").Append(nl);
+        sb.Append($"SNMPPORT={config.SnmpPort}").Append(nl);
+        sb.Append($"SNMPBIND={config.SnmpBind}").Append(nl);
+        sb.Append($"SNMPCOMMUNITY={config.SnmpCommunity}").Append(nl);
         sb.Append($"AXIPUDP={Bool(config.AxipUdpEnabled)}").Append(nl);
         sb.Append($"TELNET={Bool(config.TelnetEnabled)}").Append(nl);
+        sb.Append($"TELNETPORT={config.TelnetPort}").Append(nl);
+        sb.Append($"TELNETBIND={config.TelnetBind}").Append(nl);
 
         if (config.ArdopEnabled)
         {

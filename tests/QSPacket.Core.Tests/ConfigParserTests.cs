@@ -475,21 +475,34 @@ public class ConfigParserTests
     /// A reserved bridge must not look live just because the configuration
     /// carries it. The value is kept and written back - an older configuration
     /// loses nothing - but the node says at load time that nothing acts on it.
+    /// The internet gateway is the only one left in this state.
+    /// </summary>
+    [Fact]
+    public void AReservedBridge_IsKept_ButWarnedAbout()
+    {
+        var config = _parser.Parse("INTERNETGATEWAY=1");
+
+        Assert.Contains(config.Diagnostics, d =>
+            d.Severity == DiagnosticSeverity.Warning && d.Message.Contains("INTERNETGATEWAY"));
+
+        Assert.Contains("INTERNETGATEWAY=1", _parser.Serialize(config));
+    }
+
+    /// <summary>
+    /// The services that now exist must load without a warning, or a sysop is
+    /// told their working gateway is unimplemented.
     /// </summary>
     [Theory]
     [InlineData("APRSISGATE")]
-    [InlineData("INTERNETGATEWAY")]
     [InlineData("NODEMAP")]
     [InlineData("SNMP")]
     [InlineData("TELNET")]
-    public void AReservedBridge_IsKept_ButWarnedAbout(string directive)
+    public void AnImplementedBridge_LoadsWithoutAWarning(string directive)
     {
         var config = _parser.Parse($"{directive}=1");
 
-        Assert.Contains(config.Diagnostics, d =>
+        Assert.DoesNotContain(config.Diagnostics, d =>
             d.Severity == DiagnosticSeverity.Warning && d.Message.Contains(directive));
-
-        Assert.Contains($"{directive}=1", _parser.Serialize(config));
     }
 
     /// <summary>
@@ -499,9 +512,9 @@ public class ConfigParserTests
     [Fact]
     public void AReservedBridge_LeftOff_IsSilent()
     {
-        var config = _parser.Parse("APRSISGATE=0");
+        var config = _parser.Parse("INTERNETGATEWAY=0");
 
-        Assert.DoesNotContain(config.Diagnostics, d => d.Message.Contains("APRSISGATE"));
+        Assert.DoesNotContain(config.Diagnostics, d => d.Message.Contains("INTERNETGATEWAY"));
     }
 
     // --------------------------------------------------------------------- ports

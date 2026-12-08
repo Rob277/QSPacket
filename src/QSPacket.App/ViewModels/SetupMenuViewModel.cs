@@ -71,6 +71,18 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         Snmp = _working.SnmpEnabled;
         AxipUdp = _working.AxipUdpEnabled;
         Telnet = _working.TelnetEnabled;
+        TelnetPort = _working.TelnetPort > 0 ? _working.TelnetPort.ToString() : "";
+        TelnetBind = _working.TelnetBind;
+        AprsIsHost = _working.AprsIsHost;
+        AprsIsPort = _working.AprsIsPort.ToString();
+        AprsIsFilter = _working.AprsIsFilter;
+        AprsRfPort = _working.AprsRfPort > 0 ? _working.AprsRfPort.ToString() : "";
+        NodeMapServer = _working.NodeMapServer;
+        NodeMapPort = _working.NodeMapPort.ToString();
+        NodeMapInterval = _working.NodeMapIntervalMinutes.ToString();
+        SnmpPort = _working.SnmpPort.ToString();
+        SnmpBind = _working.SnmpBind;
+        SnmpCommunity = _working.SnmpCommunity;
         NetRomOnHf = _working.NetRomOnHfEnabled;
 
         LlmEnabled = _working.LlmEnabled;
@@ -195,6 +207,42 @@ public sealed partial class SetupMenuViewModel : ObservableObject
 
     /// <summary>Password Pat's telnet handshake expects, empty for any caller.</summary>
     [ObservableProperty] private string _rmsTelnetPassword = "";
+
+    /// <summary>TCP port for the telnet console, empty or 0 for off.</summary>
+    [ObservableProperty] private string _telnetPort = "";
+
+    /// <summary>Address the telnet console binds to.</summary>
+    [ObservableProperty] private string _telnetBind = "127.0.0.1";
+
+    /// <summary>APRS-IS server the gateway logs in to.</summary>
+    [ObservableProperty] private string _aprsIsHost = "rotate.aprs2.net";
+
+    /// <summary>APRS-IS server port.</summary>
+    [ObservableProperty] private string _aprsIsPort = "14580";
+
+    /// <summary>Optional server-side filter, e.g. r/51.5/-0.1/200.</summary>
+    [ObservableProperty] private string _aprsIsFilter = "";
+
+    /// <summary>The radio port APRS is gated on; empty means no port.</summary>
+    [ObservableProperty] private string _aprsRfPort = "";
+
+    /// <summary>Node map server host.</summary>
+    [ObservableProperty] private string _nodeMapServer = "update.g8bpq.net";
+
+    /// <summary>Node map UDP port.</summary>
+    [ObservableProperty] private string _nodeMapPort = "81";
+
+    /// <summary>Minutes between node map reports.</summary>
+    [ObservableProperty] private string _nodeMapInterval = "15";
+
+    /// <summary>SNMP agent UDP port.</summary>
+    [ObservableProperty] private string _snmpPort = "161";
+
+    /// <summary>Address the SNMP agent binds to.</summary>
+    [ObservableProperty] private string _snmpBind = "127.0.0.1";
+
+    /// <summary>Read community; empty makes the agent refuse to start.</summary>
+    [ObservableProperty] private string _snmpCommunity = "public";
 
     /// <summary>Winlink on HF through ARDOP, with an external ardopcf modem.</summary>
     [ObservableProperty] private bool _ardop;
@@ -622,6 +670,39 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         _working.SnmpEnabled = Snmp;
         _working.AxipUdpEnabled = AxipUdp;
         _working.TelnetEnabled = Telnet;
+        _working.TelnetPort =
+            int.TryParse(TelnetPort.Trim(), out int telnetPort) && telnetPort is >= 0 and <= 65535
+                ? telnetPort
+                : 0;
+        _working.TelnetBind =
+            TelnetBind.Trim().Length > 0 ? TelnetBind.Trim() : "127.0.0.1";
+        _working.AprsIsHost =
+            AprsIsHost.Trim().Length > 0 ? AprsIsHost.Trim() : "rotate.aprs2.net";
+        _working.AprsIsPort =
+            int.TryParse(AprsIsPort.Trim(), out int aprsPort) && aprsPort is > 0 and <= 65535
+                ? aprsPort
+                : 14580;
+        _working.AprsIsFilter = AprsIsFilter.Trim();
+        _working.AprsRfPort =
+            int.TryParse(AprsRfPort.Trim(), out int aprsRf) && aprsRf is >= 0 and <= 64
+                ? aprsRf
+                : 0;
+        _working.NodeMapServer =
+            NodeMapServer.Trim().Length > 0 ? NodeMapServer.Trim() : "update.g8bpq.net";
+        _working.NodeMapPort =
+            int.TryParse(NodeMapPort.Trim(), out int mapPort) && mapPort is > 0 and <= 65535
+                ? mapPort
+                : 81;
+        _working.NodeMapIntervalMinutes =
+            int.TryParse(NodeMapInterval.Trim(), out int mapMinutes) && mapMinutes is >= 1 and <= 1440
+                ? mapMinutes
+                : 15;
+        _working.SnmpPort =
+            int.TryParse(SnmpPort.Trim(), out int snmpPort) && snmpPort is > 0 and <= 65535
+                ? snmpPort
+                : 161;
+        _working.SnmpBind = SnmpBind.Trim().Length > 0 ? SnmpBind.Trim() : "127.0.0.1";
+        _working.SnmpCommunity = SnmpCommunity.Trim();
         _working.NetRomOnHfEnabled = NetRomOnHf;
 
         Licenses.ApplyToConfig();

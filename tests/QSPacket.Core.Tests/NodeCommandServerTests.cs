@@ -481,6 +481,39 @@ public class NodeCommandServerTests : IAsyncDisposable
         Assert.Contains("Setup > Network > Winlink RMS", page);
     }
 
+    /// <summary>
+    /// A console caller who closes the socket must leave the chat room.
+    /// <para>
+    /// A telnet station produces no AX.25 session close, so the detach path is
+    /// the only place that can take it out of the room. Without that, the room
+    /// keeps a member who can never answer and every line is written into a
+    /// dead socket.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public async Task AConsoleCallerWhoDisconnects_LeavesTheChatRoom()
+    {
+        _config.Applications.Add(new ApplicationConfig
+        {
+            ApplNum = 4, Callsign = "GB7TST-4", Alias = "CHAT",
+        });
+
+        await ConnectStationAsync();
+
+        _server!.Chat = new QSPacket.Core.Chat.ChatService("GB7TST-4", "CHAT");
+
+        var written = new List<string>();
+
+        _server.AttachTextStation(20_001, "W1ABC", text => written.Add(text));
+        _server.ReceiveText(20_001, "W1ABC", "CHAT\r");
+
+        Assert.Contains(_server.Chat.Members, member => member.Callsign == "W1ABC");
+
+        _server.DetachTextStation(20_001, "W1ABC");
+
+        Assert.Empty(_server.Chat.Members);
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (_server is not null) await _server.DisposeAsync();
