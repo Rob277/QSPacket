@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # The exact SDK comes from global.json so CI builds with the same
+      # toolchain the project pins locally.
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      # Avalonia's headless platform still resolves fonts through fontconfig.
+      - name: Install headless UI dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libfontconfig1
+
+      - name: Restore
+        run: dotnet restore QSPacket.sln
+
+      - name: Build
+        run: dotnet build QSPacket.sln -c Release --no-restore --nologo
+
+      - name: Test core
+        run: >
+          dotnet test tests/QSPacket.Core.Tests/QSPacket.Core.Tests.csproj
+          -c Release --no-build --nologo
+          --logger "trx;LogFileName=core.trx"
+          --results-directory TestResults
+
+      - name: Test app
+        run: >
+          dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj
+          -c Release --no-build --nologo
+          --logger "trx;LogFileName=app.trx"
+          --results-directory TestResults
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults/*.trx
+          if-no-files-found: ignore
