@@ -25,6 +25,7 @@ namespace QSPacket.App.Tests;
 /// compiled bindings are the ones that ship.
 /// </para>
 /// </summary>
+[Collection(AvaloniaUiCollection.Name)]
 public sealed class SetupMenuWindowTests
 {
     /// <summary>

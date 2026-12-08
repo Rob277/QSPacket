@@ -1,8 +1,20 @@
 using Xunit;
 
-// Avalonia's headless platform is global to the process: starting a session
-// while another test class is running gives its windows to a dispatcher other
-// tests are not on, which surfaces as a cross-thread ownership error in a full
-// run and never when a test is run alone. The app tests are cheap, so they run
-// one at a time rather than racing over that state.
-[assembly: CollectionBehavior(DisableTestParallelization = true)]
+namespace QSPacket.App.Tests;
+
+/// <summary>
+/// The tests that start a headless Avalonia session.
+/// <para>
+/// Avalonia's headless platform is global to the process, so one of these tests
+/// must not run while anything else is running: its window ends up owned by a
+/// dispatcher the other test is not on, which shows up as a cross-thread
+/// ownership error only in a full run. Disabling parallelization on this
+/// collection makes it exclusive; every other test in the assembly still runs
+/// in parallel as before.
+/// </para>
+/// </summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class AvaloniaUiCollection
+{
+    public const string Name = "Avalonia UI";
+}
