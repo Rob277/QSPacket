@@ -193,7 +193,22 @@ public sealed class AprsIsClient : IAsyncDisposable
 
     private async Task ReadLoopAsync(NetworkStream stream, CancellationToken cancellationToken)
     {
-        using var reader = new StreamReader(stream, Encoding.ASCII, false, 4096, leaveOpen: true);
+        // Stop can dispose the socket between the connect returning and this
+        // call, and a StreamReader cannot be built on a dead stream. That is a
+        // shutdown, not a fault, so the loop ends quietly instead of throwing.
+        if (cancellationToken.IsCancellationRequested) return;
+
+        StreamReader reader;
+        try
+        {
+            reader = new StreamReader(stream, Encoding.ASCII, false, 4096, leaveOpen: true);
+        }
+        catch (Exception ex) when (ex is ArgumentException or ObjectDisposedException or IOException)
+        {
+            return;
+        }
+
+        using var readerScope = reader;
 
         while (!cancellationToken.IsCancellationRequested)
         {

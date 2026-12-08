@@ -70,6 +70,13 @@ public sealed class NetRomInp3ExchangeTests
 
         await using var netRomA = new NetRomService(runtimeA, portsA, () => configA, FastProbes);
         netRomA.AttachSessions(sessionsA);
+
+        var commandServerA = new NodeCommandServer(runtimeA, sessionsA, () => configA);
+        commandServerA.NetRom = netRomA;
+
+        var logs = new List<string>();
+        netRomA.Logged += (_, e) => logs.Add("A: " + e.Message);
+
         netRomA.Start();
 
         // ---- Node B ----
@@ -93,12 +100,30 @@ public sealed class NetRomInp3ExchangeTests
         await using var netRomB = new NetRomService(runtimeB, portsB, () => configB, FastProbes);
         netRomB.AttachSessions(sessionsB);
         commandServerB.NetRom = netRomB;
+        netRomB.Logged += (_, e) => logs.Add("B: " + e.Message);
         netRomB.Start();
 
         // Each node hears the other's NODES broadcast, which makes it a
         // neighbour INP3 will probe.
         netRomA.IngestBroadcast(Callsign.Parse(NodeBCall), PortId, BroadcastFor(NodeBCall, NodeBAlias), PortNum);
         netRomB.IngestBroadcast(Callsign.Parse(NodeACall), PortId, BroadcastFor(NodeACall, NodeAAlias), PortNum);
+
+        // ---- Probes: A measures a round trip through B's reflection ----
+        await WaitUntilAsync(
+            () => netRomA.NeighbourTimeMs(NodeBCall) is not null, TimeSpan.FromSeconds(15));
+
+        var measured = netRomA.NeighbourTimeMs(NodeBCall);
+
+        if (measured is null)
+        {
+            string report;
+            lock (logs) report = string.Join("\n", logs);
+
+            Assert.Fail("no round trip was measured. Service logs:\n" + report);
+            return;
+        }
+
+        Assert.InRange(measured.Value, 1u, 5000u);
 
         // ---- RIFs: B learns a route to A with a measured time ----
         await netRomA.SendRoutingInformationNowAsync();

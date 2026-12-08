@@ -1070,7 +1070,10 @@ public sealed class NetRomService : IAsyncDisposable
             PreferInp3Routes = true,
         };
 
-        _inp3 = new Inp3Engine(localCall, options, TimeProvider.System, tickInterval: null);
+        // A null tick interval means the engine only runs when the host calls
+        // Tick(), which is the deterministic-test path. Production must give it
+        // a cadence or it never probes at all.
+        _inp3 = new Inp3Engine(localCall, options, TimeProvider.System, TimeSpan.FromSeconds(1));
         _inp3.SendL3Rtt = OnSendL3Rtt;
     }
 
