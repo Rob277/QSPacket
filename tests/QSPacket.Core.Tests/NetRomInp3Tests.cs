@@ -193,6 +193,42 @@ public sealed class NetRomInp3Tests
         Assert.True(horizon.IsHorizon);
     }
 
+    /// <summary>
+    /// A neighbour that stops answering must be given up on rather than kept
+    /// in the table and dialled forever. The engine decides when silence has
+    /// gone on too long; the node's job is to act on that decision and say so.
+    /// </summary>
+    [Fact]
+    public void ANeighbourThatStopsAnswering_IsWithdrawnAndReported()
+    {
+        _config.Inp3Enabled = true;
+
+        var logs = new List<string>();
+
+        _service.Logged += (_, e) => { lock (logs) logs.Add(e.Message); };
+
+        var info = NodesBroadcastBuilder.Build("RMNNOD",
+        [
+            new NodesBroadcastBuilder.Entry(
+                Callsign.Parse("GB7RMN"), "RMNNOD", Callsign.Parse("GB7RMN"), 200),
+        ]);
+
+        Assert.True(NodesBroadcast.TryParse(info[0], out var broadcast));
+
+        _service.IngestBroadcast(Callsign.Parse("GB7RMN"), "2m", broadcast!, 1);
+
+        Assert.Equal(1, _service.DestinationCount);
+
+        _service.NeighbourStoppedAnswering(Callsign.Parse("GB7RMN"), silentMs: 90_000);
+
+        Assert.Equal(0, _service.DestinationCount);
+
+        lock (logs)
+        {
+            Assert.Contains(logs, message => message.Contains("stopped answering INP3 probes"));
+        }
+    }
+
     [Fact]
     public void AConfigThatSaysInp3_SurvivesARoundTrip()
     {

@@ -224,8 +224,12 @@ public sealed class NetRomService : IAsyncDisposable
 
         // The engine exists from construction, so it is released even when the
         // service was never started.
-        _inp3?.Dispose();
-        _inp3 = null;
+        if (_inp3 is not null)
+        {
+            _inp3.NeighbourDown -= OnInp3NeighbourDown;
+            _inp3.Dispose();
+            _inp3 = null;
+        }
     }
 
     public async ValueTask DisposeAsync() => await StopAsync().ConfigureAwait(false);
@@ -1103,7 +1107,52 @@ public sealed class NetRomService : IAsyncDisposable
         // a cadence or it never probes at all.
         _inp3 = new Inp3Engine(localCall, options, TimeProvider.System, TimeSpan.FromSeconds(1));
         _inp3.SendL3Rtt = OnSendL3Rtt;
+        _inp3.NeighbourDown += OnInp3NeighbourDown;
         _rifInterval = options.RifInterval;
+    }
+
+    /// <summary>
+    /// A neighbour has stopped answering probes. Its routes are withdrawn and
+    /// its cached interlink is dropped, so the next attempt dials it afresh
+    /// instead of reusing a session that is no longer there.
+    /// </summary>
+    private void OnInp3NeighbourDown(object? sender, Inp3NeighbourDownEventArgs e) =>
+        NeighbourStoppedAnswering(e.Neighbour, e.SilentForMs);
+
+    /// <summary>
+    /// Acts on a neighbour going silent. Separated from the event so the
+    /// decision can be tested without waiting for a real probe timeout.
+    /// </summary>
+    internal void NeighbourStoppedAnswering(Callsign neighbour, long silentMs)
+    {
+        int dropped = 0;
+
+        lock (_gate)
+        {
+            _inp3Peers.Remove(neighbour);
+
+            // A neighbour can be reachable on more than one port, and each is
+            // a separate route key in the table.
+            var keys = _table.Snapshot().Destinations
+                .SelectMany(d => d.Routes)
+                .Where(r => r.Neighbour.Equals(neighbour))
+                .Select(r => new NeighbourKey(r.PortId, r.Neighbour))
+                .Distinct()
+                .ToList();
+
+            foreach (var key in keys) dropped += _table.MarkNeighbourDown(key);
+        }
+
+        foreach (string key in _interlinks.Keys.Where(k =>
+                     k.EndsWith("|" + neighbour, StringComparison.OrdinalIgnoreCase)).ToList())
+        {
+            _interlinks.TryRemove(key, out _);
+        }
+
+        Log($"{neighbour} stopped answering INP3 probes after {silentMs / 1000}s: " +
+            $"{dropped} route(s) withdrawn and its interlink will be re-dialled.");
+
+        if (dropped > 0) PublishSnapshot();
     }
 
     /// <summary>
