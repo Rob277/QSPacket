@@ -1344,6 +1344,19 @@ public sealed class ConfigParser
                 lineNo, line));
         }
 
+        // A command-only slot is reached by typing its alias and needs no
+        // callsign, so an empty one there is correct. A slot that answers on an
+        // SSID with no callsign is never answered at all: that is a config the
+        // sysop has to fix, and silence would leave them guessing why nothing
+        // dials it.
+        if (app.AnswersOnSsid && app.Callsign.Length == 0)
+        {
+            app.Diagnostics.Add(new ConfigDiagnostic(
+                DiagnosticSeverity.Warning,
+                $"APPLICATION {app.ApplNum} answers on an SSID but has no callsign",
+                lineNo, line));
+        }
+
         return app;
     }
 
