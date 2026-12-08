@@ -84,6 +84,7 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         SnmpBind = _working.SnmpBind;
         SnmpCommunity = _working.SnmpCommunity;
         NetRomOnHf = _working.NetRomOnHfEnabled;
+        Inp3 = _working.Inp3Enabled;
 
         LlmEnabled = _working.LlmEnabled;
         LlmModelPath = _working.LlmModelPath;
@@ -290,6 +291,7 @@ public sealed partial class SetupMenuViewModel : ObservableObject
     [ObservableProperty] private bool _axipUdp;
     [ObservableProperty] private bool _telnet;
     [ObservableProperty] private bool _netRomOnHf;
+    [ObservableProperty] private bool _inp3;
 
     public string NetRomOnHfWarning => NetRomOnHf
         ? "Not generally advised on HF: NET/ROM broadcasts its NODES table regularly, which " +
@@ -704,6 +706,7 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         _working.SnmpBind = SnmpBind.Trim().Length > 0 ? SnmpBind.Trim() : "127.0.0.1";
         _working.SnmpCommunity = SnmpCommunity.Trim();
         _working.NetRomOnHfEnabled = NetRomOnHf;
+        _working.Inp3Enabled = Inp3;
 
         Licenses.ApplyToConfig();
 

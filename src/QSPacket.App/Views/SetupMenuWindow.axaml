@@ -420,6 +420,10 @@
                         <TextBlock Text="{Binding NetRomOnHfWarning}"
                                    Foreground="{DynamicResource WarnBrush}" FontSize="11.5"
                                    TextWrapping="Wrap" Margin="24,0,0,0" />
+
+                        <CheckBox IsChecked="{Binding Inp3}" Content="Use INP3 time-based routing" />
+                        <TextBlock Classes="hint" TextWrapping="Wrap" Margin="24,0,0,0"
+                                   Text="Measures each neighbour with round-trip probes and prefers a route with a measured time over one known only by quality. Adds regular probe traffic, so it is off by default." />
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

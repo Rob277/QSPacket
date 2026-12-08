@@ -3,6 +3,7 @@ using Packet.Ax25;
 using Packet.Ax25.Transport;
 using Packet.Core;
 using Packet.NetRom.Routing;
+using Packet.NetRom.Wire;
 using QSPacket.Core.Config;
 using QSPacket.Core.Node;
 using QSPacket.Core.Ports;
@@ -85,6 +86,40 @@ public sealed class NetRomInp3Tests
 
         Assert.Equal(quickButLowerQuality,
             Inp3RouteSelector.SelectActiveRoute(destination, preferInp3Routes: true));
+    }
+
+    /// <summary>
+    /// Peers can only prefer our measured routes if we advertise them, so the
+    /// RIF we build must parse back as routing information addressed to the
+    /// neighbour and naming this node.
+    /// </summary>
+    [Fact]
+    public async Task TheRifWeAdvertise_IsAddressedToTheNeighbour()
+    {
+        _config.Inp3Enabled = true;
+
+        await using var service = BuildService();
+
+        var info = NodesBroadcastBuilder.Build("RMNNOD",
+        [
+            new NodesBroadcastBuilder.Entry(
+                Callsign.Parse("GB7RMN"), "RMNNOD", Callsign.Parse("GB7RMN"), 200),
+        ]);
+
+        Assert.True(NodesBroadcast.TryParse(info[0], out var broadcast));
+
+        service.IngestBroadcast(Callsign.Parse("GB7RMN"), "2m", broadcast!, 1);
+
+        var rif = service.BuildRifFor(Callsign.Parse("GB7RMN"));
+
+        Assert.NotNull(rif);
+        Assert.Equal("GB7RMN", rif!.Network.Destination.ToString());
+
+        Assert.True(Inp3Rif.TryParse(rif.Payload.Span, out var parsed));
+
+        // Ourselves is the entry the library always advertises; a route we
+        // learned by quality alone carries no time to advertise yet.
+        Assert.Contains(parsed!.Rips, r => r.Destination.ToString() == "GB7TST");
     }
 
     [Fact]

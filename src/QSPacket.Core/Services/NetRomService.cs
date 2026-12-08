@@ -743,6 +743,12 @@ public sealed class NetRomService : IAsyncDisposable
                 BroadcastsSent++;
             }
 
+            // INP3 metrics travel in their own RIF datagrams over the
+            // interlink rather than inside the NODES broadcast, so a neighbour
+            // that speaks INP3 learns our measured times from here.
+            if (_inp3 is not null)
+                await SendRifsAsync(myCall, port, cancellationToken).ConfigureAwait(false);
+
             LastBroadcastAt = DateTimeOffset.UtcNow;
         }
     }
@@ -876,6 +882,84 @@ public sealed class NetRomService : IAsyncDisposable
         // numbering keeps that choice stable and explicable.
         PortRank = portId => PortRankOf(config, portId),
     };
+
+    /// <summary>
+    /// Sends this node's INP3 routing information to every neighbour reachable
+    /// on a port, one RIF each, over the same interlink the probes use.
+    /// <para>
+    /// A RIF is per-neighbour because the table builds it with the neighbour
+    /// held out of its own advertisement; sending one broadcast instead would
+    /// tell a neighbour it can reach a destination through itself.
+    /// </para>
+    /// </summary>
+    private async Task SendRifsAsync(Callsign myCall, PortConfig port, CancellationToken cancellationToken)
+    {
+        if (_sessions is null) return;
+
+        List<Callsign> neighbours;
+
+        lock (_gate)
+        {
+            neighbours = _table.Snapshot().Destinations
+                .SelectMany(d => d.Routes)
+                .Where(r => string.Equals(r.PortId, port.Id, StringComparison.OrdinalIgnoreCase))
+                .Select(r => r.Neighbour)
+                .Distinct()
+                .ToList();
+        }
+
+        foreach (var neighbour in neighbours)
+        {
+            if (neighbour.Equals(myCall)) continue;
+
+            var packet = BuildRifFor(neighbour);
+            if (packet is null) continue;
+
+            try
+            {
+                var session = await EnsureInterlinkAsync(neighbour, port, cancellationToken)
+                    .ConfigureAwait(false);
+
+                if (!_sessions.SendLayer3(port.PortNum, session, packet.ToBytes(), Ax25Pid.NetRom))
+                    Log($"Could not send INP3 routing information to {neighbour} on {port.Id}.");
+            }
+            catch (Exception ex)
+            {
+                Log($"INP3 routing information for {neighbour} failed: {ex.Message}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Builds the RIF datagram this node would send to a neighbour. Exposed so
+    /// the advertisement can be inspected without transmitting it.
+    /// </summary>
+    public NetRomPacket? BuildRifFor(Callsign neighbour)
+    {
+        if (_localCall is null || _inp3 is null) return null;
+
+        Inp3Rif rif;
+        lock (_gate) rif = _table.BuildRif(_localCall.Value, neighbour, []);
+
+        // The transport header for a level-3 datagram is taken from the
+        // library's own L3 probe rather than assembled here, so the opcode and
+        // flag shape is the one the engine already transmits.
+        var template = Inp3L3RttFrame
+            .Build(_localCall.Value, null, NetRomNetworkHeader.DefaultTimeToLive, 0)
+            .Packet;
+
+        return new NetRomPacket
+        {
+            Network = new NetRomNetworkHeader
+            {
+                Origin = _localCall.Value,
+                Destination = neighbour,
+                TimeToLive = NetRomNetworkHeader.DefaultTimeToLive,
+            },
+            Transport = template.Transport,
+            Payload = rif.ToBytes(),
+        };
+    }
 
     /// <summary>
     /// Starts INP3 for this node. The engine self-drives off the system clock,
