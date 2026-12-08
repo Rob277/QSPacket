@@ -65,11 +65,32 @@ public sealed class PortManager : IAsyncDisposable
 
             return new DireWolfProcess(binaryPath, configFile, kissPort, parameters,
                 config.AudioDevice, config.ModemSpeed,
-                config.PttMethod, config.PttGpioPin, config.PttPort);
+                config.PttMethod, config.PttGpioPin, config.PttPort, config.Fx25Tx);
         }
 
         if (string.Equals(config.Type, "INTERNAL", StringComparison.OrdinalIgnoreCase))
             return new LoopbackTransport();
+
+        if (PortTypes.IsUdpLink(config.Type))
+        {
+            if (config.IpAddr.Length == 0)
+                throw new InvalidOperationException(
+                    $"Port {config.PortNum} ({config.Id}) is TYPE={config.Type} but has no IPADDR. " +
+                    "Set IPADDR to the peer node's address, or remove the port.");
+
+            if (config.UdpPort is not > 0)
+            {
+                throw new InvalidOperationException(
+                    config.Type.Equals("AXIP", StringComparison.OrdinalIgnoreCase)
+                        ? $"Port {config.PortNum} ({config.Id}) is TYPE=AXIP but has no UDPPORT. " +
+                          "AXIP over IP protocol 93 is not supported; use TYPE=AXUDP with the " +
+                          "UDP port both ends listen on (10093 is the usual one)."
+                        : $"Port {config.PortNum} ({config.Id}) is TYPE={config.Type} but has no UDPPORT. " +
+                          "AXUDP listens on and dials the same UDP port at each end; 10093 is the usual one.");
+            }
+
+            return new AxudpTransport(config.IpAddr, config.UdpPort.Value);
+        }
 
         if (config.TcpPort is > 0)
         {
@@ -81,7 +102,7 @@ public sealed class PortManager : IAsyncDisposable
             return new KissSerialTransport(config.ComPort, config.BaudRate ?? 9600, parameters);
 
         throw new InvalidOperationException(
-            $"Port {config.PortNum} ({config.Id}) has no COMPORT, TCPPORT or TYPE=INTERNAL. " +
+            $"Port {config.PortNum} ({config.Id}) has no COMPORT, TCPPORT, UDPPORT or TYPE=INTERNAL. " +
             "Nothing can be opened until one of those is set.");
     }
 

@@ -180,6 +180,17 @@
                                                Foreground="{DynamicResource MutedBrush}" FontSize="11" />
                                 </StackPanel>
 
+                                <!-- AXUDP -->
+                                <StackPanel Spacing="3" IsVisible="{Binding UsesAxudp}">
+                                    <TextBlock Text="Peer node address" FontSize="12" />
+                                    <TextBox Text="{Binding IpAddress}" PlaceholderText="192.0.2.10" />
+                                    <TextBlock Text="UDP port" FontSize="12" Margin="0,6,0,0" />
+                                    <NumericUpDown Value="{Binding UdpPort}" Minimum="1" Maximum="65535" />
+                                    <TextBlock Text="AX.25 frames carried over UDP, the form LinBPQ's BPQAXIP, XRouter and ax25ipd speak. Both ends normally use 10093. Only the configured peer's datagrams are accepted."
+                                               Foreground="{DynamicResource MutedBrush}" FontSize="11"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+
                                 <StackPanel Spacing="3" IsVisible="{Binding UsesNeither}">
                                     <TextBlock Text="The internal loopback carries frames with no radio attached. Useful for testing."
                                                Foreground="{DynamicResource MutedBrush}" FontSize="11"
@@ -196,6 +207,13 @@
                                     <NumericUpDown Value="{Binding ModemSpeed}" Minimum="1200" Maximum="9600" Increment="4200" />
                                     <TextBlock Text="1200 for AFSK (VHF FM), 9600 for G3RUH FSK."
                                                Foreground="{DynamicResource MutedBrush}" FontSize="11" />
+                                    <TextBlock Text="FX.25 transmit" FontSize="12" Margin="0,6,0,0" />
+                                    <ComboBox ItemsSource="{x:Static vm:PortEditRow.Fx25Options}"
+                                              SelectedItem="{Binding Fx25Tx}"
+                                              MinWidth="120" HorizontalAlignment="Left" />
+                                    <TextBlock Text="Forward error correction applied by Dire Wolf: 0 is off, 1 picks the parity count from the frame size, and 16, 32 or 64 set it. FX.25 reception is automatic."
+                                               Foreground="{DynamicResource MutedBrush}" FontSize="11"
+                                               TextWrapping="Wrap" />
                                     <TextBlock Text="This launches Dire Wolf automatically. Make sure the direwolf binary is installed."
                                                Foreground="{DynamicResource MutedBrush}" FontSize="11"
                                                TextWrapping="Wrap" />
@@ -299,7 +317,7 @@
                         <CheckBox IsChecked="{Binding Snmp}"
                                   Content="SNMP — expose counters to network monitoring" />
                         <CheckBox IsChecked="{Binding AxipUdp}"
-                                  Content="AXIP/AXUDP — tunnel AX.25 over the internet" />
+                                  Content="AXIP/AXUDP — master switch for AX.25-over-IP ports" />
                         <CheckBox IsChecked="{Binding Telnet}"
                                   Content="Telnet server — remote sysop access" />
                     </StackPanel>

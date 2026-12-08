@@ -18,4 +18,9 @@
     <ProjectReference Include="..\..\src\QSPacket.Core\QSPacket.Core.csproj" />
   </ItemGroup>
 
+  <!-- Recorded B2F sessions, replayed by TranscriptReplayTests. -->
+  <ItemGroup>
+    <None Update="Transcripts\**\*.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

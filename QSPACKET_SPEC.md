@@ -109,6 +109,10 @@ order inverts:
 - **FX.25 framing.** No library provides it. `M0LTE.Fec` supplies Reed-Solomon;
   the frame layout, correlation tags and padding are ours. Lower priority than
   IL2P, which is already available and is what current networks use.
+  Until that is written, a `TYPE=SOUNDCARD` port can hand FX.25 transmission to
+  Dire Wolf with `FX25TX` (0 off, 1 size-based, 16/32/64 parity bytes); Dire Wolf
+  decodes FX.25 received without any setting. This is Dire Wolf's implementation,
+  not ours, and applies only to soundcard ports.
 - **ROSE/X.25.** No library. Rarely deployed; low priority.
 - **The callsign/licence database.** Not a protocol concern; see §7.
 - **The LLM assistant.** See §6.
@@ -123,11 +127,98 @@ order inverts:
 |---|---|---|
 | `KISS` + `COMPORT` | Serial | `Packet.Kiss.Serial`. Windows `COMx`, Linux `/dev/ttyUSBx`. |
 | `KISS` + `TCPPORT` | TCP | `Packet.Kiss`. Dire Wolf, QtSoundModem, NinoTNC over TCP. |
+| `AXUDP` + `UDPPORT` + `IPADDR` | UDP | `Packet.Axudp`. RFC 1226 form: bare AX.25 body + FCS over UDP. Interoperates with LinBPQ's BPQAXIP, XRouter, ax25ipd. One peer per port; datagrams from any other sender are rejected. Gated by `AXIPUDP` in Setup. |
 | `INTERNAL` | Loopback | For testing with no hardware. Never licence-gated. |
 
 Ports are configured in `PORT`/`ENDPORT` blocks and reported live in the PORTS
 table. A port with no hardware behind it reports **inactive with a reason**; it
 never reports up speculatively.
+
+### Winlink bearers
+
+Winlink's B2F exchange is transport-neutral (`RmsExchange`), so the same mailbox
+and forwarding engine serves both bearers:
+
+- **VHF/UHF** — AX.25 (and FX.25) through a packet port, as above.
+- **HF** — ARDOP. The modem owns the ARQ state machine and retransmission;
+  QSPacket is its host. `ARDOPMODEM` selects where that modem runs:
+  - `EXTERNAL` (default) hosts a separate `ardopcf` over its TCP host interface:
+    CR-terminated commands on `ARDOPCMDPORT` (8515) and framed session data on
+    `ARDOPDATAPORT` (8516). `ARDOPHOST` names the machine running it.
+  - `INTERNAL` runs the managed modem inside QSPacket on this PC's soundcard,
+    with `ARDOPCAPTURE` (an index or part of the device name) and
+    `ARDOPPLAYBACK` (a device number; 0 is the system default). It keys the
+    radio with `ARDOPPTT` = `VOX`, `RTS` or `DTR`; `ARDOPPTTPORT` names the
+    serial port for the latter two. `ARDOPGRID` supplies the locator for ID
+    frames. Internally it serves the same loopback host interface, so nothing
+    above the modem changes. This path needs Windows soundcard access.
+
+  On the data socket each host block is `[2-byte big-endian length][payload]`;
+  the modem tags blocks coming back as `ARQ`, `FEC`, `ERR` or `IDF`, and only
+  `ARQ` is session data. `ARDOPENABLED`, `ARDOPCALL`, `ARDOPBW` (200/500/1000/2000
+  Hz) and `ARDOPBUSYBLOCK` configure the gateway. One ARQ session at a time, as
+  HF is half-duplex; a modem-reported `DISCONNECTED` ends the session
+  immediately.
+
+  The station also calls out: a sysop's `HFCALL <callsign>` places a B2F call
+  over ARDOP and exchanges the mailbox's queued mail, so the same node answers
+  inbound Winlink clients and polls another station on HF. Outbound calls use
+  `ARQCALL`, and a refused, failed or timed-out call releases the modem rather
+  than leaving it busy. An external modem link is supervised: if ardopcf
+  restarts, the node reconnects with backoff instead of staying silently off
+  air.
+
+### CMS relay
+
+The gateway's own mail can also be exchanged with the Winlink CMS. This is the
+only part of the gateway that opens an internet connection, so it is off by
+default (`CMSPOLL=0`).
+
+| Directive | Default | Meaning |
+|---|---|---|
+| `CMSPOLL` | `0` | Minutes between CMS exchanges; `0` leaves the relay off. |
+| `CMSPASSWORD` | empty | The gateway account's Winlink password, used by the CMS secure login. This is the account password, not the API access key. |
+| `CMSHOST` | `cms.winlink.org` | CMS host. |
+| `CMSPORT` | `8772` | CMS TLS port. |
+
+With `WINLINKRMS=1`, a password and a non-zero interval, the relay signs in at
+startup and then every interval: TLS, the `;PQ:` salted MD5 challenge/response
+(the wl2k-go/paclink-unix exchange), the CMS gateway's `;FW:` forwarder list,
+`;PR:` and the `; WL2K DE <call>` handshake, then a normal B2F caller session
+for queued mail in both directions. Outbound mail is committed as forwarded to
+`WL2K` only after the CMS acknowledges it. A missing password or a rejected
+login leaves the relay stopped and the reason in the console; mail stays in the
+mailbox. Winlink's authorisation of the callsign as a gateway is outside the
+node's control and is reported honestly.
+
+### Client interoperability and remaining verification
+
+A real Pat 1.1.0 client has exchanged mail both ways with the telnet P2P
+listener. Two wire details matter for Winlink clients: the SID must advertise
+`B2` (QSPacket's own FBB style emits `B12`, rewritten centrally to `B2FHM$` for
+Winlink sessions), and the SOH header offset is sent as bare digits rather than
+FBB's space-padded field, which Pat rejects as unparseable.
+
+Winlink Express uses the same B2F link through its **Telnet P2P** session:
+add a station with the QSPacket host (`127.0.0.1` when it runs on the same PC)
+and `RMSTELNETPORT`, compose the message as **Peer-to-Peer**, open the session
+and start it. Winlink Express has not been run against this node here because
+it is an interactive Windows application that needs a Winlink account; the
+procedure is recorded so the test is repeatable, not claimed as passed.
+
+ARDOP client interoperability needs two endpoints sharing an audio path: Pat or
+Winlink Express with their own ARDOP modem, and QSPacket's `INTERNAL` or
+`EXTERNAL` modem. Without a radio or a loopback sound device that path cannot
+be exercised, so ARDOP remains verified only off-air (host protocol, framing,
+session exchange).
+
+### Testing a CMS credential
+
+`CMSTEST` is a sysop node command. It connects to `CMSHOST:CMSPORT` over TLS,
+performs the secure-login exchange, reports the forwarder list, and disconnects
+without offering, storing or marking any message. A wrong password is reported
+with the CMS's own refusal. It is the intended first step after entering
+`CMSPASSWORD`, before enabling `CMSPOLL`.
 
 ### Band classification and HF gating
 

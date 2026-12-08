@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using QSPacket.App.Audio;
 using QSPacket.App.Services;
 using QSPacket.Core.Bbs;
 using QSPacket.Core.Chat;
@@ -52,6 +53,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     private PropagationService? _propagation;
     private DxClusterService? _dx;
     private RmsTelnetListener? _rmsTelnet;
+    private CmsRelay? _cmsRelay;
+    private ArdopGateway? _ardop;
+    private ArdopSoundcardStation? _ardopStation;
     private LlmCommandService? _llmService;
     private ILlmProvider? _llmProvider;
     private string? _activeLlmModel;
@@ -458,7 +462,23 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             AppendLine(e.IsActive ? ConsoleLineKind.Info : ConsoleLineKind.Warning,
                 $"Port {e.PortNum}: {(e.IsActive ? "up" : $"down — {e.Message}")}");
 
-        await _portManager.OpenAllAsync(Config.Ports);
+        // AXIPUDP is the master switch for internet linking. A link the sysop
+        // has switched off is reported as held back rather than opened behind
+        // their back, and it says so instead of looking like broken hardware.
+        var portsToOpen = Config.Ports
+            .Where(p => Config.AxipUdpEnabled || !PortTypes.IsUdpLink(p.Type))
+            .ToList();
+
+        if (!Config.AxipUdpEnabled)
+        {
+            foreach (var port in Config.Ports.Where(p => PortTypes.IsUdpLink(p.Type)))
+            {
+                _runtime.SetPortState(port.PortNum, active: false,
+                    reason: "AXIPUDP is off in Setup, so this AXUDP link was not opened.");
+            }
+        }
+
+        await _portManager.OpenAllAsync(portsToOpen);
 
         foreach (var port in _runtime.Ports.Where(p => !p.IsActive))
             AppendLine(ConsoleLineKind.Warning, $"Port {port.PortNum} ({port.Id}): {port.StatusMessage}");
@@ -546,8 +566,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     private async Task StartBbsAsync()
     {
         // A reload rebuilds this service; the old socket must be closed first,
-        // or the second bind fails with a port already in use.
+        // or the second bind fails with a port already in use, and the modem
+        // link must be released before a new one is asked for.
         await StopRmsTelnetAsync();
+        await StopCmsRelayAsync();
+        await StopArdopAsync();
 
         var bbsApplication = Config.Applications.FirstOrDefault(a =>
             a.Alias.Equals("BBS", StringComparison.OrdinalIgnoreCase));
@@ -703,15 +726,81 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             rmsCall,
             () => RmsSetup.Status(
                 rmsCall, enabled: true,
-                Config.RmsAccessKey.Length > 0, p2pReady: true),
+                Config.CmsPassword.Length > 0, p2pReady: true,
+                cmsReady: Config.CmsPollMinutes > 0 && Config.CmsPassword.Length > 0),
             message => AppendLine(ConsoleLineKind.Info, message));
 
+        string cmsState = Config.CmsPollMinutes <= 0
+            ? "CMS relay off (CMSPOLL=0)"
+            : Config.CmsPassword.Length > 0
+                ? $"CMS relay on, every {Config.CmsPollMinutes} minute(s)"
+                : "CMS relay configured, but CMSPASSWORD is empty";
+
         AppendLine(ConsoleLineKind.Info,
-            $"RMS gateway: packet B2F on {rmsCall} (no key needed), attachments allowed; " +
-            "the CMS relay waits for a Winlink access key");
+            $"RMS gateway: packet B2F on {rmsCall} (no key needed), attachments allowed; {cmsState}");
 
         if (Config.RmsTelnetPort > 0)
             StartRmsTelnet(_commandServer.Rms, rmsCall);
+
+        StartCmsRelay(rmsCall);
+
+        if (Config.ArdopEnabled)
+            _ = StartArdopAsync(_commandServer.Rms);
+    }
+
+    /// <summary>
+    /// Starts the CMS mail exchange when the sysop configured one.
+    /// <para>
+    /// This is the only part of the gateway that reaches the internet, so it is
+    /// off unless CMSPOLL names an interval and the Winlink credential is
+    /// present. A missing credential is reported, not guessed at: the CMS
+    /// itself decides whether the account is authorised.
+    /// </para>
+    /// </summary>
+    private void StartCmsRelay(string callsign)
+    {
+        if (Config.CmsPollMinutes <= 0 || _bbsStore is null) return;
+
+        string password = Config.CmsPassword.Trim();
+
+        if (password.Length == 0)
+        {
+            AppendLine(ConsoleLineKind.Info,
+                "CMS relay is configured but not started: no Winlink password is set for " +
+                "the gateway account.");
+            return;
+        }
+
+        try
+        {
+            var options = new CmsOptions(
+                callsign, password, Config.CmsHost.Trim(), Config.CmsPort);
+
+            _cmsRelay = new CmsRelay(
+                options, _bbsStore, TimeSpan.FromMinutes(Config.CmsPollMinutes),
+                message => AppendLine(ConsoleLineKind.Info, message));
+
+            _cmsRelay.Start();
+
+            AppendLine(ConsoleLineKind.Info,
+                $"CMS relay: exchanging with {Config.CmsHost}:{Config.CmsPort} every " +
+                $"{Config.CmsPollMinutes} minute(s).");
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            _cmsRelay = null;
+            AppendLine(ConsoleLineKind.Error, $"CMS relay could not start: {ex.Message}");
+        }
+    }
+
+    private async Task StopCmsRelayAsync()
+    {
+        if (_cmsRelay is null) return;
+
+        CmsRelay relay = _cmsRelay;
+        _cmsRelay = null;
+
+        await relay.DisposeAsync();
     }
 
     /// <summary>
@@ -750,6 +839,116 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             AppendLine(ConsoleLineKind.Error,
                 $"RMS telnet listener could not start on {Config.RmsTelnetBind}:" +
                 $"{Config.RmsTelnetPort}: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Starts the HF side of the gateway: ARDOP, the same mailbox and B2F
+    /// exchange the VHF packet port serves.
+    /// <para>
+    /// The modem is either a separate program (ardopcf) or, with
+    /// ARDOPMODEM=INTERNAL, this program's own modem on the PC's soundcard. In
+    /// both cases the gateway talks to a loopback host interface. Failing to
+    /// start it is a configuration or cabling fault, not a reason to stop the
+    /// packet gateway: it is logged and the node carries on.
+    /// </para>
+    /// </summary>
+    private async Task StartArdopAsync(RmsService gateway)
+    {
+        string callsign = Config.ArdopCallsign.Trim().ToUpperInvariant();
+
+        if (callsign.Length == 0)
+        {
+            AppendLine(ConsoleLineKind.Error,
+                "ARDOP is enabled but ARDOPCALL is empty, so the HF gateway will not start.");
+            return;
+        }
+
+        ArdopSoundcardStation? station = null;
+
+        try
+        {
+            string host = Config.ArdopHost;
+            int commandPort = Config.ArdopCommandPort;
+            int dataPort = Config.ArdopDataPort;
+
+            if (Config.ArdopModem == "INTERNAL")
+            {
+                if (!ArdopAudio.Supported)
+                {
+                    AppendLine(ConsoleLineKind.Error,
+                        "The internal ARDOP modem needs Windows soundcard access; " +
+                        "use ARDOPMODEM=EXTERNAL on this computer.");
+                    return;
+                }
+
+                station = ArdopSoundcardStation.Start(
+                    $"{callsign} internal modem",
+                    Config.ArdopGrid,
+                    Config.ArdopCapture,
+                    Config.ArdopPlayback,
+                    Config.ArdopPtt,
+                    Config.ArdopPttPort);
+
+                host = "127.0.0.1";
+                commandPort = station.CommandPort;
+                dataPort = station.DataPort;
+
+                AppendLine(ConsoleLineKind.Info,
+                    $"ARDOP internal modem listening on soundcard devices " +
+                    $"{Config.ArdopCapture}/{Config.ArdopPlayback}, PTT {Config.ArdopPtt}.");
+            }
+
+            var ardop = new ArdopGateway(
+                gateway, callsign, host, commandPort, dataPort,
+                Config.ArdopBandwidth, Config.ArdopBusyBlock,
+                message => AppendLine(ConsoleLineKind.Info, message));
+
+            await ardop.StartAsync();
+            _ardop = ardop;
+            _ardopStation = station;
+
+            // HFCALL needs a mailbox to exchange: the forwarding service is
+            // that mailbox, so a node without a BBS has nothing to call with.
+            if (_commandServer?.BbsForwarding is { } forwarding)
+            {
+                _commandServer.Ardop = new ArdopClient(
+                    ardop, forwarding, message => AppendLine(ConsoleLineKind.Info, message));
+            }
+            else
+            {
+                // Inbound Winlink works without a mailbox; calling out needs
+                // one to exchange, so say which half is running.
+                AppendLine(ConsoleLineKind.Info,
+                    "ARDOP is answering inbound stations; HFCALL needs a BBS mailbox.");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or SocketException or
+                                   ArgumentException or InvalidOperationException or
+                                   UnauthorizedAccessException or TimeoutException)
+        {
+            if (station is not null) await station.DisposeAsync().ConfigureAwait(false);
+
+            AppendLine(ConsoleLineKind.Error,
+                $"ARDOP HF gateway could not start: {ex.Message}");
+        }
+    }
+
+    private async Task StopArdopAsync()
+    {
+        if (_ardop is null) return;
+
+        ArdopGateway gateway = _ardop;
+        _ardop = null;
+
+        if (_commandServer is not null) _commandServer.Ardop = null;
+
+        await gateway.DisposeAsync();
+
+        if (_ardopStation is { } station)
+        {
+            _ardopStation = null;
+            await station.DisposeAsync();
         }
     }
 
@@ -1887,6 +2086,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         State.StopActivityTimer();
         StopLlm();
         await StopRmsTelnetAsync();
+        await StopCmsRelayAsync();
+        await StopArdopAsync();
 
         if (_beacon is not null) await _beacon.DisposeAsync();
         _beacon = null;

@@ -1,7 +1,9 @@
 using Packet.Ax25.Session;
 using Packet.Core;
+using QSPacket.Core.Bbs;
 using QSPacket.Core.Config;
 using QSPacket.Core.Internet;
+using QSPacket.Core.Rms;
 using QSPacket.Core.Licensing;
 using QSPacket.Core.Node;
 using QSPacket.Core.Ports;
@@ -84,6 +86,87 @@ public class NodeCommandServerTests : IAsyncDisposable
         Assert.Contains("Nothing heard yet", reply);
     }
 
+    // ------------------------------------------------- application alias rules
+
+    /// <summary>
+    /// INFO is both a node command and one of the node's applications. A slot
+    /// for it has to win, or the command-only slot the Applications window
+    /// creates could never be reached at all.
+    /// </summary>
+    [Fact]
+    public async Task ACommandOnlyInfoSlotBeatsTheInfoCommand()
+    {
+        _config.Applications.Add(new ApplicationConfig
+        {
+            // No callsign: command-only slots need none, and the banner must
+            // name something the station can recognise.
+            ApplNum = 5, Alias = "INFO", AnswersOnSsid = false,
+        });
+
+        await ConnectStationAsync();
+
+        string page = await SendAsync("INFO");
+
+        Assert.Contains("*** INFO at GB7TST ***", page);
+
+        // The node's own information page lists the routing table; the
+        // application's page does not, so this tells them apart.
+        Assert.DoesNotContain("routes:", page);
+    }
+
+    [Fact]
+    public async Task ACommandOnlyHelpSlotBeatsTheHelpCommand()
+    {
+        _config.Applications.Add(new ApplicationConfig
+        {
+            ApplNum = 6, Callsign = "GB7TST-8", Alias = "HELP", AnswersOnSsid = false,
+        });
+
+        await ConnectStationAsync();
+
+        string page = await SendAsync("HELP");
+
+        Assert.Contains("*** HELP at GB7TST-8 ***", page);
+        Assert.Contains("This is HELP", page);
+    }
+
+    [Fact]
+    public async Task ACommandOnlySysopSlotBeatsTheSysopCommand()
+    {
+        _config.Applications.Add(new ApplicationConfig
+        {
+            ApplNum = 7, Callsign = "GB7TST-3", Alias = "SYSOP", AnswersOnSsid = false,
+        });
+
+        await ConnectStationAsync();
+
+        string page = await SendAsync("SYSOP");
+
+        Assert.Contains("*** SYSOP at GB7TST-3 ***", page);
+        Assert.Contains("Messages for the sysop", page);
+    }
+
+    /// <summary>
+    /// With no slot, the same words are still the node's own commands. A node
+    /// that offers no INFO application has to answer INFO with its info page.
+    /// </summary>
+    [Fact]
+    public async Task WithoutASlotTheSameWordsAreStillNodeCommands()
+    {
+        await ConnectStationAsync();
+
+        string info = await SendAsync("INFO");
+
+        Assert.DoesNotContain("*** INFO", info);
+        Assert.Contains("routes:", info);
+
+        string help = await SendAsync("HELP");
+
+        Assert.DoesNotContain("*** HELP", help);
+        Assert.Contains("Commands:", help);
+        Assert.Contains("node information", help);
+    }
+
     [Fact]
     public async Task TalkAsksWhoYouWantBeforeSendingText()
     {
@@ -119,6 +202,61 @@ public class NodeCommandServerTests : IAsyncDisposable
         string page = await SendAsync("PAGE", settleMs: 8000);
 
         Assert.Contains("OPEN 24 HOURS", page);
+    }
+
+    // ------------------------------------------------------------- RMS gateway
+
+    [Fact]
+    public async Task RmsTestSaysWhenThereIsNothingToDial()
+    {
+        _config.Applications.Add(new ApplicationConfig
+        {
+            ApplNum = 6, Callsign = "GB7TST-10", Alias = "RMS",
+        });
+
+        await ConnectStationAsync();
+
+        string reply = await SendAsync("RMS TEST");
+
+        // A sysop whose gateway is off must be told which switch, not left
+        // thinking the test itself is broken.
+        Assert.Contains("not running, so there is nothing to dial", reply);
+        Assert.DoesNotContain("Result:", reply);
+    }
+
+    [Fact]
+    public async Task RmsTestDialsTheGatewayAndPrintsTheSession()
+    {
+        _config.Applications.Add(new ApplicationConfig
+        {
+            ApplNum = 6, Callsign = "GB7TST-10", Alias = "RMS",
+        });
+
+        await ConnectStationAsync();
+
+        string directory =
+            Path.Combine(Path.GetTempPath(), "qspacket-rmstest-" + Guid.NewGuid().ToString("N"));
+
+        Directory.CreateDirectory(directory);
+
+        try
+        {
+            var store = new BbsStore(Path.Combine(directory, "bbs.json"), "GB7TST-10");
+            await store.LoadAsync();
+
+            _server!.Rms = new RmsService(
+                store, "GB7TST-10", () => ["Winlink RMS gateway for GB7TST-10."]);
+
+            string reply = await SendAsync("RMS TEST", settleMs: 8000);
+
+            Assert.Contains("Dialling GB7TST-10 over loopback", reply);
+            Assert.Contains("< [", reply);
+            Assert.Contains("Result: PASS", reply);
+        }
+        finally
+        {
+            try { Directory.Delete(directory, recursive: true); } catch { /* best effort */ }
+        }
     }
 
     // --------------------------------------------------- internet applications
@@ -258,8 +396,8 @@ public class NodeCommandServerTests : IAsyncDisposable
 
         Assert.Contains("*** RMS at GB7TST-10 ***", page);
         Assert.Contains("Winlink account for GB7TST-10", page);
-        Assert.Contains("RMSACCESSKEY", page);
-        Assert.Contains("Access key: not set", page);
+        Assert.Contains("CMSPASSWORD", page);
+        Assert.Contains("CMS password: not set", page);
     }
 
     [Fact]
@@ -392,9 +530,14 @@ public class NodeCommandServerTests : IAsyncDisposable
         // would hide a node that never answered.
         string captured;
         lock (_received) captured = string.Concat(_received);
+
+        string failures;
+        lock (_sendFailures) failures = string.Join(" | ", _sendFailures);
+
         throw new TimeoutException(
             $"The node did not finish its reply within {timeout.TotalSeconds:F0}s. " +
-            $"Received so far: [{captured.Replace("\r", "\\r")}]");
+            $"Received so far: [{captured.Replace("\r", "\\r")}] " +
+            $"Send failures: [{failures}]");
     }
 
     /// <summary>Sends a line from the station and waits for the reply.</summary>
@@ -408,7 +551,11 @@ public class NodeCommandServerTests : IAsyncDisposable
             System.Text.Encoding.ASCII.GetBytes(line + "\r"),
             Packet.Ax25.Ax25Pid.NoLayer3);
 
-        await WaitForReplyAsync(TimeSpan.FromMilliseconds(Math.Max(settleMs, 2000)));
+        // Six seconds, not two: the help reply now spans four AX.25 frames and
+        // the test link's fourth waits on the peer's acknowledgement timer. The
+        // wait ends at the prompt, so a normal reply still returns in its usual
+        // millisecond, and a lost reply is still a failure.
+        await WaitForReplyAsync(TimeSpan.FromMilliseconds(Math.Max(settleMs, 6000)));
 
         string all;
         lock (_received) all = string.Concat(_received);
@@ -742,6 +889,68 @@ public class NodeCommandServerTests : IAsyncDisposable
 
         Assert.Contains("recognised as sysop", reply);
         Assert.Contains(_runtime.Users, u => u.Call == "W1ABC" && u.Role == UserRole.Sysop);
+    }
+
+    [Fact]
+    public async Task CmsTest_RequiresSysopPrivilege()
+    {
+        _config.SysopPassword = "letmein";
+
+        await ConnectStationAsync();
+
+        string reply = await SendAsync("CMSTEST");
+
+        Assert.Contains("requires sysop privilege", reply);
+    }
+
+    /// <summary>
+    /// The probe must never try the network without a credential, and it has
+    /// to name the setting rather than say only that it failed.
+    /// </summary>
+    [Fact]
+    public async Task CmsTest_WithoutAPassword_SaysWhatToSet()
+    {
+        _config.SysopPassword = "letmein";
+        _config.CmsPassword = "";
+
+        await ConnectStationAsync();
+
+        await SendAsync("PASSWORD");
+        await SendAsync("letmein");
+        string reply = await SendAsync("CMSTEST");
+
+        Assert.Contains("No Winlink password is configured", reply);
+        Assert.Contains("CMSPASSWORD", reply);
+    }
+
+    [Fact]
+    public async Task HfCall_RequiresSysopPrivilege()
+    {
+        _config.SysopPassword = "letmein";
+
+        await ConnectStationAsync();
+
+        string reply = await SendAsync("HFCALL N0CALL");
+
+        Assert.Contains("requires sysop privilege", reply);
+    }
+
+    /// <summary>
+    /// A node without ARDOP must say so rather than appearing to key a
+    /// transmitter it does not have.
+    /// </summary>
+    [Fact]
+    public async Task HfCall_WithoutArdop_SaysTheHfStationIsNotRunning()
+    {
+        _config.SysopPassword = "letmein";
+
+        await ConnectStationAsync();
+
+        await SendAsync("PASSWORD");
+        await SendAsync("letmein");
+        string reply = await SendAsync("HFCALL N0CALL");
+
+        Assert.Contains("ARDOP is not running", reply);
     }
 
     [Fact]

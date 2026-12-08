@@ -78,7 +78,13 @@ public sealed class BbsForwardingService
     /// Builds a session for one peer. The returned stream begins with the SID
     /// (answering side), or waits for the peer's SID (calling side).
     /// </summary>
-    public BbsForwardSession Begin(string peer, FbbRole role)
+    /// <param name="directStation">
+    /// True when the peer is a Winlink station rather than a BBS neighbour.
+    /// A gateway's mailbox is the station itself, so mail addressed to that
+    /// callsign is offered even when this board shares its base callsign -
+    /// which an RMS slot on GB7TST-10 and a BBS on GB7TST-1 always do.
+    /// </param>
+    public BbsForwardSession Begin(string peer, FbbRole role, bool directStation = false)
     {
         if (string.IsNullOrWhiteSpace(peer))
             throw new ArgumentException("A forwarding neighbour is required.", nameof(peer));
@@ -87,7 +93,7 @@ public sealed class BbsForwardingService
         // Build the queue for this peer only. Store-level completion is per
         // peer, not a single Forwarded bit: sending to A must never prevent
         // delivery to B. Do not return a message to the peer that supplied it.
-        var outbound = OutboundFor(peer);
+        var outbound = OutboundFor(peer, directStation);
 
         return new BbsForwardSession(this, peer, new FbbSessionConfig
         {
@@ -106,9 +112,9 @@ public sealed class BbsForwardingService
     /// the AT field of a proposal can be checked without a radio: the routing
     /// that depends on it is invisible in the queue count alone.
     /// </summary>
-    public IReadOnlyList<FbbOutboundMessage> OutboundFor(string peer) =>
+    public IReadOnlyList<FbbOutboundMessage> OutboundFor(string peer, bool directStation = false) =>
         _store.PendingForwardFor(peer)
-            .Where(message => OwnMessageForPeer(message, peer))
+            .Where(message => OwnMessageForPeer(message, peer, directStation))
             .Select(message => ToOutbound(message, ReachedAt(message)))
             .ToArray();
 
@@ -117,10 +123,11 @@ public sealed class BbsForwardingService
     /// command shows it, so a queue that is not moving is visible as a queue
     /// rather than as silence.
     /// </summary>
-    public int QueueLength(string peer) =>
-        _store.PendingForwardFor(peer).Count(message => OwnMessageForPeer(message, peer));
+    public int QueueLength(string peer, bool directStation = false) =>
+        _store.PendingForwardFor(peer)
+            .Count(message => OwnMessageForPeer(message, peer, directStation));
 
-    private bool OwnMessageForPeer(BbsMessage message, string peer)
+    private bool OwnMessageForPeer(BbsMessage message, string peer, bool directStation)
     {
         if (message.Killed || message.HasBeenForwardedTo(peer) ||
             string.Equals(message.IngressPeer, peer, StringComparison.OrdinalIgnoreCase))
@@ -130,6 +137,11 @@ public sealed class BbsForwardingService
         // held here until a peer for it is configured. That is what the @BBS
         // (the "AT" of an FBB/BPQ message) is for, and a user's home BBS names
         // the same destination without the sender having to know it.
+        // A Winlink station collects the mail addressed to it by name. This is
+        // checked before the board test because the callsigns share a base
+        // callsign and would otherwise look like local mail.
+        if (directStation && AddressesStation(message, peer)) return true;
+
         string destination = ReachedAt(message);
 
         if (!IsThisBoard(destination))
@@ -172,6 +184,18 @@ public sealed class BbsForwardingService
     /// as surely as one who records the full call.
     /// </summary>
     private bool IsThisBoard(string callsign) => BbsCalls.SameBoard(callsign, _boardCall);
+
+    /// <summary>
+    /// Whether a message is addressed to this station personally. The route
+    /// field, when present, must name the same station: mail routed through a
+    /// different BBS is not this call's to collect.
+    /// </summary>
+    private static bool AddressesStation(BbsMessage message, string peer)
+    {
+        if (message.AtBbs.Length > 0 && !BbsCalls.SameBoard(message.AtBbs, peer)) return false;
+
+        return message.To.Concat(message.Cc).Any(address => BbsCalls.SameBoard(address, peer));
+    }
 
     private FbbOutboundMessage ToOutbound(BbsMessage message, string atBbs)
     {

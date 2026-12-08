@@ -42,9 +42,28 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         InternetGateway = _working.InternetGatewayEnabled;
         WinlinkRms = _working.WinlinkRmsEnabled;
         RmsAccessKey = _working.RmsAccessKey;
+        CmsPassword = _working.CmsPassword;
+        CmsHost = _working.CmsHost;
+        CmsPort = _working.CmsPort.ToString();
+        CmsPollMinutes = _working.CmsPollMinutes > 0
+            ? _working.CmsPollMinutes.ToString()
+            : "0";
         RmsTelnetPort = _working.RmsTelnetPort > 0 ? _working.RmsTelnetPort.ToString() : "";
         RmsTelnetBind = _working.RmsTelnetBind;
         RmsTelnetPassword = _working.RmsTelnetPassword;
+        Ardop = _working.ArdopEnabled;
+        ArdopCallsign = _working.ArdopCallsign;
+        ArdopModem = _working.ArdopModem;
+        ArdopCapture = _working.ArdopCapture;
+        ArdopPlayback = _working.ArdopPlayback;
+        ArdopPtt = _working.ArdopPtt;
+        ArdopPttPort = _working.ArdopPttPort;
+        ArdopGrid = _working.ArdopGrid;
+        ArdopHost = _working.ArdopHost;
+        ArdopCommandPort = _working.ArdopCommandPort.ToString();
+        ArdopDataPort = _working.ArdopDataPort.ToString();
+        ArdopBandwidth = _working.ArdopBandwidth.ToString();
+        ArdopBusyBlock = _working.ArdopBusyBlock;
         DxCluster = _working.DxClusterEnabled;
         DxClusterHost = _working.DxClusterHost;
         DxClusterPort = _working.DxClusterPort.ToString();
@@ -157,6 +176,17 @@ public sealed partial class SetupMenuViewModel : ObservableObject
     /// <summary>Winlink CMS access key, empty until Winlink issues one.</summary>
     [ObservableProperty] private string _rmsAccessKey = "";
 
+    /// <summary>The gateway account's Winlink password, used by the CMS relay.</summary>
+    [ObservableProperty] private string _cmsPassword = "";
+
+    /// <summary>CMS host for the relay. cms.winlink.org by default.</summary>
+    [ObservableProperty] private string _cmsHost = "cms.winlink.org";
+
+    [ObservableProperty] private string _cmsPort = "8772";
+
+    /// <summary>Minutes between CMS exchanges; 0 leaves the relay off.</summary>
+    [ObservableProperty] private string _cmsPollMinutes = "0";
+
     /// <summary>TCP port for Winlink P2P telnet sessions, empty or 0 for off.</summary>
     [ObservableProperty] private string _rmsTelnetPort = "";
 
@@ -165,6 +195,42 @@ public sealed partial class SetupMenuViewModel : ObservableObject
 
     /// <summary>Password Pat's telnet handshake expects, empty for any caller.</summary>
     [ObservableProperty] private string _rmsTelnetPassword = "";
+
+    /// <summary>Winlink on HF through ARDOP, with an external ardopcf modem.</summary>
+    [ObservableProperty] private bool _ardop;
+
+    /// <summary>The callsign the HF gateway answers on, usually the RMS call with -10.</summary>
+    [ObservableProperty] private string _ardopCallsign = "";
+
+    /// <summary>EXTERNAL for ardopcf, INTERNAL for this program's own modem.</summary>
+    [ObservableProperty] private string _ardopModem = "EXTERNAL";
+
+    /// <summary>Capture device for the internal modem: an index or part of its name.</summary>
+    [ObservableProperty] private string _ardopCapture = "0";
+
+    /// <summary>Playback device for the internal modem: an index or part of its name.</summary>
+    [ObservableProperty] private string _ardopPlayback = "0";
+
+    /// <summary>VOX, or a serial RTS/DTR keying line, for the internal modem.</summary>
+    [ObservableProperty] private string _ardopPtt = "VOX";
+
+    /// <summary>The serial port carrying RTS or DTR, such as COM3.</summary>
+    [ObservableProperty] private string _ardopPttPort = "";
+
+    /// <summary>Maidenhead locator sent in ARDOP ID frames; optional.</summary>
+    [ObservableProperty] private string _ardopGrid = "";
+
+    /// <summary>Where ardopcf listens. Loopback when it runs on this computer.</summary>
+    [ObservableProperty] private string _ardopHost = "127.0.0.1";
+
+    [ObservableProperty] private string _ardopCommandPort = "8515";
+    [ObservableProperty] private string _ardopDataPort = "8516";
+
+    /// <summary>ARQ bandwidth in Hz: 200, 500, 1000 or 2000.</summary>
+    [ObservableProperty] private string _ardopBandwidth = "2000";
+
+    /// <summary>Do not transmit over a channel the modem hears as busy.</summary>
+    [ObservableProperty] private bool _ardopBusyBlock = true;
 
     [ObservableProperty] private bool _dxCluster;
 
@@ -502,6 +568,16 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         _working.InternetGatewayEnabled = InternetGateway;
         _working.WinlinkRmsEnabled = WinlinkRms;
         _working.RmsAccessKey = RmsAccessKey.Trim();
+        _working.CmsPassword = CmsPassword;
+        _working.CmsHost = CmsHost.Trim().Length > 0 ? CmsHost.Trim() : "cms.winlink.org";
+        _working.CmsPort =
+            int.TryParse(CmsPort.Trim(), out int cmsPort) && cmsPort is > 0 and <= 65535
+                ? cmsPort
+                : 8772;
+        _working.CmsPollMinutes =
+            int.TryParse(CmsPollMinutes.Trim(), out int cmsPoll) && cmsPoll is >= 0 and <= 1440
+                ? cmsPoll
+                : 0;
 
         _working.RmsTelnetPort =
             int.TryParse(RmsTelnetPort.Trim(), out int rmsPort) && rmsPort is >= 0 and <= 65535
@@ -509,6 +585,34 @@ public sealed partial class SetupMenuViewModel : ObservableObject
                 : 0;
         _working.RmsTelnetBind = RmsTelnetBind.Trim().Length > 0 ? RmsTelnetBind.Trim() : "127.0.0.1";
         _working.RmsTelnetPassword = RmsTelnetPassword.Trim();
+
+        _working.ArdopEnabled = Ardop;
+        _working.ArdopCallsign = ArdopCallsign.Trim().ToUpperInvariant();
+
+        string modem = ArdopModem.Trim().ToUpperInvariant();
+        _working.ArdopModem = modem is "EXTERNAL" or "INTERNAL" ? modem : "EXTERNAL";
+        _working.ArdopCapture = ArdopCapture.Trim().Length > 0 ? ArdopCapture.Trim() : "0";
+        _working.ArdopPlayback = ArdopPlayback.Trim().Length > 0 ? ArdopPlayback.Trim() : "0";
+
+        string ptt = ArdopPtt.Trim().ToUpperInvariant();
+        _working.ArdopPtt = ptt is "VOX" or "RTS" or "DTR" ? ptt : "VOX";
+        _working.ArdopPttPort = ArdopPttPort.Trim();
+        _working.ArdopGrid = ArdopGrid.Trim().ToUpperInvariant();
+
+        _working.ArdopHost = ArdopHost.Trim().Length > 0 ? ArdopHost.Trim() : "127.0.0.1";
+        _working.ArdopCommandPort =
+            int.TryParse(ArdopCommandPort.Trim(), out int ardopCmd) && ardopCmd is > 0 and <= 65535
+                ? ardopCmd
+                : 8515;
+        _working.ArdopDataPort =
+            int.TryParse(ArdopDataPort.Trim(), out int ardopData) && ardopData is > 0 and <= 65535
+                ? ardopData
+                : 8516;
+        _working.ArdopBandwidth =
+            int.TryParse(ArdopBandwidth.Trim(), out int ardopBw) && ardopBw is 200 or 500 or 1000 or 2000
+                ? ardopBw
+                : 2000;
+        _working.ArdopBusyBlock = ArdopBusyBlock;
         _working.DxClusterEnabled = DxCluster;
         _working.DxClusterHost = DxClusterHost.Trim();
 

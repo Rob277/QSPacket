@@ -341,6 +341,14 @@ public sealed partial class ApplicationTabViewModel : ObservableObject
                 return "Space weather comes from NOAA SWPC, which needs no key. PROP shows the Kp index, " +
                        "the 24-hour maximum and the three-day forecast.";
 
+            if (Slot.Alias.Equals("NETLOG", StringComparison.OrdinalIgnoreCase))
+                return "Reads the bulletins held in the mailbox, so the BBS has to be switched on " +
+                       "to have any. A station lists them with L and reads one with R <number>.";
+
+            if (Slot.Alias.Equals("SYSOP", StringComparison.OrdinalIgnoreCase))
+                return "A station's view of the node: uptime, ports and how to leave mail for the sysop. " +
+                       "Sysop commands still need PASSWORD at the node prompt.";
+
             if (Slot.Alias.Equals("DX", StringComparison.OrdinalIgnoreCase))
                 return "The cluster feed uses the host in Setup → Network → DX cluster. Spots are kept in " +
                        "memory, and a station filters them with F <band>.";
@@ -620,9 +628,12 @@ public sealed partial class ApplicationEditRow : ObservableObject
         new ApplicationInfo { Alias = "CHAT", Description = "A multi-station chat room. Conventionally -4." },
         new ApplicationInfo { Alias = "RMS", Description = "A Winlink RMS gateway: internet mail for radio users. Conventionally -10." },
         new ApplicationInfo { Alias = "DX", Description = "A DX cluster feed of spots and band activity." },
-        new ApplicationInfo { Alias = "MAIL", Description = "A mail gateway between RF and the internet." },
         new ApplicationInfo { Alias = "INFO", Description = "A text information page stations can read." },
         new ApplicationInfo { Alias = "HELP", Description = "Command help and usage notes." },
+        new ApplicationInfo { Alias = "WHO", Description = "Who is connected to the node right now." },
+        new ApplicationInfo { Alias = "HEARD", Description = "Stations recently heard on each port." },
+        new ApplicationInfo { Alias = "NETLOG", Description = "The mailbox's bulletins, read without the mail commands." },
+        new ApplicationInfo { Alias = "SYSOP", Description = "A status page for the station, and where to leave mail for the sysop." },
         new ApplicationInfo { Alias = "WX", Description = "Weather reports and forecasts." },
         new ApplicationInfo { Alias = "PROP", Description = "HF propagation conditions from NOAA space weather." },
         new ApplicationInfo { Alias = "TALK", Description = "One-to-one chat between two stations." },

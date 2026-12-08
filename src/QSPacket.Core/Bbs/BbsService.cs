@@ -20,6 +20,9 @@ namespace QSPacket.Core.Bbs;
 public sealed class BbsService
 {
     private readonly BbsStore _store;
+
+    /// <summary>The mailbox this BBS owns, for services that share it.</summary>
+    public BbsStore Store => _store;
     private readonly string _boardCall;
     private readonly string _boardAlias;
     private readonly Func<DateTimeOffset> _clock;

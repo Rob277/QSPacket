@@ -16,7 +16,7 @@ A modern, cross-platform packet radio node and BBS with a desktop UI, for sysops
 ## What it doesn't do yet
 
 - **Live radio test** — everything works in crossed-pair tests; on-air validation is the next step
-- **FX.25** — FEC framing for HF is not implemented
+- **Native FX.25 framing** — QSPacket does not generate FX.25 itself; a `SOUNDCARD` port delegates it to Dire Wolf, which both sends and decodes it
 - **ROSE/X.25 routing** — not implemented
 - **INP3** — the library supports it; wiring is not done
 - **Linux/Pi packaging** — `packaging/build-deb.sh` builds a `.deb` for `amd64` and `arm64`, both built end to end on Ubuntu 24.04 (`qspacket_0.1.0-dev_amd64.deb`, 39 MB, 266 files; `qspacket_0.1.0-dev_arm64.deb`, 36 MB, 265 files, `ARM aarch64` executables). The amd64 package installs with `apt` against the Ubuntu 24.04 archive (`Depends` resolve, direwolf 1.7 included), and the installed `/usr/share/qspacket/QSPacket` maps its main window on a virtual X display with nothing on stderr; it has not been exercised on a desktop with real audio devices or a radio attached, and the arm64 package has not been run on ARM hardware. There is no `/usr/bin` entry, so launch it from the desktop menu or by full path. Windows and macOS have no installer
@@ -54,9 +54,10 @@ The Setup Wizard (File → Setup Wizard) or Setup Menu (File → Setup) walks th
 2. **Ports** — add a port and choose the connection type:
    - **Serial** — KISS TNC on a serial port
    - **TCP** — a modem on the network (Dire Wolf, QtSoundModem, NinoTNC)
-   - **SoundCard** — QSPacket launches Dire Wolf automatically. Set audio device, modem speed, and PTT method
+   - **SoundCard** — QSPacket launches Dire Wolf automatically. Set audio device, modem speed, PTT method and FX.25. QSPacket rewrites only its own marked block in the generated `direwolf-<n>.conf`; your other Dire Wolf lines and comments are left alone
+   - **AXUDP** — an AX.25-over-UDP link to another node (LinBPQ, XRouter, ax25ipd). Set the peer address and the UDP port both ends use (10093 by convention)
    - **Internal** — loopback for testing
-3. **Network** — all bridges off by default; enable APRS-IS, AXIP, telnet etc. if needed
+3. **Network** — all bridges off by default; enable APRS-IS, telnet etc. if needed. AXUDP links are added as ports in step 2, and the AXIP/AXUDP switch here is their master control. **Winlink HF (ARDOP)** is here too: give it the gateway callsign and choose the modem. `EXTERNAL` hosts a running `ardopcf` over TCP; `INTERNAL` runs the modem inside QSPacket on this PC's 12 kHz soundcard, keying the radio by VOX or a serial RTS/DTR line. Packet (with FX.25) stays the VHF/UHF Winlink bearer; ARDOP carries it on HF. Once it is running, a sysop can place an HF call with `HFCALL <callsign>` from the node console, and the node reconnects by itself if the modem is restarted. The Winlink telnet peer-to-peer port (`RMSTELNETPORT`) lets a real Pat or Winlink Express client exchange mail over B2F; it is tested against Pat 1.1.0. To exchange the gateway's own mail with the Winlink CMS, set the account's Winlink password (`CMSPASSWORD`), host/port and a poll interval in minutes (`CMSPOLL`); `0` keeps the relay off. Once a credential is entered, the sysop command `CMSTEST` proves the CMS login (TLS, challenge response, forwarder list) without offering or changing any mail
 4. **Callsigns** — choose database mode and optionally import the FCC database
 5. **Assistant** — optional LLM model
 6. **Review** — check before saving
@@ -96,8 +97,8 @@ src/QSPacket.Core/         No Avalonia dependency — can be hosted by Kestrel l
   Sessions/                AX.25 session manager, access gating
   Services/                NET/ROM, LLM, node command server
   Licensing/               FCC database, access policy
-tests/QSPacket.Core.Tests/  531 tests
-tests/QSPacket.App.Tests/   26 tests
+tests/QSPacket.Core.Tests/  764 tests
+tests/QSPacket.App.Tests/   109 tests
 src/QSPacket.App/          Avalonia UI
 ```
 

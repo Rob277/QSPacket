@@ -219,13 +219,34 @@ public class ApplicationToggleTests
     {
         var (window, _) = Open();
 
-        foreach (string alias in new[] { "DX", "MAIL", "INFO", "HELP", "WX", "TALK" })
+        foreach (string alias in new[]
+                 { "DX", "INFO", "HELP", "WHO", "HEARD", "NETLOG", "SYSOP", "WX", "PROP", "TALK" })
         {
             var tab = Tab(window, alias);
 
             Assert.Equal(ApplicationTabViewModel.CommandOnly, tab.SelectedMode);
             Assert.False(tab.Slot.AnswerOnSsid);
         }
+    }
+
+    /// <summary>
+    /// Every tab must have something behind it. MAIL was offered with no
+    /// implementation, so switching it on gave a sysop an application that only
+    /// ever answered "nothing is running behind it"; the text applications that
+    /// do exist were missing, so they could only be reached by inventing a slot.
+    /// </summary>
+    [Fact]
+    public void TheCatalogueOffersOnlyWhatTheNodeAnswers()
+    {
+        var aliases = ApplicationEditRow.CommonApplications.Select(info => info.Alias).ToList();
+
+        Assert.DoesNotContain("MAIL", aliases);
+
+        foreach (string alias in new[] { "BBS", "CHAT", "RMS", "DX", "INFO", "HELP", "WX", "PROP", "TALK" })
+            Assert.Contains(alias, aliases);
+
+        foreach (string alias in new[] { "WHO", "HEARD", "NETLOG", "SYSOP" })
+            Assert.Contains(alias, aliases);
     }
 
     [Fact]

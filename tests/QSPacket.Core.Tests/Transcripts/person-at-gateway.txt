@@ -1,0 +1,10 @@
+# RMS B2F transcript
+# name: person-at-gateway
+# gateway: GB7TST-10
+# peer: N0CALL
+# page: Winlink RMS gateway for GB7TST-10.
+# page: No key is needed for packet mail.
+< [PDN-1.0-B2FHM$]\rde GB7TST-10>\r
+> hello\r
+< Winlink RMS gateway for GB7TST-10.\rNo key is needed for packet mail.\r7
+<+ 3 de GB7TST-10\r

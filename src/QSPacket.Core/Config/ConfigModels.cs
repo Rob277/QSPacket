@@ -115,6 +115,17 @@ public sealed class PortConfig
     /// <summary>Dire Wolf modem speed: 1200 (AFSK) or 9600 (FSK/G3RUH).</summary>
     public int ModemSpeed { get; set; } = 1200;
 
+    /// <summary>
+    /// FX.25 transmission on a soundcard port: 0 is off, 1 lets Dire Wolf pick
+    /// the parity count from the frame size, and 16, 32 or 64 set it explicitly.
+    /// <para>
+    /// This is Dire Wolf's FX.25, not ours: QSPacket still has no FX.25 framing
+    /// of its own, so the setting only applies to TYPE=SOUNDCARD ports, which
+    /// QSPacket runs through Dire Wolf. Reception of FX.25 is automatic there.
+    /// </para>
+    /// </summary>
+    public int Fx25Tx { get; set; }
+
     /// <summary>PTT method for Dire Wolf: empty/"none", "CM108", "GPIO", "RTS", "DTR".</summary>
     public string PttMethod { get; set; } = "";
 
@@ -276,6 +287,26 @@ public sealed class QspacketConfig
     public string RmsAccessKey { get; set; } = "";
 
     /// <summary>
+    /// The gateway account's Winlink password, used for the CMS secure login.
+    /// This is the account password, not the API access key: the CMS computes
+    /// the challenge response from the password on the account.
+    /// </summary>
+    public string CmsPassword { get; set; } = "";
+
+    /// <summary>CMS host for the gateway's own mail exchange.</summary>
+    public string CmsHost { get; set; } = "cms.winlink.org";
+
+    /// <summary>The CMS B2F port. 8772 is the documented one.</summary>
+    public int CmsPort { get; set; } = 8772;
+
+    /// <summary>
+    /// How often to exchange mail with the CMS, in minutes. Zero leaves the
+    /// relay off: a node does not make internet connections until its sysop
+    /// asks for them.
+    /// </summary>
+    public int CmsPollMinutes { get; set; }
+
+    /// <summary>
     /// TCP port for Winlink peer-to-peer sessions (Pat and Winlink Express use
     /// this to reach a station without a radio). Zero keeps the listener off.
     /// </summary>
@@ -292,6 +323,72 @@ public sealed class QspacketConfig
     /// only sensible while the listener is bound to loopback.
     /// </summary>
     public string RmsTelnetPassword { get; set; } = "";
+
+    /// <summary>
+    /// ARDOP HF gateway. Off by default: it needs an external modem and a radio.
+    /// <para>
+    /// ARDOP carries the HF side of Winlink; AX.25 and FX.25 remain the VHF/UHF
+    /// path. The modem (ardopcf and its soundcard) is a separate program; this
+    /// node is its host, over the modem's TCP command and data sockets.
+    /// </para>
+    /// </summary>
+    public bool ArdopEnabled { get; set; }
+
+    /// <summary>
+    /// The callsign the HF gateway answers on, usually the RMS application's
+    /// callsign with -10. Empty until the sysop sets it, and the gateway will
+    /// not start without it.
+    /// </summary>
+    public string ArdopCallsign { get; set; } = "";
+
+    /// <summary>
+    /// How the modem is provided: EXTERNAL (ardopcf, the default) or INTERNAL
+    /// (the modem built into this program, using this PC's soundcard).
+    /// </summary>
+    public string ArdopModem { get; set; } = "EXTERNAL";
+
+    /// <summary>
+    /// Capture device for the internal modem: an index or part of its name.
+    /// Ignored when the modem is external.
+    /// </summary>
+    public string ArdopCapture { get; set; } = "0";
+
+    /// <summary>Playback device for the internal modem: an index or part of its name.</summary>
+    public string ArdopPlayback { get; set; } = "0";
+
+    /// <summary>
+    /// How the internal modem keys the transmitter: VOX (no keying line), or
+    /// RTS/DTR on a serial port. Ignored when the modem is external.
+    /// </summary>
+    public string ArdopPtt { get; set; } = "VOX";
+
+    /// <summary>The serial port carrying RTS or DTR keying, such as COM3.</summary>
+    public string ArdopPttPort { get; set; } = "";
+
+    /// <summary>Maidenhead locator sent in ARDOP ID frames. Optional.</summary>
+    public string ArdopGrid { get; set; } = "";
+
+    /// <summary>Where the ARDOP modem listens. Loopback for a modem on this PC.</summary>
+    public string ArdopHost { get; set; } = "127.0.0.1";
+
+    /// <summary>ardopcf's command socket. 8515 is its documented default.</summary>
+    public int ArdopCommandPort { get; set; } = 8515;
+
+    /// <summary>ardopcf's data socket. 8516 is its documented default.</summary>
+    public int ArdopDataPort { get; set; } = 8516;
+
+    /// <summary>
+    /// ARQ bandwidth in Hz: 200, 500, 1000 or 2000. The modem and the station
+    /// calling us must agree; 2000 is the usual HF gateway setting.
+    /// </summary>
+    public int ArdopBandwidth { get; set; } = 2000;
+
+    /// <summary>
+    /// Hold off answering when the modem reports the channel busy. On by
+    /// default: an HF gateway that transmits over another session is a nuisance
+    /// on a shared band.
+    /// </summary>
+    public bool ArdopBusyBlock { get; set; } = true;
 
     /// <summary>The DX cluster host the node connects to, when the feed is on.</summary>
     public string DxClusterHost { get; set; } = "dxc.nc7j.com";

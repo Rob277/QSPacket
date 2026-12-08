@@ -153,6 +153,16 @@
                                     <NumericUpDown Value="{Binding TcpPort}" Minimum="0" Maximum="65535" />
                                 </StackPanel>
 
+                                <StackPanel Spacing="3" IsVisible="{Binding UsesAxudp}">
+                                    <TextBlock Text="Peer node address" FontSize="12" ToolTip.Tip="Address of the node at the other end of the AXUDP link." />
+                                    <TextBox Text="{Binding IpAddress}" />
+                                    <TextBlock Text="UDP port" FontSize="12" Margin="0,6,0,0" ToolTip.Tip="UDP port both ends listen on; 10093 is the packet convention." />
+                                    <NumericUpDown Value="{Binding UdpPort}" Minimum="1" Maximum="65535" />
+                                    <TextBlock Text="AXUDP carries AX.25 frames over UDP and interoperates with LinBPQ, XRouter and ax25ipd. Only the configured peer's datagrams are accepted."
+                                               Foreground="{DynamicResource MutedBrush}" FontSize="11"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+
                                 <StackPanel Spacing="3">
                                     <TextBlock Text="Band" FontSize="12" ToolTip.Tip="VHF/UHF ports allow all licence classes; HF ports restrict by default. Unstated means HF." />
                                     <ComboBox ItemsSource="{x:Static vm:PortEditRow.Bands}"
@@ -274,13 +284,26 @@
                         <TextBlock Classes="hint" Margin="24,0,0,4" Text="Lets stations on the radio reach IP networks. This opens your internet connection to whoever can connect." />
 
                         <CheckBox IsChecked="{Binding WinlinkRms}" Content="Winlink RMS" />
-                        <TextBlock Classes="hint" Margin="24,0,0,4" Text="Switches the gateway on. Packet peer-to-peer works with Winlink Express and Pat without a key; reaching the Winlink CMS needs an access key and authorisation." />
+                                                    <TextBlock Classes="hint" Margin="24,0,0,4" Text="Switches the gateway on. Packet peer-to-peer works with Winlink Express and Pat without a password; reaching the Winlink CMS needs the account's Winlink password and Winlink's authorisation." />
 
                         <StackPanel Margin="24,0,0,4" Spacing="3">
                             <TextBox Text="{Binding RmsAccessKey}" MaxWidth="360" HorizontalAlignment="Left"
                                      PlaceholderText="Winlink access key" />
                             <TextBlock Classes="hint" TextWrapping="Wrap"
                                        Text="Issued by the Winlink Development Team for this software. Leave it empty until you have one: the RMS application prints the steps, and passes no mail without it." />
+                        </StackPanel>
+
+                        <StackPanel Margin="24,0,0,4" Spacing="3">
+                            <TextBox Text="{Binding CmsPassword}" MaxWidth="360" HorizontalAlignment="Left"
+                                     PasswordChar="*" PlaceholderText="Winlink account password for the CMS" />
+                            <TextBox Text="{Binding CmsHost}" MaxWidth="240" HorizontalAlignment="Left"
+                                     PlaceholderText="cms.winlink.org" />
+                            <TextBox Text="{Binding CmsPort}" MaxWidth="100" HorizontalAlignment="Left"
+                                     PlaceholderText="8772" />
+                            <TextBox Text="{Binding CmsPollMinutes}" MaxWidth="100" HorizontalAlignment="Left"
+                                     PlaceholderText="0 (off)" />
+                            <TextBlock Classes="hint" TextWrapping="Wrap"
+                                       Text="The CMS relay exchanges this gateway's mail with Winlink. It needs the account's Winlink password (the one WebMail uses), and an interval in minutes; 0 keeps the relay off. Only the relay makes an internet connection." />
                         </StackPanel>
 
                         <StackPanel Margin="24,0,0,4" Spacing="3">
@@ -292,6 +315,38 @@
                                      PlaceholderText="127.0.0.1" />
                             <TextBox Text="{Binding RmsTelnetPassword}" MaxWidth="200" HorizontalAlignment="Left"
                                      PlaceholderText="Password (optional)" />
+                        </StackPanel>
+
+                        <CheckBox IsChecked="{Binding Ardop}" Content="Winlink HF (ARDOP)" />
+                        <TextBlock Classes="hint" Margin="24,0,0,4" TextWrapping="Wrap"
+                                   Text="The HF bearer: answers Winlink clients over ARDOP while packet stays the VHF/UHF bearer. The modem is either ardopcf on this PC or the built-in modem on this PC's soundcard. A sysop can also call out with HFCALL &lt;call&gt; once a BBS mailbox exists." />
+
+                        <StackPanel Margin="24,0,0,10" Spacing="3">
+                            <TextBox Text="{Binding ArdopCallsign}" MaxWidth="200" HorizontalAlignment="Left"
+                                     PlaceholderText="HF gateway callsign" />
+                            <TextBox Text="{Binding ArdopModem}" MaxWidth="200" HorizontalAlignment="Left"
+                                     PlaceholderText="EXTERNAL or INTERNAL" />
+                            <TextBox Text="{Binding ArdopCapture}" MaxWidth="200" HorizontalAlignment="Left"
+                                     PlaceholderText="Capture device (0, or part of its name)" />
+                            <TextBox Text="{Binding ArdopPlayback}" MaxWidth="200" HorizontalAlignment="Left"
+                                     PlaceholderText="Playback device number (0 is the default)" />
+                            <TextBox Text="{Binding ArdopPtt}" MaxWidth="200" HorizontalAlignment="Left"
+                                     PlaceholderText="VOX, RTS or DTR" />
+                            <TextBox Text="{Binding ArdopPttPort}" MaxWidth="200" HorizontalAlignment="Left"
+                                     PlaceholderText="PTT serial port (COM3)" />
+                            <TextBox Text="{Binding ArdopGrid}" MaxWidth="200" HorizontalAlignment="Left"
+                                     PlaceholderText="Maidenhead locator (optional)" />
+                            <TextBox Text="{Binding ArdopHost}" MaxWidth="200" HorizontalAlignment="Left"
+                                     PlaceholderText="127.0.0.1" />
+                            <TextBox Text="{Binding ArdopCommandPort}" MaxWidth="100" HorizontalAlignment="Left"
+                                     PlaceholderText="8515" />
+                            <TextBox Text="{Binding ArdopDataPort}" MaxWidth="100" HorizontalAlignment="Left"
+                                     PlaceholderText="8516" />
+                            <TextBox Text="{Binding ArdopBandwidth}" MaxWidth="100" HorizontalAlignment="Left"
+                                     PlaceholderText="2000" />
+                            <CheckBox IsChecked="{Binding ArdopBusyBlock}" Content="Wait while the channel is busy" />
+                            <TextBlock Classes="hint" TextWrapping="Wrap"
+                                       Text="INTERNAL runs the modem in this program: name the 12 kHz capture and playback devices (an index or part of the name) and how it keys the radio. EXTERNAL hosts ardopcf over TCP at the address and command/data ports below. ARQ bandwidth is 200, 500, 1000 or 2000 Hz, and the callsign must match the one clients dial, usually the RMS call with -10." />
                         </StackPanel>
 
                         <CheckBox IsChecked="{Binding DxCluster}" Content="DX cluster" />
@@ -313,7 +368,7 @@
                         <TextBlock Classes="hint" Margin="24,0,0,4" Text="Offers traffic counters to a monitoring system. Read-only; nothing is changed remotely." />
 
                         <CheckBox IsChecked="{Binding AxipUdp}" Content="AXIP/AXUDP tunnelling" />
-                        <TextBlock Classes="hint" Margin="24,0,0,4" Text="Carries AX.25 over UDP to another node. Needs a peer and is not a substitute for a radio link." />
+                        <TextBlock Classes="hint" Margin="24,0,0,4" Text="Master switch for AXUDP ports. Add the link itself under Ports with Connection = Axudp, the peer's address and the UDP port both ends use. It is not a substitute for a radio link." />
 
                         <CheckBox IsChecked="{Binding Telnet}" Content="Telnet server" />
                         <TextBlock Classes="hint" Margin="24,0,0,4" Text="Accepts TCP logins from anywhere that can reach the port, so anyone who finds it can use the node." />

@@ -263,7 +263,7 @@ public class PortManagerTests
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(
             () => manager.OpenPortAsync(config));
 
-        Assert.Contains("no COMPORT, TCPPORT or TYPE=INTERNAL", ex.Message);
+        Assert.Contains("no COMPORT, TCPPORT, UDPPORT or TYPE=INTERNAL", ex.Message);
         Assert.False(runtime.FindPort(1)!.IsActive);
     }
 
@@ -613,5 +613,402 @@ public class KissTcpTransportTests
             Assert.Contains("FCS", errors[0].Reason);
         }
         finally { listener.Stop(); }
+    }
+}
+
+/// <summary>
+/// The Dire Wolf configuration QSPacket writes for a soundcard port. These
+/// settings used to be generated and then never written, so the port silently
+/// ran the defaults; the text itself is what the process consumes.
+/// </summary>
+public class DireWolfConfigTests
+{
+    [Fact]
+    public void GenerateConfig_WritesThePortsSettings()
+    {
+        string text = DireWolfProcess.GenerateConfig(
+            "1.2.3.4", 9600, 8002, "RTS", 0, "COM4", fx25Tx: 32);
+
+        Assert.Contains("ADEVICE 1.2.3.4", text);
+        Assert.Contains("MODEM 9600", text);
+        Assert.Contains("KISSPORT 8002", text);
+        // Dire Wolf's serial PTT form is `PTT device RTS`.
+        Assert.Contains("PTT COM4 RTS", text);
+        Assert.Contains("FX25TX 32", text);
+    }
+
+    [Fact]
+    public void GenerateConfig_DefaultsAnEmptyAudioDevice()
+    {
+        string text = DireWolfProcess.GenerateConfig("", 1200, 8001);
+
+        Assert.Contains("ADEVICE 0.0.0.0", text);
+    }
+
+    [Fact]
+    public void GenerateConfig_OmitsASerialPttWithNoDevice()
+    {
+        string text = DireWolfProcess.GenerateConfig("0.0.0.0", 1200, 8001, "RTS");
+
+        // No PTT directive line (the managed block's comment mentions PTT).
+        Assert.DoesNotContain("\nPTT ", text);
+    }
+
+    [Fact]
+    public void GenerateConfig_OmitsFx25WhenOff()
+    {
+        string text = DireWolfProcess.GenerateConfig("0.0.0.0", 1200, 8001);
+
+        Assert.DoesNotContain("FX25TX", text);
+    }
+
+    private static string ManagedA(int fx25Tx = 0) =>
+        DireWolfProcess.GenerateConfig("1.2.3.4", 9600, 8002, "RTS", 0, "COM4", fx25Tx);
+
+    private static int CountOccurrences(string text, string value)
+    {
+        int count = 0;
+        int index = 0;
+        while ((index = text.IndexOf(value, index, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            index += value.Length;
+        }
+        return count;
+    }
+
+    /// <summary>
+    /// A sysop's hand additions must survive a restart. Only the block QSPacket
+    /// owns is rewritten; comments and tuning stay exactly where they were.
+    /// </summary>
+    [Fact]
+    public void MergeConfig_OnALegacyFile_KeepsHandEditsAndUpdatesManagedValues()
+    {
+        string existing = """
+            # My station tuning
+            ADEVICE 0.0.0.0
+            CHANNEL 0
+            MODEM 1200
+            MYCALL N0CALL
+            KISSPORT 8001
+            DWAIT 30
+            # end of my notes
+            """;
+
+        string merged = DireWolfProcess.MergeConfig(existing, ManagedA(fx25Tx: 32));
+
+        Assert.Contains("# My station tuning", merged);
+        Assert.Contains("DWAIT 30", merged);
+        Assert.Contains("# end of my notes", merged);
+        Assert.Contains("ADEVICE 1.2.3.4", merged);
+        Assert.Contains("MODEM 9600", merged);
+        Assert.Contains("KISSPORT 8002", merged);
+        Assert.Contains("FX25TX 32", merged);
+        Assert.Equal(1, CountOccurrences(merged, "ADEVICE"));
+        Assert.Equal(1, CountOccurrences(merged, DireWolfProcess.ManagedBlockStart));
+    }
+
+    /// <summary>
+    /// A channel the sysop added by hand keeps its own CHANNEL/MODEM lines: only
+    /// the first occurrence of each managed directive is ours to replace.
+    /// </summary>
+    [Fact]
+    public void MergeConfig_OnALegacyFile_KeepsASecondChannelIntact()
+    {
+        string existing = """
+            ADEVICE 0.0.0.0
+            CHANNEL 0
+            MODEM 1200
+            KISSPORT 8001
+            CHANNEL 1
+            MODEM 9600
+            DWAIT 10
+            """;
+
+        string merged = DireWolfProcess.MergeConfig(existing, ManagedA());
+
+        Assert.Contains("CHANNEL 1", merged);
+        Assert.Contains("DWAIT 10", merged);
+        Assert.Equal(2, CountOccurrences(merged, "CHANNEL "));
+        Assert.Equal(2, CountOccurrences(merged, "MODEM "));
+    }
+
+    [Fact]
+    public void MergeConfig_ReplacesOnlyTheManagedBlock()
+    {
+        string first = ManagedA(fx25Tx: 16) + "\n# after the block\nDWAIT 20\n";
+
+        string merged = DireWolfProcess.MergeConfig(first, ManagedA(fx25Tx: 64));
+
+        Assert.Contains("FX25TX 64", merged);
+        Assert.DoesNotContain("FX25TX 16", merged);
+        Assert.Contains("# after the block", merged);
+        Assert.Contains("DWAIT 20", merged);
+        Assert.Equal(1, CountOccurrences(merged, DireWolfProcess.ManagedBlockStart));
+        Assert.Equal(1, CountOccurrences(merged, DireWolfProcess.ManagedBlockEnd));
+    }
+
+    [Fact]
+    public void MergeConfig_IsIdempotent()
+    {
+        string existing = "# comment\nADEVICE 0.0.0.0\nDWAIT 5\n";
+        string once = DireWolfProcess.MergeConfig(existing, ManagedA());
+        string twice = DireWolfProcess.MergeConfig(once, ManagedA());
+
+        Assert.Equal(once, twice);
+    }
+
+    [Fact]
+    public void MergeConfig_KeepsWindowsLineEndings()
+    {
+        string existing = "# comment\r\nADEVICE 0.0.0.0\r\n";
+
+        string merged = DireWolfProcess.MergeConfig(existing, ManagedA());
+
+        Assert.Contains("\r\n", merged);
+        Assert.DoesNotContain("\n", merged.Replace("\r\n", "", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// An interrupted write can leave the start marker without its end marker.
+    /// The rest of the file must still survive.
+    /// </summary>
+    [Fact]
+    public void MergeConfig_WithAnOrphanedStartMarker_KeepsUnownedLines()
+    {
+        string existing = $"""
+            {DireWolfProcess.ManagedBlockStart}
+            ADEVICE 0.0.0.0
+            MODEM 1200
+            DWAIT 10
+            # keep me
+            """;
+
+        string merged = DireWolfProcess.MergeConfig(existing, ManagedA());
+
+        Assert.Contains("DWAIT 10", merged);
+        Assert.Contains("# keep me", merged);
+        Assert.Contains("ADEVICE 1.2.3.4", merged);
+        Assert.Equal(1, CountOccurrences(merged, DireWolfProcess.ManagedBlockStart));
+    }
+
+    [Fact]
+    public void MergeConfig_WithNoExistingFile_ReturnsTheManagedBlock()
+    {
+        string merged = DireWolfProcess.MergeConfig("", ManagedA());
+
+        Assert.Equal(ManagedA(), merged);
+        Assert.Contains(DireWolfProcess.ManagedBlockStart, merged);
+        Assert.Contains(DireWolfProcess.ManagedBlockEnd, merged);
+    }
+}
+
+/// <summary>
+/// AXUDP against real UDP sockets. Two transports are paired on loopback, which
+/// exercises the same wire form a linbpq peer would see.
+/// </summary>
+public class AxudpTransportTests
+{
+    private static byte[] MakeFrame(string text = "axudp test")
+    {
+        var frame = Ax25Frame.Ui(
+            new Callsign("QST", 0), new Callsign("N0CALL", 0),
+            Encoding.ASCII.GetBytes(text),
+            Ax25Pid.NoLayer3, isCommand: true, pollFinal: false, digipeaters: []);
+        return frame.ToBytes();
+    }
+
+    private static int FreeUdpPort()
+    {
+        using var probe = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        return ((IPEndPoint)probe.Client.LocalEndPoint!).Port;
+    }
+
+    [Fact]
+    public async Task Axudp_RoundTripsAFrameBetweenTwoPeers()
+    {
+        int portA = FreeUdpPort();
+        int portB = FreeUdpPort();
+
+        await using var a = new AxudpTransport("127.0.0.1", portB, localPort: portA);
+        await using var b = new AxudpTransport("127.0.0.1", portA, localPort: portB);
+
+        await a.OpenAsync();
+        await b.OpenAsync();
+
+        byte[] sent = MakeFrame();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+        await a.SendAsync(sent, cts.Token);
+
+        await foreach (var received in b.ReceiveAsync(cts.Token))
+        {
+            Assert.Equal(sent, received);
+            break;
+        }
+    }
+
+    /// <summary>
+    /// An internet-facing UDP port must not accept frames from anyone but the
+    /// configured peer. The datagram is reported, not delivered.
+    /// </summary>
+    [Fact]
+    public async Task Axudp_RejectsDatagramsFromAnUnmappedSender()
+    {
+        int local = FreeUdpPort();
+
+        // The port is linked to 127.0.0.2, but the datagram arrives from 127.0.0.1.
+        await using var transport = new AxudpTransport("127.0.0.2", local, localPort: local);
+        await transport.OpenAsync();
+
+        var errors = new List<FrameErrorEventArgs>();
+        transport.FrameError += (_, e) => errors.Add(e);
+
+        using var peer = new Packet.Axudp.AxudpMultipointSocket(0);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await peer.SendAsync(new IPEndPoint(IPAddress.Loopback, local), MakeFrame(), cts.Token);
+
+        using var receiveTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+        var delivered = new List<byte[]>();
+        try
+        {
+            await foreach (var frame in transport.ReceiveAsync(receiveTimeout.Token))
+                delivered.Add(frame);
+        }
+        catch (OperationCanceledException) { /* expected: nothing is accepted */ }
+
+        Assert.Empty(delivered);
+        Assert.Single(errors);
+        Assert.Contains("unmapped", errors[0].Reason);
+    }
+
+    [Fact]
+    public async Task Axudp_IsOpenOnlyOnceOpened()
+    {
+        int port = FreeUdpPort();
+        await using var transport = new AxudpTransport("127.0.0.1", port);
+
+        Assert.False(transport.IsOpen);
+        Assert.True(transport.ModemStripsFcs);
+
+        await transport.OpenAsync();
+        Assert.True(transport.IsOpen);
+
+        await transport.CloseAsync();
+        Assert.False(transport.IsOpen);
+    }
+
+    [Fact]
+    public void Axudp_RejectsAnInvalidConfiguration()
+    {
+        Assert.Throws<ArgumentException>(() => new AxudpTransport("", 10093));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new AxudpTransport("127.0.0.1", 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new AxudpTransport("127.0.0.1", 10093, localPort: 70000));
+    }
+
+    [Fact]
+    public async Task Axudp_SendBeforeOpen_Throws()
+    {
+        await using var transport = new AxudpTransport("127.0.0.1", FreeUdpPort());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => transport.SendAsync(MakeFrame()));
+    }
+}
+
+public class AxudpPortTests
+{
+    [Fact]
+    public async Task OpenPort_AxudpWithoutAPeerAddress_ReportsAClearReason()
+    {
+        var runtime = new NodeRuntime();
+        var config = new PortConfig
+        {
+            PortNum = 1,
+            Id = "IP link",
+            Type = "AXUDP",
+            UdpPort = 10093,
+        };
+        runtime.ApplyPortConfig([config]);
+
+        await using var manager = new PortManager(runtime);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => manager.OpenPortAsync(config));
+
+        Assert.Contains("IPADDR", ex.Message);
+        Assert.False(runtime.FindPort(1)!.IsActive);
+    }
+
+    [Fact]
+    public async Task OpenPort_AxudpWithoutAUdpPort_ReportsAClearReason()
+    {
+        var runtime = new NodeRuntime();
+        var config = new PortConfig
+        {
+            PortNum = 1,
+            Id = "IP link",
+            Type = "AXUDP",
+            IpAddr = "127.0.0.1",
+        };
+        runtime.ApplyPortConfig([config]);
+
+        await using var manager = new PortManager(runtime);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => manager.OpenPortAsync(config));
+
+        Assert.Contains("UDPPORT", ex.Message);
+    }
+
+    /// <summary>
+    /// The whole point of the port: a real AXUDP port opens, reports active, and
+    /// closes cleanly, which the dead AXIP checkbox never did.
+    /// </summary>
+    [Fact]
+    public async Task OpenPort_AxudpPortOpensAndCarriesTraffic()
+    {
+        using var probe = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        int port = ((IPEndPoint)probe.Client.LocalEndPoint!).Port;
+        probe.Dispose();
+
+        var runtime = new NodeRuntime();
+        var config = new PortConfig
+        {
+            PortNum = 1,
+            Id = "IP link",
+            Type = "AXUDP",
+            IpAddr = "127.0.0.1",
+            UdpPort = port,
+            Band = PortBand.NonRadio,
+        };
+        runtime.ApplyPortConfig([config]);
+
+        await using var manager = new PortManager(runtime);
+
+        var received = new System.Collections.Concurrent.ConcurrentQueue<byte[]>();
+        manager.FrameReceived += (_, e) => received.Enqueue(e.Frame);
+
+        await manager.OpenPortAsync(config);
+        Assert.True(runtime.FindPort(1)!.IsActive);
+        Assert.True(manager.IsPortRunning(1));
+
+        using var peer = new Packet.Axudp.AxudpMultipointSocket(0);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        byte[] frame = Ax25Frame.Ui(
+            new Callsign("QST", 0), new Callsign("N0CALL", 0),
+            Encoding.ASCII.GetBytes("axudp port"), Ax25Pid.NoLayer3,
+            isCommand: true, pollFinal: false, digipeaters: []).ToBytes();
+
+        await peer.SendAsync(new IPEndPoint(IPAddress.Loopback, port), frame, cts.Token);
+
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (received.IsEmpty && DateTime.UtcNow < deadline)
+            await Task.Delay(20);
+
+        Assert.Single(received);
+        Assert.Equal(frame, received.Single());
+        Assert.Equal(1, runtime.FindPort(1)!.FramesRx);
+
+        await manager.ClosePortAsync(1);
+        Assert.False(runtime.FindPort(1)!.IsActive);
     }
 }

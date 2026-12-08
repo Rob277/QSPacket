@@ -11,6 +11,189 @@ public class ConfigParserTests
 {
     private readonly ConfigParser _parser = new();
 
+    /// <summary>
+    /// An AXUDP port with neither half of the link addressed is a config error,
+    /// reported where the sysop can see it, not left to fail at open time.
+    /// </summary>
+    [Fact]
+    public void AxudpPortWithoutPeerAddressOrPort_IsReported()
+    {
+        var config = _parser.Parse("""
+            NODECALL=GB7TST-7
+            PORT
+            PORTNUM=1
+            ID=IP link
+            TYPE=AXUDP
+            ENDPORT
+            """);
+
+        var port = Assert.Single(config.Ports);
+        Assert.Contains(port.Diagnostics, d => d.Message.Contains("UDPPORT"));
+        Assert.Contains(port.Diagnostics, d => d.Message.Contains("IPADDR"));
+        Assert.Contains(config.AllDiagnostics, d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void Fx25TransmitSetting_RoundTrips()
+    {
+        var config = _parser.Parse("""
+            NODECALL=GB7TST-7
+            PORT
+            PORTNUM=1
+            TYPE=SOUNDCARD
+            BAND=VhfUhf
+            FX25TX=32
+            ENDPORT
+            """);
+
+        Assert.Equal(32, Assert.Single(config.Ports).Fx25Tx);
+        Assert.Contains("FX25TX=32", _parser.Serialize(config));
+    }
+
+    [Fact]
+    public void Fx25Transmit_RejectsAValueDireWolfDoesNotKnow()
+    {
+        var config = _parser.Parse("""
+            NODECALL=GB7TST-7
+            PORT
+            PORTNUM=1
+            TYPE=SOUNDCARD
+            BAND=VhfUhf
+            FX25TX=7
+            ENDPORT
+            """);
+
+        Assert.Contains(Assert.Single(config.Ports).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error && d.Message.Contains("FX25TX"));
+    }
+
+    /// <summary>
+    /// Soundcard settings must survive a save. They used to be collected by the
+    /// editor and then never written, so a restart silently lost the device,
+    /// modem speed, PTT and FX.25 choice.
+    /// </summary>
+    [Fact]
+    public void SoundcardPortSettings_RoundTrip()
+    {
+        var config = _parser.Parse("""
+            NODECALL=GB7TST-7
+            PORT
+            PORTNUM=1
+            ID=Sound
+            TYPE=SOUNDCARD
+            BAND=VhfUhf
+            AUDIODEVICE=plughw:1,0
+            MODEMSPEED=9600
+            PTTMETHOD=RTS
+            PTTPORT=COM4
+            PTTGPIO=0
+            FX25TX=32
+            ENDPORT
+            """);
+
+        var port = Assert.Single(config.Ports);
+        Assert.Equal("plughw:1,0", port.AudioDevice);
+        Assert.Equal(9600, port.ModemSpeed);
+        Assert.Equal("RTS", port.PttMethod);
+        Assert.Equal("COM4", port.PttPort);
+        Assert.Equal(32, port.Fx25Tx);
+
+        string saved = _parser.Serialize(config);
+        Assert.Contains("AUDIODEVICE=plughw:1,0", saved);
+        Assert.Contains("MODEMSPEED=9600", saved);
+        Assert.Contains("PTTMETHOD=RTS", saved);
+        Assert.Contains("PTTPORT=COM4", saved);
+        Assert.Contains("FX25TX=32", saved);
+    }
+
+    /// <summary>
+    /// A setting the model gained after the file was written has no layout entry;
+    /// it must still be emitted inside the port block, not lost.
+    /// </summary>
+    [Fact]
+    public void SettingsAddedToAnExistingPort_AreWrittenInsideTheBlock()
+    {
+        var config = _parser.Parse("""
+            NODECALL=GB7TST-7
+            PORT
+            PORTNUM=1
+            ID=Sound
+            TYPE=SOUNDCARD
+            BAND=VhfUhf
+            ENDPORT
+            """);
+
+        var port = Assert.Single(config.Ports);
+        port.Fx25Tx = 16;
+        port.PttMethod = "RTS";
+        port.PttPort = "COM4";
+
+        string saved = _parser.Serialize(config);
+        int start = saved.IndexOf("PORT\n", StringComparison.Ordinal);
+        int end = saved.IndexOf("ENDPORT", StringComparison.Ordinal);
+
+        Assert.Contains("FX25TX=16", saved);
+        Assert.Contains("PTTMETHOD=RTS", saved);
+        Assert.Contains("PTTPORT=COM4", saved);
+        Assert.InRange(saved.IndexOf("FX25TX=16", StringComparison.Ordinal), start, end);
+    }
+
+    [Fact]
+    public void SoundcardPortWithSerialPttAndNoPort_IsReported()
+    {
+        var config = _parser.Parse("""
+            NODECALL=GB7TST-7
+            PORT
+            PORTNUM=1
+            TYPE=SOUNDCARD
+            BAND=VhfUhf
+            PTTMETHOD=RTS
+            ENDPORT
+            """);
+
+        Assert.Contains(Assert.Single(config.Ports).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error && d.Message.Contains("PTTPORT"));
+    }
+
+    [Fact]
+    public void AxudpPortWithTheMasterSwitchOff_IsExplained()
+    {
+        var config = _parser.Parse("""
+            NODECALL=GB7TST-7
+            PORT
+            PORTNUM=1
+            TYPE=AXUDP
+            IPADDR=192.0.2.10
+            UDPPORT=10093
+            BAND=NonRadio
+            ENDPORT
+            """);
+
+        Assert.Contains(config.Diagnostics, d => d.Message.Contains("AXIPUDP is off"));
+    }
+
+    [Fact]
+    public void AxudpPortWithBothHalves_RoundTrips()
+    {
+        var config = _parser.Parse("""
+            NODECALL=GB7TST-7
+            PORT
+            PORTNUM=1
+            ID=IP link
+            TYPE=AXUDP
+            IPADDR=192.0.2.10
+            UDPPORT=10093
+            ENDPORT
+            """);
+
+        var port = Assert.Single(config.Ports);
+        Assert.Equal("AXUDP", port.Type);
+        Assert.Equal("192.0.2.10", port.IpAddr);
+        Assert.Equal(10093, port.UdpPort);
+        Assert.DoesNotContain(port.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Contains("UDPPORT=10093", _parser.Serialize(config));
+    }
+
     // ------------------------------------------------------- round-trip safety
 
     /// <summary>
@@ -948,5 +1131,119 @@ public class ConfigParserTests
 
         Assert.DoesNotContain(config.Diagnostics,
             d => d.Message.Contains("LLM") || d.Message.Contains("remote endpoint"));
+    }
+
+    /// <summary>
+    /// ARDOP carries Winlink on HF; the settings have to survive a save as well
+    /// as a load, or a sysop's bandwidth and modem address are lost on the next
+    /// start.
+    /// </summary>
+    [Fact]
+    public void ArdopSettings_RoundTrip()
+    {
+        var config = _parser.Parse("""
+            NODECALL=GB7TST-7
+            ARDOPENABLED=1
+            ARDOPCALL=GB7TST-10
+            ARDOPHOST=192.168.1.20
+            ARDOPCMDPORT=8525
+            ARDOPDATAPORT=8526
+            ARDOPBW=500
+            ARDOPBUSYBLOCK=0
+            """);
+
+        Assert.True(config.ArdopEnabled);
+        Assert.Equal("GB7TST-10", config.ArdopCallsign);
+        Assert.Equal("192.168.1.20", config.ArdopHost);
+        Assert.Equal(8525, config.ArdopCommandPort);
+        Assert.Equal(8526, config.ArdopDataPort);
+        Assert.Equal(500, config.ArdopBandwidth);
+        Assert.False(config.ArdopBusyBlock);
+
+        string saved = _parser.Serialize(config);
+        Assert.Contains("ARDOPENABLED=1", saved);
+        Assert.Contains("ARDOPCALL=GB7TST-10", saved);
+        Assert.Contains("ARDOPBW=500", saved);
+
+        var reloaded = _parser.Parse(saved);
+        Assert.Equal(config.ArdopBandwidth, reloaded.ArdopBandwidth);
+        Assert.Equal(config.ArdopCommandPort, reloaded.ArdopCommandPort);
+        Assert.False(reloaded.ArdopBusyBlock);
+    }
+
+    /// <summary>
+    /// The CMS relay is the one part of the gateway that talks to the internet,
+    /// so its host, port, password and interval have to survive a restart. The
+    /// password is the account's Winlink password, not the API access key.
+    /// </summary>
+    [Fact]
+    public void CmsSettings_RoundTrip()
+    {
+        var config = _parser.Parse("""
+            NODECALL=GB7TST-7
+            WINLINKRMS=1
+            CMSPASSWORD=secret-pass
+            CMSHOST=cms.winlink.org
+            CMSPORT=8772
+            CMSPOLL=15
+            """);
+
+        Assert.True(config.WinlinkRmsEnabled);
+        Assert.Equal("secret-pass", config.CmsPassword);
+        Assert.Equal("cms.winlink.org", config.CmsHost);
+        Assert.Equal(8772, config.CmsPort);
+        Assert.Equal(15, config.CmsPollMinutes);
+
+        string saved = _parser.Serialize(config);
+        Assert.Contains("CMSPASSWORD=secret-pass", saved);
+        Assert.Contains("CMSHOST=cms.winlink.org", saved);
+        Assert.Contains("CMSPORT=8772", saved);
+        Assert.Contains("CMSPOLL=15", saved);
+
+        var reloaded = _parser.Parse(saved);
+        Assert.Equal(config.CmsPassword, reloaded.CmsPassword);
+        Assert.Equal(config.CmsPort, reloaded.CmsPort);
+        Assert.Equal(config.CmsPollMinutes, reloaded.CmsPollMinutes);
+    }
+
+    [Fact]
+    public void CmsPollWithoutAPassword_WarnsAndSaysWhatToSet()
+    {
+        var config = _parser.Parse("""
+            NODECALL=GB7TST-7
+            WINLINKRMS=1
+            CMSPOLL=10
+            """);
+
+        Assert.Contains(config.Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Warning
+                && d.Message.Contains("CMSPASSWORD"));
+    }
+
+    [Fact]
+    public void ArdopWithABandwidthTheModemCannotUse_IsAnError()
+    {
+        var config = _parser.Parse("""
+            NODECALL=GB7TST-7
+            ARDOPENABLED=1
+            ARDOPCALL=GB7TST-10
+            ARDOPBW=300
+            ARDOPCMDPORT=8515
+            ARDOPDATAPORT=8515
+            """);
+
+        Assert.Contains(config.Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error && d.Message.Contains("ARDOPCMDPORT"));
+        Assert.Contains(config.Diagnostics,
+            d => d.Message.Contains("ARDOPBW"));
+    }
+
+    [Fact]
+    public void ArdopWithoutACallsign_SaysTheGatewayWillNotStart()
+    {
+        var config = _parser.Parse("NODECALL=GB7TST-7\nARDOPENABLED=1");
+
+        Assert.Contains(config.Diagnostics,
+            d => d.Message.Contains("ARDOPCALL is empty"));
     }
 }

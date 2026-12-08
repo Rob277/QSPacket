@@ -1,0 +1,8 @@
+# RMS B2F transcript
+# name: empty-check-in
+# gateway: GB7TST-10
+# peer: N0CALL
+< [PDN-1.0-B2FHM$]\rde GB7TST-10>\r
+> [Pat-0.13-B2FHM$]\r
+> FF\r
+< FQ\r

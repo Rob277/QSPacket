@@ -47,6 +47,12 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
     public BbsForwardingService? BbsForwarding { get; set; }
 
     /// <summary>
+    /// Places Winlink calls over ARDOP. Null when the HF station is not running,
+    /// and absent on a node with no mailbox to exchange.
+    /// </summary>
+    public QSPacket.Core.Rms.ArdopClient? Ardop { get; set; }
+
+    /// <summary>
     /// The Winlink RMS gateway, when one is configured and running. It takes
     /// over its own callsign, because a B2F client and a person need completely
     /// different answers to the same connect.
@@ -331,6 +337,132 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
                 PortNum = context.PortNum,
                 Message = $"Inbound forward error: {ex.Message}",
             });
+        }
+    }
+
+    /// <summary>
+    /// Proves the CMS account password: TLS, secure login and the forwarder
+    /// list, then disconnect. No mail is offered or changed, so this is safe to
+    /// run whenever a credential is entered or rotated.
+    /// </summary>
+    private void HandleCmsTest(StationContext context)
+    {
+        if (!context.IsSysop)
+        {
+            Send(context, "CMSTEST requires sysop privilege. Use PASSWORD first.");
+            SendPrompt(context);
+            return;
+        }
+
+        QspacketConfig config = _config();
+        string password = config.CmsPassword.Trim();
+
+        if (password.Length == 0)
+        {
+            Send(context, "No Winlink password is configured. Set CMSPASSWORD (the account's WebMail password).");
+            SendPrompt(context);
+            return;
+        }
+
+        if (Bbs is null)
+        {
+            Send(context, "CMSTEST needs the mailbox. Enable the BBS and the Winlink RMS gateway first.");
+            SendPrompt(context);
+            return;
+        }
+
+        string callsign = config.Applications
+            .FirstOrDefault(a => a.Alias.Equals("RMS", StringComparison.OrdinalIgnoreCase))
+            ?.Callsign.Trim().ToUpperInvariant() is { Length: > 0 } rmsCall
+                ? rmsCall
+                : _runtime.Identity.NodeCall;
+
+        Send(context, $"Testing the CMS login as {callsign} at {config.CmsHost}:{config.CmsPort}; no mail is sent.");
+        SendPrompt(context);
+
+        _ = CmsTestAsync(context, callsign, password, config);
+    }
+
+    private async Task CmsTestAsync(
+        StationContext context, string callsign, string password, QspacketConfig config)
+    {
+        try
+        {
+            var options = new CmsOptions(callsign, password, config.CmsHost.Trim(), config.CmsPort);
+            var client = new CmsClient(options, Bbs!.Store);
+            CmsResult result = await client.ProbeAsync().ConfigureAwait(false);
+
+            string answer = result.Success
+                ? $"CMS login accepted for {callsign}. " +
+                  (result.Forwarders.Count > 0
+                      ? $"Forwarders: {string.Join(' ', result.Forwarders)}. "
+                      : "No forwarder list was sent. ") +
+                  "No mail was exchanged."
+                : $"CMS login was not accepted: {result.Failure ?? "the CMS refused the session"}";
+
+            _sessions.SendRaw(context.PortNum, context.Callsign, $"\r{answer}\r");
+        }
+        catch (Exception ex)
+        {
+            _sessions.SendRaw(context.PortNum, context.Callsign,
+                $"\rCMS login test failed: {ex.Message}\r");
+        }
+    }
+
+    /// <summary>
+    /// Places a Winlink B2F call over ARDOP: the HF counterpart of FWD, but for
+    /// a Winlink station rather than an AX.25 BBS peer. Sysop-only, because it
+    /// keys a transmitter and occupies the band.
+    /// </summary>
+    private void HandleHfCall(StationContext context, string[] parts)
+    {
+        if (!context.IsSysop)
+        {
+            Send(context, "HFCALL requires sysop privilege. Use PASSWORD first.");
+            SendPrompt(context);
+            return;
+        }
+
+        if (Ardop is null)
+        {
+            Send(context, "ARDOP is not running on this node. Enable Winlink HF in Setup with a modem connected.");
+            SendPrompt(context);
+            return;
+        }
+
+        if (parts.Length < 2)
+        {
+            Send(context, "Usage: HFCALL <callsign>");
+            SendPrompt(context);
+            return;
+        }
+
+        string peer = parts[1].ToUpperInvariant();
+
+        Send(context, $"Calling {peer} over ARDOP. It may take a minute to establish the link.");
+        SendPrompt(context);
+
+        _ = HfCallAsync(context, peer);
+    }
+
+    private async Task HfCallAsync(StationContext context, string peer)
+    {
+        try
+        {
+            var result = await Ardop!.PollAsync(peer).ConfigureAwait(false);
+
+            _sessions.SendRaw(context.PortNum, context.Callsign, result.Failure is null
+                ? $"\rHF exchange with {peer}: {result.Sent} sent, {result.Received} received\r"
+                : $"\rHF exchange with {peer} failed: {result.Failure}\r");
+        }
+        catch (Exception ex)
+        {
+            _sessions.SendRaw(context.PortNum, context.Callsign,
+                $"\rHF call to {peer} failed: {ex.Message}\r");
+        }
+        finally
+        {
+            SendPrompt(context);
         }
     }
 
@@ -735,6 +867,21 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
             return;
         }
 
+        // A text application's alias is also a command word, and INFO, HELP and
+        // SYSOP are both. A slot the sysop gave one wins: an application that
+        // exists in the configuration must never be shadowed by a command of
+        // the same name, or the command-only slot the Applications window
+        // creates for exactly these three could not be reached at all. The
+        // one-letter forms - ?, H, I, S - still reach the node's own pages.
+        var textApplication = _config().Applications.FirstOrDefault(a =>
+            a.Alias.Length > 0 && a.Alias.Equals(command, StringComparison.OrdinalIgnoreCase));
+
+        if (textApplication is not null && IsTextApp(textApplication))
+        {
+            EnterApp(context, textApplication, parts);
+            return;
+        }
+
         switch (command)
         {
             case "?" or "H" or "HELP":
@@ -805,6 +952,14 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
                 HandleForwardAll(context);
                 break;
 
+            case "HFCALL":
+                HandleHfCall(context, parts);
+                break;
+
+            case "CMSTEST":
+                HandleCmsTest(context);
+                break;
+
             case "PASSWORD" or "PASS":
                 BeginPassword(context);
                 break;
@@ -841,7 +996,10 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
             {
                 // An application's alias is also its command. An application
                 // kept off the air (NODEONLY) has to be reachable some way, and
-                // typing its alias is what a packet operator tries first.
+                // typing its alias is what a packet operator tries first. Text
+                // applications were already resolved above the switch, so what
+                // is left here is the mailbox, the chat room and hand-added
+                // slots.
                 var application = _config().Applications.FirstOrDefault(a =>
                     a.Alias.Length > 0 && a.Alias.Equals(command, StringComparison.OrdinalIgnoreCase));
 
@@ -854,12 +1012,6 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
                 if (application is not null && IsChat(application) && Chat is not null)
                 {
                     HandleChat(context, application);
-                    break;
-                }
-
-                if (application is not null && IsTextApp(application))
-                {
-                    EnterApp(context, application, parts);
                     break;
                 }
 
@@ -902,6 +1054,8 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
         Send(context, "  CHAT         join the chat room, if one is configured");
         Send(context, "  FWD <call>   forward pending mail to a BBS peer");
         Send(context, "  FWDADD/DROP/LIST/FWDALL   forwarding peers");
+        Send(context, "  HFCALL <call>   Winlink exchange over ARDOP (HF)");
+        Send(context, "  CMSTEST         Test the Winlink CMS login without sending mail");
         Send(context, "  LOOKUP <call> licence class and location");
         Send(context, "  LICCHECK <call> <port>   whether a callsign may use a port");
         Send(context, "  PASSWORD     identify as sysop");

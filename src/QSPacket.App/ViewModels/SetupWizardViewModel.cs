@@ -346,6 +346,12 @@ public sealed partial class PortEditRow : ObservableObject
     /// <summary>GPIO pin number when PTT method is GPIO.</summary>
     [ObservableProperty] private int _pttGpioPin;
 
+    /// <summary>UDP port of an AXUDP (AX.25 over IP) link, at both ends.</summary>
+    [ObservableProperty] private int _udpPort = 10093;
+
+    /// <summary>Dire Wolf FX.25 transmit setting for a soundcard port: 0 is off.</summary>
+    [ObservableProperty] private int _fx25Tx;
+
     /// <summary>Serial port device for RTS/DTR PTT.</summary>
     [ObservableProperty] private string _pttPort = "";
 
@@ -355,12 +361,14 @@ public sealed partial class PortEditRow : ObservableObject
     [NotifyPropertyChangedFor(nameof(UsesTcp))]
     [NotifyPropertyChangedFor(nameof(UsesNeither))]
     [NotifyPropertyChangedFor(nameof(UsesSoundCard))]
+    [NotifyPropertyChangedFor(nameof(UsesAxudp))]
     private PortKind _kind = PortKind.Serial;
 
     public bool UsesSerial => Kind == PortKind.Serial;
     public bool UsesTcp => Kind == PortKind.Tcp;
     public bool UsesNeither => Kind == PortKind.Internal;
     public bool UsesSoundCard => Kind == PortKind.SoundCard;
+    public bool UsesAxudp => Kind == PortKind.Axudp;
     public bool UsesGpioPtt => PttMethod == "GPIO";
     public bool UsesSerialPtt => PttMethod is "RTS" or "DTR";
 
@@ -368,6 +376,9 @@ public sealed partial class PortEditRow : ObservableObject
     public static IReadOnlyList<PortBand> Bands { get; } = Enum.GetValues<PortBand>();
 
     public static IReadOnlyList<string> PttMethods { get; } = ["", "CM108", "GPIO", "RTS", "DTR"];
+
+    /// <summary>Dire Wolf's FX25TX values: off, size-based, or an explicit parity count.</summary>
+    public static IReadOnlyList<int> Fx25Options { get; } = [0, 1, 16, 32, 64];
 
     /// <summary>Serial ports this machine can see, for the picker.</summary>
     public static IReadOnlyList<string> AvailableSerialPorts =>
@@ -391,7 +402,9 @@ public sealed partial class PortEditRow : ObservableObject
             ? PortKind.Internal
             : config.Type.Equals("SOUNDCARD", StringComparison.OrdinalIgnoreCase)
                 ? PortKind.SoundCard
-                : config.TcpPort is > 0 ? PortKind.Tcp : PortKind.Serial;
+                : PortTypes.IsUdpLink(config.Type)
+                    ? PortKind.Axudp
+                    : config.TcpPort is > 0 ? PortKind.Tcp : PortKind.Serial;
 
         return new PortEditRow
         {
@@ -400,8 +413,13 @@ public sealed partial class PortEditRow : ObservableObject
             Type = config.Type,
             Protocol = config.Protocol,
             ComPort = config.ComPort,
-            IpAddress = config.IpAddr.Length > 0 ? config.IpAddr : "127.0.0.1",
+            // An AXUDP port with no IPADDR is a config error the parser reports;
+            // defaulting it to loopback in the editor would hide that.
+            IpAddress = config.IpAddr.Length > 0
+                ? config.IpAddr
+                : PortTypes.IsUdpLink(config.Type) ? "" : "127.0.0.1",
             TcpPort = config.TcpPort ?? 0,
+            UdpPort = config.UdpPort ?? 10093,
             BaudRate = config.BaudRate ?? 9600,
             Quality = config.Quality ?? 200,
             TxDelay = config.TxDelay ?? 300,
@@ -421,6 +439,7 @@ public sealed partial class PortEditRow : ObservableObject
             PttMethod = config.PttMethod ?? "",
             PttGpioPin = config.PttGpioPin,
             PttPort = config.PttPort ?? "",
+            Fx25Tx = config.Fx25Tx,
         };
     }
 
@@ -459,6 +478,12 @@ public sealed partial class PortEditRow : ObservableObject
                 config.TcpPort = TcpPort;
                 break;
 
+            case PortKind.Axudp:
+                config.Type = "AXUDP";
+                config.IpAddr = IpAddress;
+                config.UdpPort = UdpPort;
+                break;
+
             case PortKind.SoundCard:
                 config.Type = "SOUNDCARD";
                 config.AudioDevice = AudioDevice;
@@ -466,6 +491,7 @@ public sealed partial class PortEditRow : ObservableObject
                 config.PttMethod = PttMethod;
                 config.PttGpioPin = PttGpioPin;
                 config.PttPort = PttPort;
+                config.Fx25Tx = Fx25Tx;
                 config.TcpPort = DireWolfProcess.DefaultKissPort;
                 break;
 
@@ -492,6 +518,9 @@ public enum PortKind
 
     /// <summary>A modem on the network: Dire Wolf, QtSoundModem, and similar.</summary>
     Tcp,
+
+    /// <summary>AX.25 over UDP to another node: an AXIP/AXUDP tunnel.</summary>
+    Axudp,
 
     /// <summary>
     /// Dire Wolf launched as a subprocess: a soundcard modem managed by

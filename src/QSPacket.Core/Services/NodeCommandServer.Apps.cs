@@ -1,6 +1,7 @@
 using System.Text.Json;
 using QSPacket.Core.Config;
 using QSPacket.Core.Internet;
+using QSPacket.Core.Rms;
 
 namespace QSPacket.Core.Services;
 
@@ -52,8 +53,14 @@ public sealed partial class NodeCommandServer
         context.Mode = StationMode.App;
         context.App = application.Alias.ToUpperInvariant();
 
+        // A command-only slot may have no callsign of its own. Naming the node
+        // then is honest: the station reached the application through it.
+        string at = application.Callsign.Trim().ToUpperInvariant() is { Length: > 0 } call
+            ? call
+            : _runtime.Identity.NodeCall;
+
         Send(context, "");
-        Send(context, $"*** {context.App} at {application.Callsign} ***");
+        Send(context, at.Length > 0 ? $"*** {context.App} at {at} ***" : $"*** {context.App} ***");
 
         switch (context.App)
         {
@@ -119,7 +126,7 @@ public sealed partial class NodeCommandServer
                 "WX" => "  WX weather here, WX <grid> elsewhere, H this help, BYE leaves",
                 "PROP" => "  PROP current HF conditions, R refresh, BYE leaves",
                 "DX" => "  DX latest spots, F <band|call> filter, F alone clears it, BYE leaves",
-                "RMS" => "  RMS gateway status and what it is waiting for, BYE leaves",
+                "RMS" => "  T status, TEST dials the gateway over loopback, BYE leaves",
                 _ => "  H this help, BYE leaves",
             });
             return;
@@ -160,7 +167,7 @@ public sealed partial class NodeCommandServer
                 break;
 
             case "RMS":
-                AppRms(context);
+                AppRms(context, parts);
                 break;
 
             default:
@@ -311,12 +318,18 @@ public sealed partial class NodeCommandServer
     }
 
     /// <summary>
-    /// What the gateway is waiting for. It does not claim to pass mail: without
-    /// a Winlink access key and gateway authorisation there is nothing it could
-    /// do with a message.
+    /// What the gateway is waiting for, or TEST to run a session against it. It
+    /// does not claim to pass mail: without a Winlink access key and gateway
+    /// authorisation there is nothing it could do with a message.
     /// </summary>
-    private void AppRms(StationContext context)
+    private void AppRms(StationContext context, string[] parts)
     {
+        if (parts.Length > 1 && parts[1].ToUpperInvariant() is "TEST" or "SELFTEST")
+        {
+            AppRmsTest(context);
+            return;
+        }
+
         var application = _config().Applications.FirstOrDefault(a =>
             a.Alias.Equals("RMS", StringComparison.OrdinalIgnoreCase));
 
@@ -326,6 +339,64 @@ public sealed partial class NodeCommandServer
                      callsign, _config().WinlinkRmsEnabled, _config().RmsAccessKey.Length > 0,
                      p2pReady: Rms is not null))
             Send(context, line);
+    }
+
+    /// <summary>
+    /// Dials this node's own gateway over loopback and shows the B2F session it
+    /// ran, so a sysop with no radio, no Winlink key and no second station can
+    /// see whether the gateway works. The session is made against a temporary
+    /// mailbox: nothing queued here is handed over or marked as taken.
+    /// </summary>
+    private void AppRmsTest(StationContext context)
+    {
+        if (Rms is null)
+        {
+            Send(context, "The RMS gateway is not running, so there is nothing to dial.");
+            Send(context, "RMS needs WINLINKRMS switched on and this application switched on.");
+            return;
+        }
+
+        if (context.Busy)
+        {
+            Send(context, "Still running the last request.");
+            return;
+        }
+
+        context.Busy = true;
+        Send(context, $"Dialling {Rms.Callsign} over loopback as {context.Callsign} ...");
+        Send(context, "Temporary mailbox: no real mail is sent or taken by this test.");
+
+        _ = SendRmsTestAsync(context);
+    }
+
+    private async Task SendRmsTestAsync(StationContext context)
+    {
+        try
+        {
+            var report = await RmsSelfTest.RunAsync(Rms!.Callsign, context.Callsign)
+                .ConfigureAwait(false);
+
+            // The transcript is a corpus file body: the same text, saved, can be
+            // replayed by the tests to pin the exact bytes this session used.
+            foreach (string line in report.Transcript.TrimEnd('\n')
+                         .Replace("\r\n", "\n").Split('\n'))
+                Send(context, line.TrimEnd('\r'));
+
+            foreach (string failure in report.Failures) Send(context, $"  {failure}");
+
+            Send(context, report.Passed
+                ? "Result: PASS. Login answered, one message collected, one accepted, FQ."
+                : "Result: FAIL. The gateway did not complete the session; see above.");
+        }
+        catch (Exception ex)
+        {
+            Send(context, $"The self-test could not run: {ex.Message}");
+        }
+        finally
+        {
+            context.Busy = false;
+            SendPrompt(context);
+        }
     }
 
     // ------------------------------------------------------------------ pages

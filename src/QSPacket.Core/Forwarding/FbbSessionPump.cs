@@ -180,11 +180,15 @@ public sealed class FbbSessionPump
             switch (action)
             {
                 case FbbSendLine line:
-                    output.Add(Encoding.ASCII.GetBytes(line.Line + "\r"));
+                    // Packet.Fbb writes B2 as "B12"; Winlink clients require
+                    // the literal B2 flag, so every SID is normalised here.
+                    output.Add(Encoding.ASCII.GetBytes(B2fSid.Line(line.Line) + "\r"));
                     break;
 
                 case FbbSendBytes bytes:
-                    output.Add(bytes.Data.ToArray());
+                    // Packet.Fbb pads the SOH offset to six characters; Pat's
+                    // parser rejects the spaces, so the field is compacted.
+                    output.Add(B2fBlocks.CompactOffset(bytes.Data.ToArray()));
                     break;
 
                 case FbbProposalsReceived proposals:

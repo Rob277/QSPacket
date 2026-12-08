@@ -61,6 +61,24 @@ public sealed class ConfigParser
                     DiagnosticSeverity.Warning, $"Invalid DXCLUSTERPORT: {v}", line, v));
             },
             ["RMSACCESSKEY"] = (c, v, _) => c.RmsAccessKey = v,
+            ["CMSPASSWORD"] = (c, v, _) => c.CmsPassword = v,
+            ["CMSHOST"] = (c, v, _) => c.CmsHost = v.Trim(),
+            ["CMSPORT"] = (c, v, line) =>
+            {
+                if (int.TryParse(v, out int port) && port is > 0 and <= 65535) c.CmsPort = port;
+                else
+                    c.Diagnostics.Add(new ConfigDiagnostic(
+                        DiagnosticSeverity.Warning, $"Invalid CMSPORT: {v}", line, v));
+            },
+            ["CMSPOLL"] = (c, v, line) =>
+            {
+                if (int.TryParse(v, out int minutes) && minutes is >= 0 and <= 1440)
+                    c.CmsPollMinutes = minutes;
+                else
+                    c.Diagnostics.Add(new ConfigDiagnostic(
+                        DiagnosticSeverity.Warning,
+                        $"Invalid CMSPOLL: {v}. Use minutes between 0 (off) and 1440.", line, v));
+            },
             ["RMSTELNETPORT"] = (c, v, line) =>
             {
                 if (int.TryParse(v, out int port) && port is >= 0 and <= 65535) c.RmsTelnetPort = port;
@@ -69,6 +87,59 @@ public sealed class ConfigParser
             },
             ["RMSTELNETBIND"] = (c, v, _) => c.RmsTelnetBind = v,
             ["RMSTELNETPASSWORD"] = (c, v, _) => c.RmsTelnetPassword = v,
+            ["ARDOPENABLED"] = (c, v, _) => c.ArdopEnabled = ParseBool(v),
+            ["ARDOPCALL"] = (c, v, _) => c.ArdopCallsign = v,
+            ["ARDOPHOST"] = (c, v, _) => c.ArdopHost = v,
+            ["ARDOPCMDPORT"] = (c, v, line) =>
+            {
+                if (int.TryParse(v, out int port) && port is > 0 and <= 65535)
+                    c.ArdopCommandPort = port;
+                else
+                    c.Diagnostics.Add(new ConfigDiagnostic(
+                        DiagnosticSeverity.Warning, $"Invalid ARDOPCMDPORT: {v}", line, v));
+            },
+            ["ARDOPDATAPORT"] = (c, v, line) =>
+            {
+                if (int.TryParse(v, out int port) && port is > 0 and <= 65535)
+                    c.ArdopDataPort = port;
+                else
+                    c.Diagnostics.Add(new ConfigDiagnostic(
+                        DiagnosticSeverity.Warning, $"Invalid ARDOPDATAPORT: {v}", line, v));
+            },
+            ["ARDOPBW"] = (c, v, line) =>
+            {
+                if (int.TryParse(v, out int hz) && hz is 200 or 500 or 1000 or 2000)
+                    c.ArdopBandwidth = hz;
+                else
+                    c.Diagnostics.Add(new ConfigDiagnostic(
+                        DiagnosticSeverity.Warning,
+                        $"Invalid ARDOPBW: {v}. ARDOP's ARQ bandwidth is 200, 500, 1000 or 2000 Hz.",
+                        line, v));
+            },
+            ["ARDOPBUSYBLOCK"] = (c, v, _) => c.ArdopBusyBlock = ParseBool(v),
+            ["ARDOPMODEM"] = (c, v, line) =>
+            {
+                string modem = v.Trim().ToUpperInvariant();
+                if (modem is "EXTERNAL" or "INTERNAL") c.ArdopModem = modem;
+                else
+                    c.Diagnostics.Add(new ConfigDiagnostic(
+                        DiagnosticSeverity.Warning,
+                        $"Invalid ARDOPMODEM: {v}. Use EXTERNAL for ardopcf or INTERNAL for the built-in modem.",
+                        line, v));
+            },
+            ["ARDOPCAPTURE"] = (c, v, _) => c.ArdopCapture = v.Trim(),
+            ["ARDOPPLAYBACK"] = (c, v, _) => c.ArdopPlayback = v.Trim(),
+            ["ARDOPPTT"] = (c, v, line) =>
+            {
+                string ptt = v.Trim().ToUpperInvariant();
+                if (ptt is "VOX" or "RTS" or "DTR") c.ArdopPtt = ptt;
+                else
+                    c.Diagnostics.Add(new ConfigDiagnostic(
+                        DiagnosticSeverity.Warning,
+                        $"Invalid ARDOPPTT: {v}. Use VOX, RTS or DTR.", line, v));
+            },
+            ["ARDOPPTTPORT"] = (c, v, _) => c.ArdopPttPort = v.Trim(),
+            ["ARDOPGRID"] = (c, v, _) => c.ArdopGrid = v.Trim().ToUpperInvariant(),
             ["NODEMAP"] = (c, v, _) => c.NodeMapEnabled = ParseBool(v),
             ["SNMP"] = (c, v, _) => c.SnmpEnabled = ParseBool(v),
             ["AXIPUDP"] = (c, v, _) => c.AxipUdpEnabled = ParseBool(v),
@@ -178,6 +249,16 @@ public sealed class ConfigParser
             ["TXTAIL"] = (p, v, line) => SetInt(v, line, n => p.TxTail = n, p, "TXTAIL"),
 
             ["FULLDUP"] = (p, v, _) => p.FullDuplex = ParseBool(v),
+            ["FX25TX"] = (p, v, line) => SetInt(v, line, n => p.Fx25Tx = n, p, "FX25TX"),
+
+            // Soundcard port settings. Without these the editor's choices never
+            // survived a save, so the generated Dire Wolf file could never carry
+            // the device, PTT or FX.25 the sysop had set.
+            ["AUDIODEVICE"] = (p, v, _) => p.AudioDevice = v,
+            ["MODEMSPEED"] = (p, v, line) => SetInt(v, line, n => p.ModemSpeed = n, p, "MODEMSPEED"),
+            ["PTTMETHOD"] = (p, v, _) => p.PttMethod = v.ToUpperInvariant(),
+            ["PTTGPIO"] = (p, v, line) => SetInt(v, line, n => p.PttGpioPin = n, p, "PTTGPIO"),
+            ["PTTPORT"] = (p, v, _) => p.PttPort = v,
 
             ["BAND"] = (p, v, line) =>
             {
@@ -536,6 +617,12 @@ public sealed class ConfigParser
         var emittedApps = new HashSet<int>();
         var emittedGlobals = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+        // Directives already present in the block being written, so settings the
+        // model gained later are added without duplicating an existing line.
+        // Collected while walking the layout: a block's directives can appear in
+        // any order, including before PORTNUM sets the port number.
+        var currentPortKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var entry in config.Layout.Entries.OrderBy(e => e.LineNumber))
         {
             switch (entry.Kind)
@@ -545,12 +632,24 @@ public sealed class ConfigParser
                     break;
 
                 case LayoutEntryKind.PortStart:
+                    currentPortKeys.Clear();
                     sb.Append(entry.RawText ?? "PORT").Append(nl);
                     break;
 
                 case LayoutEntryKind.PortEnd:
+                {
+                    // Directives added to the model after this file was written
+                    // are not in its layout, so they are added here, inside the
+                    // block, rather than silently never being saved.
+                    if (entry.PortNum is int endPortNum &&
+                        config.FindPort(endPortNum) is { } endPort)
+                    {
+                        AppendMissingPortDirectives(sb, endPort, currentPortKeys, nl);
+                    }
+
                     sb.Append(entry.RawText ?? "ENDPORT").Append(nl);
                     break;
+                }
 
                 case LayoutEntryKind.GlobalDirective:
                 {
@@ -575,6 +674,7 @@ public sealed class ConfigParser
                     }
 
                     emittedPorts.Add(port.PortNum);
+                    currentPortKeys.Add(entry.Key.ToUpperInvariant());
                     string? current = GetPortValue(port, entry.Key);
                     sb.Append(FormatDirective(entry, current)).Append(nl);
                     break;
@@ -635,6 +735,13 @@ public sealed class ConfigParser
         sb.Append($"DXCLUSTERPORT={config.DxClusterPort}").Append(nl);
         if (config.RmsAccessKey.Length > 0)
             sb.Append($"RMSACCESSKEY={config.RmsAccessKey}").Append(nl);
+
+        if (config.CmsPassword.Length > 0)
+            sb.Append($"CMSPASSWORD={config.CmsPassword}").Append(nl);
+
+        sb.Append($"CMSHOST={config.CmsHost}").Append(nl);
+        sb.Append($"CMSPORT={config.CmsPort}").Append(nl);
+        sb.Append($"CMSPOLL={config.CmsPollMinutes}").Append(nl);
         if (config.RmsTelnetPort > 0)
         {
             sb.Append($"RMSTELNETPORT={config.RmsTelnetPort}").Append(nl);
@@ -646,6 +753,26 @@ public sealed class ConfigParser
         sb.Append($"SNMP={Bool(config.SnmpEnabled)}").Append(nl);
         sb.Append($"AXIPUDP={Bool(config.AxipUdpEnabled)}").Append(nl);
         sb.Append($"TELNET={Bool(config.TelnetEnabled)}").Append(nl);
+
+        if (config.ArdopEnabled)
+        {
+            sb.Append(nl);
+            sb.Append("; --- Winlink HF (ARDOP) ---").Append(nl);
+            sb.Append("ARDOPENABLED=1").Append(nl);
+            sb.Append($"ARDOPCALL={config.ArdopCallsign}").Append(nl);
+            sb.Append($"ARDOPMODEM={config.ArdopModem}").Append(nl);
+            sb.Append($"ARDOPCAPTURE={config.ArdopCapture}").Append(nl);
+            sb.Append($"ARDOPPLAYBACK={config.ArdopPlayback}").Append(nl);
+            sb.Append($"ARDOPPTT={config.ArdopPtt}").Append(nl);
+            sb.Append($"ARDOPPTTPORT={config.ArdopPttPort}").Append(nl);
+            sb.Append($"ARDOPGRID={config.ArdopGrid}").Append(nl);
+            sb.Append($"ARDOPHOST={config.ArdopHost}").Append(nl);
+            sb.Append($"ARDOPCMDPORT={config.ArdopCommandPort}").Append(nl);
+            sb.Append($"ARDOPDATAPORT={config.ArdopDataPort}").Append(nl);
+            sb.Append($"ARDOPBW={config.ArdopBandwidth}").Append(nl);
+            sb.Append($"ARDOPBUSYBLOCK={Bool(config.ArdopBusyBlock)}").Append(nl);
+        }
+
         sb.Append(nl);
 
         sb.Append("; --- NET/ROM ---").Append(nl);
@@ -704,6 +831,12 @@ public sealed class ConfigParser
         if (port.Persist.HasValue) sb.Append($"PERSIST={port.Persist.Value}").Append(nl);
         if (port.TxTail.HasValue) sb.Append($"TXTAIL={port.TxTail.Value}").Append(nl);
         if (port.FullDuplex.HasValue) sb.Append($"FULLDUP={Bool(port.FullDuplex.Value)}").Append(nl);
+        if (port.Fx25Tx > 0) sb.Append($"FX25TX={port.Fx25Tx}").Append(nl);
+        if (port.AudioDevice.Length > 0) sb.Append($"AUDIODEVICE={port.AudioDevice}").Append(nl);
+        if (port.ModemSpeed != 1200) sb.Append($"MODEMSPEED={port.ModemSpeed}").Append(nl);
+        if (port.PttMethod.Length > 0) sb.Append($"PTTMETHOD={port.PttMethod}").Append(nl);
+        if (port.PttGpioPin != 0) sb.Append($"PTTGPIO={port.PttGpioPin}").Append(nl);
+        if (port.PttPort.Length > 0) sb.Append($"PTTPORT={port.PttPort}").Append(nl);
 
         // Band classification drives HF access policy, so it is always written
         // explicitly: an unstated band is treated as HF, which is the safe
@@ -766,11 +899,31 @@ public sealed class ConfigParser
         ConsiderBool("APRSISGATE", config.AprsIsGateEnabled);
         ConsiderBool("INTERNETGATEWAY", config.InternetGatewayEnabled);
         ConsiderBool("WINLINKRMS", config.WinlinkRmsEnabled);
+        Consider("CMSPASSWORD", config.CmsPassword, "");
+        Consider("CMSHOST", config.CmsHost, "cms.winlink.org");
+        Consider("CMSPORT", config.CmsPort.ToString(CultureInfo.InvariantCulture), "8772");
+        Consider("CMSPOLL", config.CmsPollMinutes.ToString(CultureInfo.InvariantCulture), "0");
         ConsiderBool("DXCLUSTER", config.DxClusterEnabled);
         ConsiderBool("NODEMAP", config.NodeMapEnabled);
         ConsiderBool("SNMP", config.SnmpEnabled);
         ConsiderBool("AXIPUDP", config.AxipUdpEnabled);
         ConsiderBool("TELNET", config.TelnetEnabled);
+        ConsiderBool("ARDOPENABLED", config.ArdopEnabled);
+        Consider("ARDOPCALL", config.ArdopCallsign, "");
+        Consider("ARDOPMODEM", config.ArdopModem, "EXTERNAL");
+        Consider("ARDOPCAPTURE", config.ArdopCapture, "0");
+        Consider("ARDOPPLAYBACK", config.ArdopPlayback, "0");
+        Consider("ARDOPPTT", config.ArdopPtt, "VOX");
+        Consider("ARDOPPTTPORT", config.ArdopPttPort, "");
+        Consider("ARDOPGRID", config.ArdopGrid, "");
+        Consider("ARDOPHOST", config.ArdopHost, "127.0.0.1");
+        Consider("ARDOPCMDPORT",
+            config.ArdopCommandPort.ToString(CultureInfo.InvariantCulture), "8515");
+        Consider("ARDOPDATAPORT",
+            config.ArdopDataPort.ToString(CultureInfo.InvariantCulture), "8516");
+        Consider("ARDOPBW",
+            config.ArdopBandwidth.ToString(CultureInfo.InvariantCulture), "2000");
+        Consider("ARDOPBUSYBLOCK", Bool(config.ArdopBusyBlock), "1");
 
         ConsiderBool("NETROMONHF", config.NetRomOnHfEnabled);
         Consider("NODESINTERVAL",
@@ -863,9 +1016,26 @@ public sealed class ConfigParser
         "DXCLUSTERHOST" => c.DxClusterHost,
         "DXCLUSTERPORT" => c.DxClusterPort.ToString(CultureInfo.InvariantCulture),
         "RMSACCESSKEY" => c.RmsAccessKey,
+        "CMSPASSWORD" => c.CmsPassword,
+        "CMSHOST" => c.CmsHost,
+        "CMSPORT" => c.CmsPort.ToString(CultureInfo.InvariantCulture),
+        "CMSPOLL" => c.CmsPollMinutes.ToString(CultureInfo.InvariantCulture),
         "RMSTELNETPORT" => c.RmsTelnetPort.ToString(CultureInfo.InvariantCulture),
         "RMSTELNETBIND" => c.RmsTelnetBind,
         "RMSTELNETPASSWORD" => c.RmsTelnetPassword,
+        "ARDOPENABLED" => Bool(c.ArdopEnabled),
+        "ARDOPCALL" => c.ArdopCallsign,
+        "ARDOPMODEM" => c.ArdopModem,
+        "ARDOPCAPTURE" => c.ArdopCapture,
+        "ARDOPPLAYBACK" => c.ArdopPlayback,
+        "ARDOPPTT" => c.ArdopPtt,
+        "ARDOPPTTPORT" => c.ArdopPttPort,
+        "ARDOPGRID" => c.ArdopGrid,
+        "ARDOPHOST" => c.ArdopHost,
+        "ARDOPCMDPORT" => c.ArdopCommandPort.ToString(CultureInfo.InvariantCulture),
+        "ARDOPDATAPORT" => c.ArdopDataPort.ToString(CultureInfo.InvariantCulture),
+        "ARDOPBW" => c.ArdopBandwidth.ToString(CultureInfo.InvariantCulture),
+        "ARDOPBUSYBLOCK" => Bool(c.ArdopBusyBlock),
         "NODEMAP" => Bool(c.NodeMapEnabled),
         "SNMP" => Bool(c.SnmpEnabled),
         "AXIPUDP" => Bool(c.AxipUdpEnabled),
@@ -885,6 +1055,38 @@ public sealed class ConfigParser
         _ => null,
     };
 
+    /// <summary>
+    /// Emits the modelled port settings a sysop's existing file does not have,
+    /// just before <c>ENDPORT</c>. Only non-default values are written, so a
+    /// file is not grown with noise it never asked for.
+    /// </summary>
+    private static void AppendMissingPortDirectives(
+        StringBuilder sb, PortConfig port, HashSet<string> present, string nl)
+    {
+        void Add(string key, string? value)
+        {
+            if (string.IsNullOrEmpty(value)) return;
+            if (!present.Contains(key)) sb.Append($"{key}={value}").Append(nl);
+        }
+
+        if (Ports.PortTypes.IsUdpLink(port.Type))
+        {
+            if (port.IpAddr.Length > 0) Add("IPADDR", port.IpAddr);
+            if (port.UdpPort is { } udp)
+                Add("UDPPORT", udp.ToString(CultureInfo.InvariantCulture));
+        }
+
+        if (port.AudioDevice.Length > 0) Add("AUDIODEVICE", port.AudioDevice);
+        if (port.ModemSpeed != 1200)
+            Add("MODEMSPEED", port.ModemSpeed.ToString(CultureInfo.InvariantCulture));
+        if (port.PttMethod.Length > 0) Add("PTTMETHOD", port.PttMethod);
+        if (port.PttGpioPin != 0)
+            Add("PTTGPIO", port.PttGpioPin.ToString(CultureInfo.InvariantCulture));
+        if (port.PttPort.Length > 0) Add("PTTPORT", port.PttPort);
+        if (port.Fx25Tx > 0)
+            Add("FX25TX", port.Fx25Tx.ToString(CultureInfo.InvariantCulture));
+    }
+
     private static string? GetPortValue(PortConfig p, string key) => key.ToUpperInvariant() switch
     {
         "PORTNUM" => p.PortNum.ToString(CultureInfo.InvariantCulture),
@@ -903,6 +1105,12 @@ public sealed class ConfigParser
         "PERSIST" => p.Persist?.ToString(CultureInfo.InvariantCulture),
         "TXTAIL" => p.TxTail?.ToString(CultureInfo.InvariantCulture),
         "FULLDUP" => p.FullDuplex.HasValue ? Bool(p.FullDuplex.Value) : null,
+        "FX25TX" => p.Fx25Tx > 0 ? p.Fx25Tx.ToString(CultureInfo.InvariantCulture) : null,
+        "AUDIODEVICE" => p.AudioDevice.Length > 0 ? p.AudioDevice : null,
+        "MODEMSPEED" => p.ModemSpeed != 1200 ? p.ModemSpeed.ToString(CultureInfo.InvariantCulture) : null,
+        "PTTMETHOD" => p.PttMethod.Length > 0 ? p.PttMethod : null,
+        "PTTGPIO" => p.PttGpioPin != 0 ? p.PttGpioPin.ToString(CultureInfo.InvariantCulture) : null,
+        "PTTPORT" => p.PttPort.Length > 0 ? p.PttPort : null,
         "BAND" => p.Band.ToString(),
         "ALLOWRESTRICTEDCLASSES" => p.AllowRestrictedClasses ? "1" : null,
         "ALLOWCALLS" => p.AllowCallsigns.Count > 0 ? string.Join(",", p.AllowCallsigns) : null,
@@ -1110,6 +1318,144 @@ public sealed class ConfigParser
             config.Diagnostics.Add(new ConfigDiagnostic(
                 DiagnosticSeverity.Error,
                 $"Port number {group.Key} is used by {group.Count()} port blocks."));
+        }
+
+        // An AXUDP port needs both halves of the link addressed. Getting this
+        // wrong at parse time would leave the port opening with a vague failure.
+        foreach (var port in config.Ports.Where(p => Ports.PortTypes.IsUdpLink(p.Type)))
+        {
+            if (port.IpAddr.Length == 0)
+            {
+                port.Diagnostics.Add(new ConfigDiagnostic(
+                    DiagnosticSeverity.Error,
+                    $"Port {port.PortNum} ({port.Id}) is TYPE={port.Type} but has no IPADDR. " +
+                    "AXUDP needs the peer node's address.",
+                    0, null));
+            }
+
+            if (port.UdpPort is not > 0)
+            {
+                port.Diagnostics.Add(new ConfigDiagnostic(
+                    DiagnosticSeverity.Error,
+                    $"Port {port.PortNum} ({port.Id}) is TYPE={port.Type} but has no UDPPORT. " +
+                    "AXUDP listens on and dials the same UDP port at each end; 10093 is the usual one.",
+                    0, null));
+            }
+        }
+
+        // The CMS relay is the only part of the gateway that makes an internet
+        // connection, so it is opt-in and needs the credential that signs in.
+        if (config.CmsPollMinutes is < 0 or > 1440)
+        {
+            config.Diagnostics.Add(new ConfigDiagnostic(
+                DiagnosticSeverity.Error, "CMSPOLL must be between 0 (off) and 1440 minutes."));
+        }
+
+        if (config.WinlinkRmsEnabled && config.CmsPollMinutes > 0)
+        {
+            if (config.CmsPassword.Trim().Length == 0)
+            {
+                config.Diagnostics.Add(new ConfigDiagnostic(
+                    DiagnosticSeverity.Warning,
+                    "CMSPOLL is on but CMSPASSWORD is empty, so the CMS relay cannot sign in. " +
+                    "Enter the gateway account's Winlink password, or set CMSPOLL=0."));
+            }
+
+            if (config.CmsHost.Trim().Length == 0)
+            {
+                config.Diagnostics.Add(new ConfigDiagnostic(
+                    DiagnosticSeverity.Error, "CMSHOST is empty. Use cms.winlink.org."));
+            }
+
+            if (config.CmsPort is <= 0 or > 65535)
+            {
+                config.Diagnostics.Add(new ConfigDiagnostic(
+                    DiagnosticSeverity.Error, "CMSPORT must be between 1 and 65535."));
+            }
+        }
+
+        // The HF gateway answers on the air with ARDOPCALL and nothing else
+        // will do: a bad or missing callsign is a gateway no Winlink client can
+        // reach, so it is reported here rather than at start-up.
+        if (config.ArdopEnabled)
+        {
+            if (config.ArdopCallsign.Length == 0)
+            {
+                config.Diagnostics.Add(new ConfigDiagnostic(
+                    DiagnosticSeverity.Warning,
+                    "ARDOPENABLED is on but ARDOPCALL is empty, so the HF gateway will not " +
+                    "start. Set the callsign it should answer on, usually the RMS callsign with -10."));
+            }
+            else if (!Packet.Core.Callsign.TryParse(config.ArdopCallsign, out _))
+            {
+                config.Diagnostics.Add(new ConfigDiagnostic(
+                    DiagnosticSeverity.Error,
+                    $"ARDOPCALL is not a valid callsign: {config.ArdopCallsign}"));
+            }
+
+            if (config.ArdopModem == "INTERNAL")
+            {
+                // The internal modem owns the radio side here, so the host
+                // address and TCP ports describe nothing and are not checked.
+                if (config.ArdopPtt is "RTS" or "DTR" && config.ArdopPttPort.Trim().Length == 0)
+                {
+                    config.Diagnostics.Add(new ConfigDiagnostic(
+                        DiagnosticSeverity.Error,
+                        $"ARDOPPTT is {config.ArdopPtt} but ARDOPPTTPORT is empty. Name the serial " +
+                        "port that keys the transmitter (COM3), or use ARDOPPTT=VOX."));
+                }
+            }
+            else if (config.ArdopHost.Trim().Length == 0)
+            {
+                config.Diagnostics.Add(new ConfigDiagnostic(
+                    DiagnosticSeverity.Error,
+                    "ARDOPHOST is empty. Name the machine running ardopcf, usually 127.0.0.1."));
+            }
+
+            if (config.ArdopModem != "INTERNAL" &&
+                config.ArdopCommandPort == config.ArdopDataPort)
+            {
+                config.Diagnostics.Add(new ConfigDiagnostic(
+                    DiagnosticSeverity.Error,
+                    "ARDOPCMDPORT and ARDOPDATAPORT must differ: ardopcf serves commands and " +
+                    "session data on two sockets (8515 and 8516 by default)."));
+            }
+        }
+
+        // A link the master switch holds back is not a fault, but it must not
+        // look like one either: say why it will stay down.
+        if (!config.AxipUdpEnabled &&
+            config.Ports.Any(p => Ports.PortTypes.IsUdpLink(p.Type)))
+        {
+            config.Diagnostics.Add(new ConfigDiagnostic(
+                DiagnosticSeverity.Warning,
+                "An AXUDP port is configured but AXIPUDP is off, so the link will be held " +
+                "back rather than opened. Enable AXIP/AXUDP in Setup."));
+        }
+
+        // A serial PTT line needs its device; Dire Wolf's form is `PTT COM4 RTS`
+        // and there is nothing sensible to generate without the port.
+        foreach (var port in config.Ports.Where(p =>
+                     p.Type.Equals("SOUNDCARD", StringComparison.OrdinalIgnoreCase) &&
+                     p.PttMethod is "RTS" or "DTR" &&
+                     p.PttPort.Trim().Length == 0))
+        {
+            port.Diagnostics.Add(new ConfigDiagnostic(
+                DiagnosticSeverity.Error,
+                $"Port {port.PortNum} ({port.Id}) uses {port.PttMethod} PTT but has no " +
+                "PTTPORT. Name the serial port that keys the transmitter (COM3, /dev/ttyUSB0).",
+                0, null));
+        }
+
+        // Dire Wolf rejects an FX25TX value it does not know, and the port then
+        // fails to start; catch the typo here instead.
+        foreach (var port in config.Ports.Where(p => p.Fx25Tx is not (0 or 1 or 16 or 32 or 64)))
+        {
+            port.Diagnostics.Add(new ConfigDiagnostic(
+                DiagnosticSeverity.Error,
+                $"Port {port.PortNum} ({port.Id}) has FX25TX={port.Fx25Tx}, but Dire Wolf " +
+                "accepts only 0 (off), 1 (size-based), 16, 32 or 64 (parity bytes).",
+                0, null));
         }
 
         // OBSMIN above OBSINIT would mean no route is ever advertised: a route

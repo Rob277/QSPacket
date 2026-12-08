@@ -13,23 +13,23 @@ public sealed class RmsSetupTests
     [Fact]
     public void AConfiguredGatewayThatIsSwitchedOff_SaysWhereTheSwitchIs()
     {
-        string page = string.Join("\n", RmsSetup.Status("GB7TST-10", enabled: false, hasAccessKey: false));
+        string page = string.Join("\n", RmsSetup.Status("GB7TST-10", enabled: false, hasCmsPassword: false));
 
         Assert.Contains("GB7TST-10", page);
         Assert.Contains("Setup > Network > Winlink RMS", page);
-        Assert.DoesNotContain("Access key:", page);
+        Assert.DoesNotContain("CMS password:", page);
     }
 
     [Fact]
     public void ASwitchedOnGatewayWithoutAKey_PrintsTheStepsInOrder()
     {
-        string page = string.Join("\n", RmsSetup.Status("GB7TST-10", enabled: true, hasAccessKey: false));
+        string page = string.Join("\n", RmsSetup.Status("GB7TST-10", enabled: true, hasCmsPassword: false));
 
         Assert.Contains("Winlink account for GB7TST-10", page);
-        Assert.Contains("Access key from the Winlink Development Team", page);
-        Assert.Contains(RmsSetup.AccessKeyDirective, page);
+        Assert.Contains("Winlink password", page);
+        Assert.Contains(RmsSetup.CmsPasswordDirective, page);
         Assert.Contains("authorise GB7TST-10 as a gateway", page);
-        Assert.Contains("Access key: not set", page);
+        Assert.Contains("CMS password: not set", page);
         Assert.Contains("cannot reach the Winlink CMS", page);
     }
 
@@ -42,28 +42,39 @@ public sealed class RmsSetupTests
     public void ARunningPacketGatewaySaysItNeedsNoKey()
     {
         string page = string.Join("\n", RmsSetup.Status(
-            "GB7TST-10", enabled: true, hasAccessKey: false, p2pReady: true));
+            "GB7TST-10", enabled: true, hasCmsPassword: false, p2pReady: true));
 
         Assert.Contains("Packet (peer-to-peer) B2F is running", page);
-        Assert.Contains("No Winlink key is needed for this", page);
-        Assert.Contains("Access key: not set. Packet mail still flows", page);
+        Assert.Contains("No Winlink password is needed for this", page);
+        Assert.Contains("CMS password: not set. Packet mail still flows", page);
         Assert.DoesNotContain("Nothing else can happen", page);
         Assert.DoesNotContain("cannot reach the Winlink CMS", page);
     }
 
     [Fact]
-    public void AKeyChangesWhatRemains()
+    public void AKeyWithoutAPollInterval_SaysWhatStillNeedsSetting()
     {
-        string page = string.Join("\n", RmsSetup.Status("GB7TST-10", enabled: true, hasAccessKey: true));
+        string page = string.Join("\n", RmsSetup.Status("GB7TST-10", enabled: true, hasCmsPassword: true));
 
-        Assert.Contains("Access key: present", page);
-        Assert.Contains("CMS transfer itself, which is not built", page);
+        Assert.Contains("CMS password: present", page);
+        Assert.Contains("Set CMSPOLL", page);
+        Assert.DoesNotContain("CMS transfer itself, which is not built", page);
+    }
+
+    [Fact]
+    public void AKeyWithARunningRelay_SaysSo()
+    {
+        string page = string.Join("\n", RmsSetup.Status(
+            "GB7TST-10", enabled: true, hasCmsPassword: true, p2pReady: true, cmsReady: true));
+
+        Assert.Contains("The CMS relay is running", page);
+        Assert.Contains("exchanged with the CMS", page);
     }
 
     [Fact]
     public void NoCallsign_IsAClearConfigurationFault()
     {
-        string page = string.Join("\n", RmsSetup.Status("", enabled: true, hasAccessKey: true));
+        string page = string.Join("\n", RmsSetup.Status("", enabled: true, hasCmsPassword: true));
 
         Assert.Contains("No RMS gateway callsign", page);
         Assert.Contains("File > Applications", page);

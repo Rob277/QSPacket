@@ -19,6 +19,8 @@
       separately and its guard enum must match the one the session machine was
       generated against. See the note on that reference below.
     -->
+    <PackageReference Include="M0LTE.Ardop" Version="0.6.0" />
+    <PackageReference Include="Packet.Axudp" Version="0.54.0" />
     <PackageReference Include="Packet.Core" Version="0.54.0" />
     <PackageReference Include="Packet.Ax25" Version="0.54.0" />
 
