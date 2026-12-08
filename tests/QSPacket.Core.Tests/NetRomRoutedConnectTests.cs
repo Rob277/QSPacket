@@ -98,7 +98,6 @@ public sealed class NetRomRoutedConnectTests
         Assert.True(NodesBroadcast.TryParse(broadcastInfo[0], out var aBc));
 
         netRomB.IngestBroadcast(aCall, PortId, aBc, PortNum);
-        await Task.Delay(100);
 
         Assert.NotNull(runtimeB.RoutingTable.FindNode(NodeACall));
 
@@ -138,8 +137,12 @@ public sealed class NetRomRoutedConnectTests
         Assert.Equal("hello from B", dataResult);
 
         // ---- Cleanup ----
+        // Closing a circuit is asynchronous: the other node has to acknowledge
+        // the request before the circuit leaves its list. Stopping the services
+        // while that is in flight is what a real node does on shutdown, so the
+        // close is awaited for as long as it takes and the ordering is left to
+        // StopAsync rather than to a sleep chosen here.
         netRomB.CloseCircuit(circuit!);
-        await Task.Delay(200);
         await netRomA.StopAsync();
         await netRomB.StopAsync();
         await sessionsA.DisposeAsync();

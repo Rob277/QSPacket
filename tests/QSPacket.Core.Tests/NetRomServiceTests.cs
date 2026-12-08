@@ -545,9 +545,12 @@ public class NetRomServiceTests
         await _service.StopAsync();
         Assert.False(_service.IsRunning);
 
-        // A broadcast after stopping must not be learned.
+        // A broadcast after stopping must not be learned. The check has to be
+        // given the same window a running service would have had: a frame the
+        // port had already read is still in the channel, and asserting
+        // immediately would pass even with the detach missing.
         _transport.Inject(BroadcastFrom("GB7ZZZ", "ZZZNOD", ("GB7AAA", "AAA", "GB7ZZZ", 200)));
-        await Task.Delay(200);
+        await Task.Delay(300);
 
         Assert.Equal(0, _runtime.RoutingTable.NodeCount);
     }
@@ -675,10 +678,13 @@ public class NetRomServiceTests
         Assert.NotNull(runtimeA.RoutingTable.FindNode("GB7BBB"));
 
         // Neither node ever learns a route to itself, however many times the
-        // two exchange broadcasts.
+        // two exchange broadcasts. Inbound frames are read off the port one
+        // call further down the chain, so waiting on a condition would pass
+        // before the frame was even read; a bounded settle is the honest way to
+        // say "have had ample chance to go wrong".
         await serviceA.BroadcastAsync();
         await serviceB.BroadcastAsync();
-        await Task.Delay(150);
+        await Task.Delay(300);
 
         Assert.Null(runtimeA.RoutingTable.FindNode("GB7AAA"));
         Assert.Null(runtimeB.RoutingTable.FindNode("GB7BBB"));

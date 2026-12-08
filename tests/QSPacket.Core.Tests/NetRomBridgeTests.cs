@@ -81,7 +81,6 @@ public sealed class NetRomBridgeTests
             [new NodesBroadcastBuilder.Entry(aCall, NodeAAlias, aCall, (byte)NetRomQuality.Max)]);
         Assert.True(NodesBroadcast.TryParse(bcInfo[0], out var aBc));
         netRomB.IngestBroadcast(aCall, PortId, aBc, PortNum);
-        await Task.Delay(100);
 
         // ---- B establishes the L4 circuit to A ----
         var circuit = await netRomB.ConnectAsync(NodeACall, NodeBCall, CancellationToken.None);
@@ -98,19 +97,28 @@ public sealed class NetRomBridgeTests
         aCircuit.DataReceived += data2 =>
             aReceived.TrySetResult(System.Text.Encoding.ASCII.GetString(data2.Span));
 
-        // Remote sends data -> station receives it.
+        // Remote sends data -> station receives it. The data crosses two AX.25
+        // sessions and an L4 circuit, so it is waited for rather than slept on.
         aCircuit.Send("Welcome to GB7AAA\r"u8.ToArray());
-        await Task.Delay(300);
-        Assert.Contains(stationReceived, s => s.Contains("Welcome to GB7AAA"));
+
+        string Arrived()
+        {
+            lock (stationReceived) return string.Concat(stationReceived);
+        }
+
+        await TestWait.UntilAsync(
+            () => Arrived().Contains("Welcome to GB7AAA", StringComparison.Ordinal),
+            "B's station to receive A's greeting",
+            TimeSpan.FromSeconds(10),
+            Arrived);
 
         // Station sends input -> remote receives it.
         netRomB.SendCircuitData(circuit, "? \r"u8.ToArray());
-        var aGot = await aReceived.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var aGot = await aReceived.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Contains("? \r", aGot);
 
         // ---- Cleanup ----
         netRomB.CloseCircuit(circuit);
-        await Task.Delay(200);
         await netRomA.StopAsync();
         await netRomB.StopAsync();
         await sessionsA.DisposeAsync();
@@ -137,7 +145,6 @@ public sealed class NetRomBridgeTests
             [new NodesBroadcastBuilder.Entry(aCall, NodeAAlias, aCall, (byte)NetRomQuality.Max)]);
         Assert.True(NodesBroadcast.TryParse(bcInfo[0], out var aBc));
         netRomB.IngestBroadcast(aCall, PortId, aBc, 0);
-        await Task.Delay(100);
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             netRomB.ConnectAsync(NodeACall, NodeBCall));
