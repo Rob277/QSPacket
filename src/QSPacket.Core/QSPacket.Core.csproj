@@ -11,6 +11,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The test assembly exercises the diagnostics and pacing seams that are
+         deliberately not part of the public surface. -->
+    <InternalsVisibleTo Include="QSPacket.Core.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!--
       Protocol engine: AX.25, KISS, NET/ROM, FBB forwarding, IL2P, DSP, FEC.
 

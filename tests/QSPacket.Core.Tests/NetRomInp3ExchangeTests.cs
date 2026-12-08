@@ -31,8 +31,21 @@ public sealed class NetRomInp3ExchangeTests
         Protocol = "KISS", Band = PortBand.VhfUhf, Quality = 200,
     };
 
+    /// <summary>
+    /// Fast pacing so a probe round trip completes inside a test. Production
+    /// uses the library's own intervals.
+    /// </summary>
+    private static NetRomInp3Options FastProbes() => NetRomInp3Options.Default with
+    {
+        L3RttInterval = TimeSpan.FromMilliseconds(200),
+        L3RttResetWindow = TimeSpan.FromSeconds(3),
+        PositiveDebounce = TimeSpan.FromMilliseconds(20),
+        ProbeUnknownCapability = true,
+        RifInterval = TimeSpan.FromMilliseconds(500),
+    };
+
     [Fact]
-    public async Task TwoNodes_ExchangeRifMetricsOverTheInterlink()
+    public async Task TwoNodes_MeasureEachOtherAndExchangeRifMetrics()
     {
         await using var pair = new CrossedPairTransport();
 
@@ -55,7 +68,7 @@ public sealed class NetRomInp3ExchangeTests
             PortNum = PortNum, Id = "loop", Type = "INTERNAL", Band = PortBand.NonRadio,
         });
 
-        await using var netRomA = new NetRomService(runtimeA, portsA, () => configA);
+        await using var netRomA = new NetRomService(runtimeA, portsA, () => configA, FastProbes);
         netRomA.AttachSessions(sessionsA);
         netRomA.Start();
 
@@ -77,7 +90,7 @@ public sealed class NetRomInp3ExchangeTests
             PortNum = PortNum, Id = "loop", Type = "INTERNAL", Band = PortBand.NonRadio,
         });
 
-        await using var netRomB = new NetRomService(runtimeB, portsB, () => configB);
+        await using var netRomB = new NetRomService(runtimeB, portsB, () => configB, FastProbes);
         netRomB.AttachSessions(sessionsB);
         commandServerB.NetRom = netRomB;
         netRomB.Start();

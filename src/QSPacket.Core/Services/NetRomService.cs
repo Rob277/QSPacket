@@ -62,14 +62,26 @@ public sealed class NetRomService : IAsyncDisposable
     /// </summary>
     private Inp3Engine? _inp3;
 
+    /// <summary>INP3 pacing override, when one was supplied.</summary>
+    private readonly Func<NetRomInp3Options>? _inp3Options;
+
     /// <summary>How long a station's alias is on the wire, for the display.</summary>
     private const int AliasLength = 6;
 
-    public NetRomService(NodeRuntime runtime, PortManager ports, Func<QspacketConfig> config)
+    /// <param name="inp3Options">
+    /// Overrides INP3's pacing and limits. Intended for tests and diagnostics:
+    /// production callers leave it null and take the library's defaults.
+    /// </param>
+    public NetRomService(
+        NodeRuntime runtime,
+        PortManager ports,
+        Func<QspacketConfig> config,
+        Func<NetRomInp3Options>? inp3Options = null)
     {
         _runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
         _ports = ports ?? throw new ArgumentNullException(nameof(ports));
         _config = config ?? throw new ArgumentNullException(nameof(config));
+        _inp3Options = inp3Options;
 
         _table = new NetRomRoutingTable(BuildOptions(config()), TimeProvider.System);
 
@@ -90,20 +102,20 @@ public sealed class NetRomService : IAsyncDisposable
     }
 
     /// <summary>True when INP3 probing is running.</summary>
-    public bool Inp3Enabled => _inp3 is not null;
+    internal bool Inp3Enabled => _inp3 is not null;
 
     /// <summary>
     /// The smoothed round-trip time INP3 has measured to a neighbour, or null
     /// when none has been measured yet.
     /// </summary>
-    public uint? NeighbourTimeMs(string neighbour) =>
+    internal uint? NeighbourTimeMs(string neighbour) =>
         _inp3 is not null && Callsign.TryParse(neighbour, out var call) ? _inp3.SnttMs(call) : null;
 
     /// <summary>
     /// The INP3 metric on the route this node would use for a destination, or
     /// null when the route was learned by quality alone.
     /// </summary>
-    public Inp3RouteMetric? Inp3MetricTo(string destination)
+    internal Inp3RouteMetric? Inp3MetricTo(string destination)
     {
         NetRomRoutingSnapshot snapshot;
         lock (_gate) snapshot = _table.Snapshot();
@@ -937,7 +949,7 @@ public sealed class NetRomService : IAsyncDisposable
     /// Exposed so a sysop or a test can trigger a round without waiting for the
     /// interval.
     /// </summary>
-    public async Task SendRoutingInformationNowAsync(CancellationToken cancellationToken = default)
+    internal async Task SendRoutingInformationNowAsync(CancellationToken cancellationToken = default)
     {
         if (_localCall is not { } myCall || _inp3 is null) return;
 
@@ -1019,7 +1031,7 @@ public sealed class NetRomService : IAsyncDisposable
     /// Builds the RIF datagram this node would send to a neighbour. Exposed so
     /// the advertisement can be inspected without transmitting it.
     /// </summary>
-    public NetRomPacket? BuildRifFor(Callsign neighbour, IReadOnlyCollection<Callsign>? withdrawn = null)
+    internal NetRomPacket? BuildRifFor(Callsign neighbour, IReadOnlyCollection<Callsign>? withdrawn = null)
     {
         if (_localCall is null || _inp3 is null) return null;
 
@@ -1052,7 +1064,7 @@ public sealed class NetRomService : IAsyncDisposable
     /// </summary>
     private void StartInp3(Callsign localCall)
     {
-        var options = NetRomInp3Options.Default with
+        var options = (_inp3Options?.Invoke() ?? NetRomInp3Options.Default) with
         {
             Enabled = true,
             PreferInp3Routes = true,
