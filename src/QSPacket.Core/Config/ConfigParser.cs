@@ -1344,12 +1344,6 @@ public sealed class ConfigParser
                 lineNo, line));
         }
 
-        if (app.Callsign.Length == 0)
-        {
-            app.Diagnostics.Add(new ConfigDiagnostic(
-                DiagnosticSeverity.Warning, $"APPLICATION {app.ApplNum} has no callsign", lineNo, line));
-        }
-
         return app;
     }
 
@@ -1667,15 +1661,6 @@ public sealed class ConfigParser
                 DiagnosticSeverity.Warning,
                 "NETROMONHF is enabled. NET/ROM NODES broadcasts are frequent and are not " +
                 "well suited to HF; consider leaving this off and using NET/ROM on VHF/UHF only."));
-        }
-
-        // On-demand lookup needs network access, which is an explicit opt-in.
-        if (config.CallsignDbOnDemandLookupEnabled && config.CallsignDbRefreshIntervalDays == 0)
-        {
-            config.Diagnostics.Add(new ConfigDiagnostic(
-                DiagnosticSeverity.Info,
-                "CALLSIGNDBLOOKUP is enabled: unknown callsigns will be looked up over the " +
-                "network on demand. This is a network access path; disable it to stay pure RF."));
         }
 
         if (config.CallsignDbMode == CallsignDbMode.CacheWithLookup &&

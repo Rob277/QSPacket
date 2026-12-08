@@ -821,12 +821,19 @@ public class ConfigParserTests
     }
 
     [Fact]
-    public void ApplicationWithoutACallsign_Warns()
+    public void ApplicationWithoutACallsign_IsNotAWarning()
     {
-        var config = _parser.Parse("APPLICATION 1");
+        // A command-only application has no callsign by design, and a slot that
+        // does answer gets one from the Applications window. A warning on either
+        // is noise a sysop cannot act on.
+        var config = _parser.Parse("""
+            NODECALL=GB7TST-7
+            APPLICATION 1,,BBS,NODEONLY
+            APPLICATION 2,,CHAT
+            """);
 
-        Assert.Contains(config.Applications[0].Diagnostics,
-            d => d.Severity == DiagnosticSeverity.Warning);
+        Assert.All(config.Applications, app =>
+            Assert.DoesNotContain(app.Diagnostics, d => d.Severity == DiagnosticSeverity.Warning));
     }
 
     // ------------------------------------------------------------------ comments
