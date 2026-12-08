@@ -527,7 +527,8 @@ public class NetRomServiceTests
         _transport.Inject(BroadcastFrom("GB7ZZZ", "ZZZNOD",
             ("GB7AAA", "AAA", "GB7ZZZ", 200)));
 
-        await WaitUntilAsync(() => _runtime.RoutingTable.NodeCount > 0);
+        await WaitUntilAsync(() => _runtime.RoutingTable.NodeCount > 0,
+            "the injected broadcast to be learned as a route");
 
         Assert.NotNull(_runtime.RoutingTable.FindNode("GB7AAA"));
 
@@ -658,7 +659,8 @@ public class NetRomServiceTests
 
         // A announces itself; B should hear it and learn a route to A.
         await serviceA.BroadcastAsync();
-        await WaitUntilAsync(() => runtimeB.RoutingTable.FindNode("GB7AAA") is not null);
+        await WaitUntilAsync(() => runtimeB.RoutingTable.FindNode("GB7AAA") is not null,
+            "B to learn A's broadcast");
 
         Assert.NotNull(runtimeB.RoutingTable.FindNode("GB7AAA"));
         Assert.Equal(1, serviceB.BroadcastsHeard);
@@ -673,7 +675,8 @@ public class NetRomServiceTests
 
         // And the reverse direction.
         await serviceB.BroadcastAsync();
-        await WaitUntilAsync(() => runtimeA.RoutingTable.FindNode("GB7BBB") is not null);
+        await WaitUntilAsync(() => runtimeA.RoutingTable.FindNode("GB7BBB") is not null,
+            "A to learn B's broadcast");
 
         Assert.NotNull(runtimeA.RoutingTable.FindNode("GB7BBB"));
 
@@ -725,14 +728,24 @@ public class NetRomServiceTests
 
     // ---------------------------------------------------------------- helpers
 
-    private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMs = 3000)
+    /// <summary>
+    /// Waits for a condition and fails if it never holds.
+    /// <para>
+    /// This used to return silently on timeout, leaving the following assertion
+    /// to report a bare "was null" with no hint that the route had not arrived
+    /// in three seconds. Failing here says which condition was being waited for.
+    /// </para>
+    /// </summary>
+    private Task WaitUntilAsync(Func<bool> condition, string what, int timeoutMs = 3000) =>
+        TestWait.UntilAsync(condition, what, TimeSpan.FromMilliseconds(timeoutMs),
+            Describe, pollMs: 20);
+
+    /// <summary>State to report when a wait times out.</summary>
+    private string Describe()
     {
-        var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
-        while (DateTime.UtcNow < deadline)
-        {
-            if (condition()) return;
-            await Task.Delay(20);
-        }
+        return $"Nodes: {_runtime.RoutingTable.NodeCount}, " +
+               $"routes: {_runtime.RoutingTable.RouteCount}, " +
+               $"log: {string.Join(" | ", _logged)}";
     }
 
     /// <summary>

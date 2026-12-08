@@ -1332,9 +1332,12 @@ public class NodeCommandServerTests : IAsyncDisposable
         Assert.Contains("out", reply);
 
         // The disconnect takes a moment to propagate through the session layer.
-        var deadline = DateTime.UtcNow.AddSeconds(3);
-        while (DateTime.UtcNow < deadline && _runtime.Users.Count > 0)
-            await Task.Delay(50);
+        await TestWait.UntilAsync(
+            () => _runtime.Users.Count == 0,
+            "the station to be removed from the node's session list",
+            TimeSpan.FromSeconds(10),
+            () => $"still connected: {string.Join(", ", _runtime.Users.Select(u => u.Call))}",
+            pollMs: 50);
 
         Assert.Empty(_runtime.Users);
     }
@@ -1384,15 +1387,19 @@ public class NodeCommandServerTests : IAsyncDisposable
 
         // Send "N", then "ODES", then the carriage return, as three separate
         // transmissions — which is what typing looks like on the air.
-        foreach (var fragment in new[] { "N", "ODES", "\r" })
+        //
+        // No sleep between them: they are three sends into the session, not
+        // three round trips, so the split is the same whether the next
+        // fragment arrives a millisecond or a second later. Sleeping here only
+        // made a loaded runner slower.
+        foreach (string fragment in new[] { "N", "ODES", "\r" })
         {
             _station.SendData(session,
                 System.Text.Encoding.ASCII.GetBytes(fragment),
                 Packet.Ax25.Ax25Pid.NoLayer3);
-            await Task.Delay(200);
         }
 
-        await WaitForReplyAsync(TimeSpan.FromSeconds(3));
+        await WaitForReplyAsync(TimeSpan.FromSeconds(10));
 
         string reply = string.Concat(_received);
         Assert.Contains("No nodes known", reply);
