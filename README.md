@@ -1,5 +1,7 @@
 # QSPacket
 
+[![CI](https://github.com/Rob277/QSPacket/actions/workflows/ci.yml/badge.svg)](https://github.com/Rob277/QSPacket/actions/workflows/ci.yml)
+
 A modern, cross-platform packet radio node and BBS with a desktop UI, for sysops who want BPQ-class capability without BPQ's learning curve.
 
 **Status:** pre-release — functional but not yet field-tested. Every layer has been tested in isolation. The next step is a live on-air test.
@@ -98,8 +100,8 @@ src/QSPacket.Core/         No Avalonia dependency — can be hosted by Kestrel l
   Sessions/                AX.25 session manager, access gating
   Services/                NET/ROM, LLM, node command server
   Licensing/               FCC database, access policy
-tests/QSPacket.Core.Tests/  764 tests
-tests/QSPacket.App.Tests/   109 tests
+tests/QSPacket.Core.Tests/  849 tests
+tests/QSPacket.App.Tests/   115 tests
 src/QSPacket.App/          Avalonia UI
 ```
 
