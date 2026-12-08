@@ -10,6 +10,7 @@ A modern, cross-platform packet radio node and BBS with a desktop UI, for sysops
 
 - **Node** — AX.25 connected-mode sessions, NET/ROM routing, ports (serial KISS TNC, TCP KISS modems, soundcard via Dire Wolf)
 - **BBS** — personal mail and bulletins, FBB-style command surface (`L`, `R`, `S`, `K`, `B`), FBB B2F forwarding to other BBSes
+- **Applications** — the aliases a caller can reach: BBS, CHAT, RMS, DX and command-only slots, each switched on or off and each with a main-screen indicator lamp. See [Applications](#applications-the-aliases-callers-can-reach)
 - **Soundcard modem** — QSPacket launches Dire Wolf as a managed subprocess. Configure audio device, modem speed (1200/9600 baud), and PTT method (CM108/GPIO/RTS/DTR) from the UI
 - **LLM assistant** — optional. No weights are bundled in the default package; the suggested model is Qwen2.5-1.5B-Instruct Q4_K_M (about 1.1 GB, Apache-2.0), which Setup → Models downloads on request and an offline installer can carry in `models/`. It runs locally without network access when enabled. Leave the model override blank in Setup to use the installed model; an explicit path or remote URL overrides it. A GGUF dropped into a `models` folder beside the application is found automatically, as is one beside the configuration file; with no model installed the assistant stays off and the node is unaffected. Existing model paths remain unchanged. See `models/MODEL-NOTICE.txt` for provenance and licence. A model chosen to fit the hardware floor will understand less: Setup says what the chosen model handles poorly, and the assistant repeats it once when it starts. Setup → Models lists the suggested models by hardware tier; choosing one downloads it on request, from a URL pinned to a repository commit and checked against a recorded SHA-256, and refuses any entry whose hash is missing. Install stays disabled for a model the pinned inference runtime cannot open, so a pick always ends in something the node can run.
 - **Licence-gated HF access** — General class or higher for HF ports. Per-port overrides for 10 m and allow/deny lists
@@ -89,6 +90,25 @@ The Setup Wizard (File → Setup Wizard) or Setup Menu (File → Setup) walks th
 | `FWDLIST` | List configured forwarding peers |
 | `FWDALL` | Forward to all configured peers |
 
+### Applications (the aliases callers can reach)
+
+Every application is one `APPLICATION` line, and File → Applications… edits all of them in one window, so none of this needs a text editor.
+
+- **On the main screen** each application that has a button is one card. Its lamp is the same green/red indicator the port rows use: green while the application is running, red when it is not. The sentence behind the lamp (waiting to start, running, answers `W4RSW-1`) is the tooltip.
+- **Add application…** creates a slot and **Remove** takes one away. An application with no settings page of its own still gets the reach and alias controls.
+- **Reached on** chooses how a caller gets there. With a suffix the node answers on that SSID, for example `W4RSW-1` for the BBS. **Command only** keeps the application off the air: a station types its alias at the node prompt. A command-only slot has no callsign at all, and both the config line and the main screen leave the address blank rather than inventing an SSID, so a caller sees `*** BBS ***` and no address.
+- **Show a button on the main screen** cleared (written as `NOBUTTON`) leaves an application configured and reachable without adding a card.
+- **Base call** — applications answer on the node's own base callsign. On load, an application carrying a different base (a stale call from an earlier configuration, for example) is moved onto the current base with its SSID kept, and the file is saved, so the screen and the air agree. A deliberately different call, such as a club call for a weather service, is not preserved.
+- **Warnings** — a command-only slot with no callsign is normal and is not reported. An application that answers on an SSID with no callsign can never be dialled, so the config panel warns about that line.
+
+What the window writes, in the order the tokens appear:
+
+```
+APPLICATION <n>,<callsign>,<alias>[,<quality>][,NODEONLY][,NOBUTTON]
+```
+
+`NODEONLY` and `NOBUTTON` are QSPacket extensions. A plain `APPLICATION n,call,alias` line, as BPQ writes it, loads and round-trips unchanged.
+
 ## Architecture
 
 ```
@@ -126,5 +146,5 @@ The core is decoupled from the UI. A Kestrel web host can be added later without
 - Task 4: Inbound FBB forwarding detection now uses DetectInboundForward(line) on complete lines instead of raw text contains.
 - Task 5: Setup Wizard descriptions updated - unknown callsigns get no RF access on any band in CacheOnly mode.
 - Task 6: Sysop BBS commands wired: KH (kill own), KL (list killed), LL (list all).
-- Build succeeds, 557 tests pass (531 core + 26 app).
+- Build succeeds; the current test counts are listed under Architecture.
 
