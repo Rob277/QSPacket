@@ -193,6 +193,7 @@ public sealed class ConfigParser
             ["TELNETBIND"] = (c, v, _) => c.TelnetBind = v.Trim(),
 
             ["NETROMONHF"] = (c, v, _) => c.NetRomOnHfEnabled = ParseBool(v),
+            ["INP3"] = (c, v, _) => c.Inp3Enabled = ParseBool(v),
             ["NODESINTERVAL"] = (c, v, line) =>
             {
                 if (int.TryParse(v, out int m) && m > 0) c.NodesIntervalMinutes = m;
@@ -838,6 +839,7 @@ public sealed class ConfigParser
 
         sb.Append("; --- NET/ROM ---").Append(nl);
         sb.Append($"NETROMONHF={Bool(config.NetRomOnHfEnabled)}").Append(nl);
+        sb.Append($"INP3={Bool(config.Inp3Enabled)}").Append(nl);
         sb.Append($"NODESINTERVAL={config.NodesIntervalMinutes}").Append(nl);
         sb.Append($"OBSINIT={config.NetRomObsInit}").Append(nl);
         sb.Append($"OBSMIN={config.NetRomObsMin}").Append(nl);
@@ -987,6 +989,7 @@ public sealed class ConfigParser
         Consider("ARDOPBUSYBLOCK", Bool(config.ArdopBusyBlock), "1");
 
         ConsiderBool("NETROMONHF", config.NetRomOnHfEnabled);
+        ConsiderBool("INP3", config.Inp3Enabled);
         Consider("NODESINTERVAL",
             config.NodesIntervalMinutes.ToString(CultureInfo.InvariantCulture),
             DefaultNodesInterval.ToString(CultureInfo.InvariantCulture));
@@ -1102,6 +1105,7 @@ public sealed class ConfigParser
         "AXIPUDP" => Bool(c.AxipUdpEnabled),
         "TELNET" => Bool(c.TelnetEnabled),
         "NETROMONHF" => Bool(c.NetRomOnHfEnabled),
+        "INP3" => Bool(c.Inp3Enabled),
         "NODESINTERVAL" => c.NodesIntervalMinutes.ToString(CultureInfo.InvariantCulture),
         "OBSINIT" => c.NetRomObsInit.ToString(CultureInfo.InvariantCulture),
         "OBSMIN" => c.NetRomObsMin.ToString(CultureInfo.InvariantCulture),

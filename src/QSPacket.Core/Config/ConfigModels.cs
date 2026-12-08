@@ -476,6 +476,15 @@ public sealed class QspacketConfig
     /// </summary>
     public bool NetRomOnHfEnabled { get; set; }
 
+    /// <summary>
+    /// INP3: time-based NET/ROM routing. Off by default, because it is an
+    /// extension rather than part of the original protocol and a node that
+    /// probes its neighbours every minute is doing traffic the sysop did not
+    /// ask for. When on, neighbours are measured with L3RTT probes and a route
+    /// with a measured time is preferred over one with only a quality figure.
+    /// </summary>
+    public bool Inp3Enabled { get; set; }
+
     /// <summary>Interval between NODES broadcasts, in minutes.</summary>
     public int NodesIntervalMinutes { get; set; } = 30;
 

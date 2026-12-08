@@ -55,6 +55,12 @@ public sealed class NetRomService : IAsyncDisposable
     private CircuitManager? _circuitManager;
     private Callsign? _localCall;
 
+    /// <summary>
+    /// INP3 probing and time-based route preference, when the sysop has turned
+    /// it on. Null means the node routes on quality alone, exactly as before.
+    /// </summary>
+    private Inp3Engine? _inp3;
+
     /// <summary>How long a station's alias is on the wire, for the display.</summary>
     private const int AliasLength = 6;
 
@@ -77,8 +83,13 @@ public sealed class NetRomService : IAsyncDisposable
             _circuitManager.SendPacket = _ =>
                 Log("CircuitManager sent a packet with no per-circuit AX.25 binding.");
             _circuitManager.IncomingCircuit += OnIncomingCircuit;
+
+            if (config().Inp3Enabled) StartInp3(localCall);
         }
     }
+
+    /// <summary>True when INP3 probing is running.</summary>
+    public bool Inp3Enabled => _inp3 is not null;
 
     /// <summary>Raised when routing or interlink state is worth showing the sysop.</summary>
     public event EventHandler<NetRomLogEventArgs>? Logged;
@@ -163,6 +174,11 @@ public sealed class NetRomService : IAsyncDisposable
             _cts = null;
             _broadcastLoop = null;
         }
+
+        // The engine exists from construction, so it is released even when the
+        // service was never started.
+        _inp3?.Dispose();
+        _inp3 = null;
     }
 
     public async ValueTask DisposeAsync() => await StopAsync().ConfigureAwait(false);
@@ -285,6 +301,10 @@ public sealed class NetRomService : IAsyncDisposable
             _table.Ingest(originator, myCall, portId, broadcast, neighbourQuality, config.NetRomMinQuality);
         }
 
+        // Hearing a node broadcast makes it a neighbour worth measuring; INP3
+        // probes it from the next tick rather than waiting for a circuit.
+        _inp3?.ObserveNeighbour(originator);
+
         BroadcastsHeard++;
 
         // The engine owns the table; the runtime's copy exists for the UI and
@@ -398,10 +418,17 @@ public sealed class NetRomService : IAsyncDisposable
         lock (_gate) snapshot = _table.Snapshot();
 
         var destination = snapshot.ResolveDestination(destinationAliasOrCallsign);
-        if (destination?.BestRoute is null)
+        if (destination is null)
             throw new InvalidOperationException($"No NET/ROM route is known to '{destinationAliasOrCallsign}'.");
 
-        var route = destination.BestRoute;
+        // With INP3 running, the active route is the one with the better
+        // measured time; without it, the engine's quality ordering stands.
+        var route = _inp3 is null
+            ? destination.BestRoute
+            : Inp3RouteSelector.SelectActiveRoute(destination, preferInp3Routes: true);
+
+        if (route is null)
+            throw new InvalidOperationException($"No NET/ROM route is known to '{destinationAliasOrCallsign}'.");
         var port = _config().Ports.FirstOrDefault(p =>
             string.Equals(p.Id, route.PortId, StringComparison.OrdinalIgnoreCase));
         if (port is null)
@@ -480,7 +507,15 @@ public sealed class NetRomService : IAsyncDisposable
             () => _sessions.ConnectAsync(port.PortNum, neighbour.ToString(), cancellationToken),
             LazyThreadSafetyMode.ExecutionAndPublication));
 
-        try { return await lazy.Value.WaitAsync(cancellationToken).ConfigureAwait(false); }
+        try
+        {
+            var session = await lazy.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+            // A live interlink is the strongest evidence that a neighbour is
+            // reachable, so INP3 starts measuring it straight away.
+            _inp3?.ObserveNeighbour(neighbour);
+            return session;
+        }
         catch
         {
             _interlinks.TryRemove(new KeyValuePair<string, Lazy<Task<Ax25Session>>>(key, lazy));
@@ -502,6 +537,29 @@ public sealed class NetRomService : IAsyncDisposable
         {
             Log($"Dropped malformed NET/ROM datagram from {e.Callsign} on port {e.PortNum}.");
             return;
+        }
+
+        // INP3 control traffic is addressed to the node rather than to a
+        // circuit, so it is consumed here before the circuit manager sees it.
+        if (_inp3 is not null)
+        {
+            var from = Callsign.Parse(e.Callsign);
+
+            if (Inp3L3RttFrame.IsL3Rtt(packet) && _inp3.OnL3Rtt(from, packet)) return;
+
+            if (_localCall is not null && Inp3Rif.TryParse(packet.Payload.Span, out var rif))
+            {
+                uint sntt = (uint)Math.Max(0, _inp3.SnttMs(from) ?? 0);
+
+                lock (_gate)
+                {
+                    _table.IngestRif(from, PortIdFor(e.PortNum), _localCall.Value, sntt, rif,
+                                     NetRomInp3Options.Default.HopLimit);
+                }
+
+                PublishSnapshot();
+                return;
+            }
         }
 
         if (_localCall is null || _circuitManager is null || _sessions is null) return;
@@ -531,7 +589,7 @@ public sealed class NetRomService : IAsyncDisposable
             snapshot,
             NetRomNetworkHeader.DefaultTimeToLive,
             NetRomForwardMode.BestRoute,
-            preferInp3Routes: false);
+            preferInp3Routes: _inp3 is not null);
 
         if (!decision.ShouldForward)
         {
@@ -818,6 +876,62 @@ public sealed class NetRomService : IAsyncDisposable
         // numbering keeps that choice stable and explicable.
         PortRank = portId => PortRankOf(config, portId),
     };
+
+    /// <summary>
+    /// Starts INP3 for this node. The engine self-drives off the system clock,
+    /// so probes are paced by its own options rather than by our timers.
+    /// </summary>
+    private void StartInp3(Callsign localCall)
+    {
+        var options = NetRomInp3Options.Default with
+        {
+            Enabled = true,
+            PreferInp3Routes = true,
+        };
+
+        _inp3 = new Inp3Engine(localCall, options, TimeProvider.System, tickInterval: null);
+        _inp3.SendL3Rtt = OnSendL3Rtt;
+    }
+
+    /// <summary>
+    /// Transmits an INP3 probe the engine has produced. The frame arrives ready
+    /// to send, so it goes down the same interlink path as any other L3
+    /// datagram; a probe that cannot be routed is dropped, never invented onto
+    /// a port that has no route.
+    /// </summary>
+    private void OnSendL3Rtt(Callsign neighbour, Inp3L3RttFrame frame)
+    {
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                NetRomRoutingSnapshot snapshot;
+                lock (_gate) snapshot = _table.Snapshot();
+
+                var route = snapshot.Destinations
+                    .SelectMany(d => d.Routes)
+                    .FirstOrDefault(r => r.Neighbour.Equals(neighbour));
+
+                if (route is null || _sessions is null) return;
+
+                var port = _config().Ports.FirstOrDefault(p =>
+                    string.Equals(p.Id, route.PortId, StringComparison.OrdinalIgnoreCase));
+
+                if (port is null) return;
+                if (port.Band == PortBand.Hf && !_config().NetRomOnHfEnabled) return;
+
+                var session = await EnsureInterlinkAsync(neighbour, port, CancellationToken.None)
+                    .ConfigureAwait(false);
+
+                if (!_sessions.SendLayer3(port.PortNum, session, frame.Packet.ToBytes(), Ax25Pid.NetRom))
+                    Log($"Could not send an INP3 probe to {neighbour} on {port.Id}.");
+            }
+            catch (Exception ex)
+            {
+                Log($"INP3 probe to {neighbour} failed: {ex.Message}");
+            }
+        });
+    }
 
     private static int PortRankOf(QspacketConfig config, string portId) =>
         config.Ports.FirstOrDefault(p =>
