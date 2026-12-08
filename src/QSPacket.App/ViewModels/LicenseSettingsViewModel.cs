@@ -26,7 +26,7 @@ public sealed partial class LicenseSettingsViewModel : ObservableObject
 
         var config = main.Config;
         Mode = config.CallsignDbMode;
-        AutoRefresh = config.CallsignDbAutoRefreshEnabled;
+        RefreshIntervalDays = config.CallsignDbRefreshIntervalDays;
         OnDemandLookup = config.CallsignDbOnDemandLookupEnabled;
 
         RefreshStatus();
@@ -40,7 +40,7 @@ public sealed partial class LicenseSettingsViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowsImport))]
     private CallsignDbMode _mode = CallsignDbMode.CacheOnly;
 
-    [ObservableProperty] private bool _autoRefresh;
+    [ObservableProperty] private int _refreshIntervalDays;
     [ObservableProperty] private bool _onDemandLookup;
 
     public IReadOnlyList<CallsignDbMode> Modes { get; } = Enum.GetValues<CallsignDbMode>();
@@ -328,7 +328,7 @@ public sealed partial class LicenseSettingsViewModel : ObservableObject
     public void ApplyToConfig()
     {
         _main.Config.CallsignDbMode = Mode;
-        _main.Config.CallsignDbAutoRefreshEnabled = AutoRefresh;
+        _main.Config.CallsignDbRefreshIntervalDays = RefreshIntervalDays;
         _main.Config.CallsignDbOnDemandLookupEnabled = OnDemandLookup;
     }
 

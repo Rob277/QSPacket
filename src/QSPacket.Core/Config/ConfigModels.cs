@@ -136,6 +136,32 @@ public sealed class PortConfig
     /// </summary>
     public List<string> DenyCallsigns { get; set; } = [];
 
+    // --------------------------------------------------------------- beacons
+
+    /// <summary>
+    /// Whether this port transmits a periodic beacon. Off by default: a node
+    /// stays silent on the air until its operator enables it.
+    /// </summary>
+    public bool BeaconEnabled { get; set; }
+
+    /// <summary>
+    /// Text transmitted in the beacon. Empty means no beacon even when enabled.
+    /// </summary>
+    public string BeaconText { get; set; } = "";
+
+    /// <summary>
+    /// Minutes between beacons on this port. Zero disables the beacon.
+    /// </summary>
+    public int BeaconIntervalMinutes { get; set; }
+
+    /// <summary>
+    /// Ports sharing a radio (one transmitter) must not key up together.
+    /// Ports with the same non-empty group are treated as sharing one radio;
+    /// their beacon timers are staggered so they never transmit at the same
+    /// moment. An empty group means this port has its own radio.
+    /// </summary>
+    public string BeaconRadioGroup { get; set; } = "";
+
     /// <summary>
     /// Directives inside this PORT block that QSPacket does not model, kept in
     /// source order so they survive a save.
@@ -193,10 +219,21 @@ public sealed class ApplicationConfig
     /// <summary>Optional quality override, BPQ's QUALITY on an APPLICATION line.</summary>
     public int? Quality { get; set; }
 
+    /// <summary>
+    /// True when a station may reach the application by connecting to
+    /// <see cref="Callsign"/> itself, which is what BPQ does and what a station
+    /// dialling GB7TST-1 for the BBS expects. False keeps the application off
+    /// the air: it is reached only by typing its alias at the node prompt.
+    /// </summary>
+    public bool AnswersOnSsid { get; set; } = true;
+
     public List<RawLine> PreservedLines { get; set; } = [];
     public List<ConfigDiagnostic> Diagnostics { get; set; } = [];
 
-    public override string ToString() => $"APPLICATION {ApplNum},{Callsign},{Alias}";
+    public override string ToString() =>
+        $"APPLICATION {ApplNum},{Callsign},{Alias}" +
+        (Quality is { } quality ? $",{quality}" : "") +
+        (AnswersOnSsid ? "" : ",NODEONLY");
 }
 
 /// <summary>
@@ -229,6 +266,38 @@ public sealed class QspacketConfig
 
     /// <summary>DX cluster connection.</summary>
     public bool DxClusterEnabled { get; set; }
+
+    /// <summary>
+    /// Winlink CMS access key, issued to this software by the Winlink team.
+    /// Empty until the sysop obtains one: without it the node can neither read
+    /// the gateway list nor sign in to the CMS, so the RMS application says so
+    /// rather than pretending to be a gateway.
+    /// </summary>
+    public string RmsAccessKey { get; set; } = "";
+
+    /// <summary>
+    /// TCP port for Winlink peer-to-peer sessions (Pat and Winlink Express use
+    /// this to reach a station without a radio). Zero keeps the listener off.
+    /// </summary>
+    public int RmsTelnetPort { get; set; }
+
+    /// <summary>
+    /// Address the telnet listener binds to. Loopback by default: an open port
+    /// serving other people's mail is a decision, not a default.
+    /// </summary>
+    public string RmsTelnetBind { get; set; } = "127.0.0.1";
+
+    /// <summary>
+    /// Password for Pat's telnet handshake. Empty accepts any caller, which is
+    /// only sensible while the listener is bound to loopback.
+    /// </summary>
+    public string RmsTelnetPassword { get; set; } = "";
+
+    /// <summary>The DX cluster host the node connects to, when the feed is on.</summary>
+    public string DxClusterHost { get; set; } = "dxc.nc7j.com";
+
+    /// <summary>The cluster's telnet port. 7373 is the usual DXSpider/AR-Cluster one.</summary>
+    public int DxClusterPort { get; set; } = 7373;
 
     /// <summary>Node map registration (nodemap.g8bpq.net and similar).</summary>
     public bool NodeMapEnabled { get; set; }
@@ -334,10 +403,11 @@ public sealed class QspacketConfig
     public CallsignDbMode CallsignDbMode { get; set; } = CallsignDbMode.CacheOnly;
 
     /// <summary>
-    /// Whether to refresh the callsign database from the FCC weekly. Separate
-    /// opt-in from the database mode itself, and off by default.
+    /// How often, in days, to refresh the callsign database from the FCC.
+    /// Zero disables automatic refresh entirely (the default). A value of 7
+    /// is the traditional weekly refresh.
     /// </summary>
-    public bool CallsignDbAutoRefreshEnabled { get; set; }
+    public int CallsignDbRefreshIntervalDays { get; set; }
 
     /// <summary>
     /// Whether to look up unknown callsigns on demand via an online service.

@@ -222,7 +222,7 @@ public class ConfigParserTests
         var config = new QspacketConfig();
 
         Assert.Equal(CallsignDbMode.CacheOnly, config.CallsignDbMode);
-        Assert.False(config.CallsignDbAutoRefreshEnabled);
+        Assert.Equal(0, config.CallsignDbRefreshIntervalDays);
         Assert.False(config.CallsignDbOnDemandLookupEnabled);
     }
 
@@ -483,6 +483,41 @@ public class ConfigParserTests
         Assert.Equal("W4RSW-1", config.Applications[0].Callsign);
         Assert.Equal("BBS", config.Applications[0].Alias);
         Assert.Equal("CHAT", config.Applications[1].Alias);
+    }
+
+    /// <summary>
+    /// An application answers on its own callsign unless it says otherwise,
+    /// which is what BPQ does and what a station dialling -1 for the BBS
+    /// expects.
+    /// </summary>
+    [Fact]
+    public void ApplicationAnswersOnItsCallsignByDefault()
+    {
+        var config = _parser.Parse("APPLICATION 1,W4RSW-1,BBS");
+
+        Assert.True(config.Applications[0].AnswersOnSsid);
+    }
+
+    [Fact]
+    public void NodeOnlyApplication_IsParsedAndRoundTripped()
+    {
+        const string text = "APPLICATION 1,W4RSW-1,BBS\nAPPLICATION 2,W4RSW-4,CHAT,200,NODEONLY";
+
+        var config = _parser.Parse(text);
+
+        Assert.True(config.Applications[0].AnswersOnSsid);
+        Assert.False(config.Applications[1].AnswersOnSsid);
+        Assert.Equal(200, config.Applications[1].Quality);
+        Assert.Equal(Normalize(text), Normalize(_parser.Serialize(config)));
+    }
+
+    [Fact]
+    public void TurningOffTheCallsignAnswer_IsWrittenToTheFile()
+    {
+        var config = _parser.Parse("APPLICATION 1,W4RSW-1,BBS");
+        config.Applications[0].AnswersOnSsid = false;
+
+        Assert.Contains("APPLICATION 1,W4RSW-1,BBS,NODEONLY", _parser.Serialize(config));
     }
 
     [Fact]

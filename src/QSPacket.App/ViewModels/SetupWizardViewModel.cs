@@ -32,6 +32,10 @@ public sealed partial class SetupWizardViewModel : ObservableObject
         Locator = _working.Locator;
         MapComment = _working.MapComment;
 
+        IdleTimeoutMinutes = _working.IdleTimeoutMinutes;
+        SysopPassword = _working.SysopPassword;
+        ConnectText = _working.ConnectText;
+
         AprsIsGate = _working.AprsIsGateEnabled;
         InternetGateway = _working.InternetGatewayEnabled;
         WinlinkRms = _working.WinlinkRmsEnabled;
@@ -44,7 +48,7 @@ public sealed partial class SetupWizardViewModel : ObservableObject
         NetRomOnHf = _working.NetRomOnHfEnabled;
 
         DbMode = _working.CallsignDbMode;
-        DbAutoRefresh = _working.CallsignDbAutoRefreshEnabled;
+        DbRefreshIntervalDays = _working.CallsignDbRefreshIntervalDays;
         DbOnDemandLookup = _working.CallsignDbOnDemandLookupEnabled;
 
         LlmEnabled = _working.LlmEnabled;
@@ -104,6 +108,10 @@ public sealed partial class SetupWizardViewModel : ObservableObject
 
     [ObservableProperty] private string _locator = "";
     [ObservableProperty] private string _mapComment = "";
+
+    [ObservableProperty] private int _idleTimeoutMinutes = 15;
+    [ObservableProperty] private string _sysopPassword = "";
+    [ObservableProperty] private string _connectText = "";
 
     /// <summary>
     /// Validates the station page. A callsign must parse, and the alias must fit
@@ -186,7 +194,7 @@ public sealed partial class SetupWizardViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowsLookupOption))]
     private CallsignDbMode _dbMode = CallsignDbMode.CacheOnly;
 
-    [ObservableProperty] private bool _dbAutoRefresh;
+    [ObservableProperty] private int _dbRefreshIntervalDays;
     [ObservableProperty] private bool _dbOnDemandLookup;
 
     public IReadOnlyList<CallsignDbMode> DbModes { get; } = Enum.GetValues<CallsignDbMode>();
@@ -266,6 +274,10 @@ public sealed partial class SetupWizardViewModel : ObservableObject
         _working.Locator = Locator.Trim().ToUpperInvariant();
         _working.MapComment = MapComment.Trim();
 
+        _working.IdleTimeoutMinutes = IdleTimeoutMinutes;
+        _working.SysopPassword = SysopPassword;
+        _working.ConnectText = ConnectText;
+
         _working.AprsIsGateEnabled = AprsIsGate;
         _working.InternetGatewayEnabled = InternetGateway;
         _working.WinlinkRmsEnabled = WinlinkRms;
@@ -278,7 +290,7 @@ public sealed partial class SetupWizardViewModel : ObservableObject
         _working.NetRomOnHfEnabled = NetRomOnHf;
 
         _working.CallsignDbMode = DbMode;
-        _working.CallsignDbAutoRefreshEnabled = DbAutoRefresh;
+        _working.CallsignDbRefreshIntervalDays = DbRefreshIntervalDays;
         _working.CallsignDbOnDemandLookupEnabled = DbOnDemandLookup;
 
         _working.LlmEnabled = LlmEnabled;
@@ -313,6 +325,11 @@ public sealed partial class PortEditRow : ObservableObject
     [ObservableProperty] private bool _allowRestrictedClasses;
     [ObservableProperty] private string _allowCalls = "";
     [ObservableProperty] private string _denyCalls = "";
+
+    [ObservableProperty] private bool _beaconEnabled;
+    [ObservableProperty] private string _beaconText = "";
+    [ObservableProperty] private int _beaconIntervalMinutes;
+    [ObservableProperty] private string _beaconRadioGroup = "";
 
     /// <summary>Dire Wolf audio device for soundcard ports.</summary>
     [ObservableProperty] private string _audioDevice = "";
@@ -394,6 +411,10 @@ public sealed partial class PortEditRow : ObservableObject
             AllowRestrictedClasses = config.AllowRestrictedClasses,
             AllowCalls = string.Join(",", config.AllowCallsigns),
             DenyCalls = string.Join(",", config.DenyCallsigns),
+            BeaconEnabled = config.BeaconEnabled,
+            BeaconText = config.BeaconText,
+            BeaconIntervalMinutes = config.BeaconIntervalMinutes,
+            BeaconRadioGroup = config.BeaconRadioGroup,
             Kind = kind,
             AudioDevice = config.AudioDevice.Length > 0 ? config.AudioDevice : "0.0.0.0",
             ModemSpeed = config.ModemSpeed > 0 ? config.ModemSpeed : 1200,
@@ -418,6 +439,10 @@ public sealed partial class PortEditRow : ObservableObject
             AllowRestrictedClasses = AllowRestrictedClasses,
             AllowCallsigns = SplitList(AllowCalls),
             DenyCallsigns = SplitList(DenyCalls),
+            BeaconEnabled = BeaconEnabled,
+            BeaconText = BeaconText,
+            BeaconIntervalMinutes = BeaconIntervalMinutes,
+            BeaconRadioGroup = BeaconRadioGroup,
         };
 
         switch (Kind)

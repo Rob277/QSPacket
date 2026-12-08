@@ -31,6 +31,16 @@ public sealed class PortManager : IAsyncDisposable
     public event EventHandler<PortStateChangedEventArgs>? PortStateChanged;
     public event EventHandler<PortFrameEventArgs>? FrameReceived;
 
+    /// <summary>
+    /// A frame that has been handed to a port's transport.
+    /// <para>
+    /// Raised for every transmit, whichever part of the node asked for it — a
+    /// session, a NET/ROM broadcast, a beacon — so a monitor subscribing here
+    /// sees the whole of the node's output rather than one layer's.
+    /// </para>
+    /// </summary>
+    public event EventHandler<PortFrameEventArgs>? FrameSent;
+
     private static IPortTransport CreateTransport(PortConfig config, string? direWolfPath)
     {
         var parameters = new ModemParameters
@@ -239,6 +249,9 @@ public sealed class PortManager : IAsyncDisposable
 
     internal void RaiseFrameReceived(int portNum, byte[] frame) =>
         FrameReceived?.Invoke(this, new PortFrameEventArgs { PortNum = portNum, Frame = frame });
+
+    internal void RaiseFrameSent(int portNum, byte[] frame) =>
+        FrameSent?.Invoke(this, new PortFrameEventArgs { PortNum = portNum, Frame = frame });
 
     /// <summary>
     /// Called by a managed port when its transport faults. Marks the port down
@@ -458,6 +471,10 @@ public sealed class PortManager : IAsyncDisposable
         {
             await _transport.SendAsync(frame, cancellationToken);
             _owner.RecordSent(Config.PortNum, frame.Length);
+
+            // Announced only once the transport has taken it: a monitor must not
+            // show a frame as transmitted that never left.
+            _owner.RaiseFrameSent(Config.PortNum, frame.ToArray());
         }
 
         private void OnFrameError(object? sender, FrameErrorEventArgs e)

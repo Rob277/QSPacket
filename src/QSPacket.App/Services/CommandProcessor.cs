@@ -176,11 +176,13 @@ public sealed class CommandProcessor
         if (_config.Applications.Count == 0) return "No applications are configured.";
 
         var sb = new StringBuilder();
-        sb.AppendLine($"{"#",-3} {"Callsign",-12} {"Alias",-10} Quality");
-        sb.AppendLine(new string('-', 40));
+        sb.AppendLine($"{"#",-3} {"Callsign",-12} {"Alias",-10} {"Quality",-8} Reach");
+        sb.AppendLine(new string('-', 56));
 
         foreach (var app in _config.Applications.OrderBy(a => a.ApplNum))
-            sb.AppendLine($"{app.ApplNum,-3} {app.Callsign,-12} {app.Alias,-10} {app.Quality?.ToString() ?? "-"}");
+            sb.AppendLine(
+                $"{app.ApplNum,-3} {app.Callsign,-12} {app.Alias,-10} {app.Quality?.ToString() ?? "-",-8} " +
+                (app.AnswersOnSsid ? "own callsign" : "node command"));
 
         return sb.ToString();
     }
@@ -487,7 +489,7 @@ public sealed class CommandProcessor
             ? $"Duplicates      : {_licenses.SupersededRecordCount:N0} superseded"
             : "Duplicates      : none");
 
-        sb.AppendLine($"Weekly refresh  : {OnOff(_config.CallsignDbAutoRefreshEnabled)}");
+        sb.AppendLine($"Refresh interval: {_config.CallsignDbRefreshIntervalDays} day(s) (0 = off)");
         sb.AppendLine($"On-demand lookup: {OnOff(_config.CallsignDbOnDemandLookupEnabled)}");
 
         if (_config.CallsignDbOnDemandLookupEnabled && _config.CallsignDbMode != CallsignDbMode.CacheWithLookup)

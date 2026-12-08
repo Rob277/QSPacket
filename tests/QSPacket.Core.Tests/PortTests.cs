@@ -298,6 +298,27 @@ public class PortManagerTests
     }
 
     [Fact]
+    public async Task FramesSentOnAPort_AreRaisedSoAMonitorSeesThem()
+    {
+        var runtime = new NodeRuntime();
+        runtime.ApplyPortConfig([LoopbackPort()]);
+
+        await using var manager = new PortManager(runtime);
+
+        var sent = new List<PortFrameEventArgs>();
+        manager.FrameSent += (_, e) => sent.Add(e);
+
+        await manager.OpenPortAsync(LoopbackPort());
+
+        byte[] frame = MakeFrame();
+        await manager.SendAsync(1, frame);
+
+        Assert.Single(sent);
+        Assert.Equal(1, sent[0].PortNum);
+        Assert.Equal(frame, sent[0].Frame);
+    }
+
+    [Fact]
     public async Task ManagedTransport_FansEachInboundFrameToIndependentSubscribersAndMonitor()
     {
         var config = LoopbackPort();

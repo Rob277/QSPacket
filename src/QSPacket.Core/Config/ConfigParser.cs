@@ -53,6 +53,22 @@ public sealed class ConfigParser
             ["INTERNETGATEWAY"] = (c, v, _) => c.InternetGatewayEnabled = ParseBool(v),
             ["WINLINKRMS"] = (c, v, _) => c.WinlinkRmsEnabled = ParseBool(v),
             ["DXCLUSTER"] = (c, v, _) => c.DxClusterEnabled = ParseBool(v),
+            ["DXCLUSTERHOST"] = (c, v, _) => c.DxClusterHost = v,
+            ["DXCLUSTERPORT"] = (c, v, line) =>
+            {
+                if (int.TryParse(v, out int port) && port is > 0 and <= 65535) c.DxClusterPort = port;
+                else c.Diagnostics.Add(new ConfigDiagnostic(
+                    DiagnosticSeverity.Warning, $"Invalid DXCLUSTERPORT: {v}", line, v));
+            },
+            ["RMSACCESSKEY"] = (c, v, _) => c.RmsAccessKey = v,
+            ["RMSTELNETPORT"] = (c, v, line) =>
+            {
+                if (int.TryParse(v, out int port) && port is >= 0 and <= 65535) c.RmsTelnetPort = port;
+                else c.Diagnostics.Add(new ConfigDiagnostic(
+                    DiagnosticSeverity.Warning, $"Invalid RMSTELNETPORT: {v}", line, v));
+            },
+            ["RMSTELNETBIND"] = (c, v, _) => c.RmsTelnetBind = v,
+            ["RMSTELNETPASSWORD"] = (c, v, _) => c.RmsTelnetPassword = v,
             ["NODEMAP"] = (c, v, _) => c.NodeMapEnabled = ParseBool(v),
             ["SNMP"] = (c, v, _) => c.SnmpEnabled = ParseBool(v),
             ["AXIPUDP"] = (c, v, _) => c.AxipUdpEnabled = ParseBool(v),
@@ -93,7 +109,39 @@ public sealed class ConfigParser
                         $"{string.Join(", ", Enum.GetNames<CallsignDbMode>())}. Keeping {c.CallsignDbMode}.",
                         line, v));
             },
-            ["CALLSIGNDBREFRESH"] = (c, v, _) => c.CallsignDbAutoRefreshEnabled = ParseBool(v),
+            ["CALLSIGNDBREFRESH"] = (c, v, line) =>
+            {
+                // Backwards compatible: old configs store a boolean (weekly on/off).
+                // A truthy value means the traditional weekly (7-day) refresh;
+                // otherwise the value is read as a number of days (0 = off).
+                string trimmed = v.Trim();
+                if (trimmed.Equals("1", StringComparison.OrdinalIgnoreCase) ||
+                    trimmed.Equals("Y", StringComparison.OrdinalIgnoreCase) ||
+                    trimmed.Equals("YES", StringComparison.OrdinalIgnoreCase) ||
+                    trimmed.Equals("TRUE", StringComparison.OrdinalIgnoreCase) ||
+                    trimmed.Equals("ON", StringComparison.OrdinalIgnoreCase) ||
+                    trimmed.Equals("ENABLE", StringComparison.OrdinalIgnoreCase) ||
+                    trimmed.Equals("ENABLED", StringComparison.OrdinalIgnoreCase))
+                {
+                    c.CallsignDbRefreshIntervalDays = 7;
+                    return;
+                }
+                if (trimmed.Equals("0", StringComparison.OrdinalIgnoreCase) ||
+                    trimmed.Equals("N", StringComparison.OrdinalIgnoreCase) ||
+                    trimmed.Equals("NO", StringComparison.OrdinalIgnoreCase) ||
+                    trimmed.Equals("FALSE", StringComparison.OrdinalIgnoreCase) ||
+                    trimmed.Equals("OFF", StringComparison.OrdinalIgnoreCase) ||
+                    trimmed.Length == 0)
+                {
+                    c.CallsignDbRefreshIntervalDays = 0;
+                    return;
+                }
+                if (int.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out int days) && days >= 0)
+                    c.CallsignDbRefreshIntervalDays = days;
+                else
+                    c.Diagnostics.Add(new ConfigDiagnostic(
+                        DiagnosticSeverity.Warning, $"Invalid CALLSIGNDBREFRESH: {v}", line, v));
+            },
             ["CALLSIGNDBLOOKUP"] = (c, v, _) => c.CallsignDbOnDemandLookupEnabled = ParseBool(v),
 
             ["LLMENABLED"] = (c, v, _) => c.LlmEnabled = ParseBool(v),
@@ -144,6 +192,18 @@ public sealed class ConfigParser
             ["ALLOWRESTRICTEDCLASSES"] = (p, v, _) => p.AllowRestrictedClasses = ParseBool(v),
             ["ALLOWCALLS"] = (p, v, _) => p.AllowCallsigns = ParseCallsignList(v),
             ["DENYCALLS"] = (p, v, _) => p.DenyCallsigns = ParseCallsignList(v),
+
+            ["BEACON"] = (p, v, _) => p.BeaconEnabled = ParseBool(v),
+            ["BEACONTEXT"] = (p, v, _) => p.BeaconText = v,
+            ["BEACONINTERVAL"] = (p, v, line) =>
+            {
+                if (int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out int m) && m >= 0)
+                    p.BeaconIntervalMinutes = m;
+                else
+                    p.Diagnostics.Add(new ConfigDiagnostic(
+                        DiagnosticSeverity.Warning, $"Invalid BEACONINTERVAL: {v}", line, v));
+            },
+            ["BEACONRADIO"] = (p, v, _) => p.BeaconRadioGroup = v.Trim(),
         };
 
     /// <summary>
@@ -527,7 +587,7 @@ public sealed class ConfigParser
                     if (app is null) break;
 
                     emittedApps.Add(app.ApplNum);
-                    string canonical = $"APPLICATION {app.ApplNum},{app.Callsign},{app.Alias}";
+                    string canonical = ApplicationLine(app);
                     bool unchanged = string.Equals(
                         entry.OriginalValue?.Trim(), canonical, StringComparison.OrdinalIgnoreCase);
                     sb.Append(unchanged && entry.RawText is not null ? entry.RawText : canonical).Append(nl);
@@ -571,6 +631,17 @@ public sealed class ConfigParser
         sb.Append($"INTERNETGATEWAY={Bool(config.InternetGatewayEnabled)}").Append(nl);
         sb.Append($"WINLINKRMS={Bool(config.WinlinkRmsEnabled)}").Append(nl);
         sb.Append($"DXCLUSTER={Bool(config.DxClusterEnabled)}").Append(nl);
+        sb.Append($"DXCLUSTERHOST={config.DxClusterHost}").Append(nl);
+        sb.Append($"DXCLUSTERPORT={config.DxClusterPort}").Append(nl);
+        if (config.RmsAccessKey.Length > 0)
+            sb.Append($"RMSACCESSKEY={config.RmsAccessKey}").Append(nl);
+        if (config.RmsTelnetPort > 0)
+        {
+            sb.Append($"RMSTELNETPORT={config.RmsTelnetPort}").Append(nl);
+            sb.Append($"RMSTELNETBIND={config.RmsTelnetBind}").Append(nl);
+            if (config.RmsTelnetPassword.Length > 0)
+                sb.Append($"RMSTELNETPASSWORD={config.RmsTelnetPassword}").Append(nl);
+        }
         sb.Append($"NODEMAP={Bool(config.NodeMapEnabled)}").Append(nl);
         sb.Append($"SNMP={Bool(config.SnmpEnabled)}").Append(nl);
         sb.Append($"AXIPUDP={Bool(config.AxipUdpEnabled)}").Append(nl);
@@ -590,7 +661,7 @@ public sealed class ConfigParser
 
         sb.Append("; --- Callsign database ---").Append(nl);
         sb.Append($"CALLSIGNDBMODE={config.CallsignDbMode}").Append(nl);
-        sb.Append($"CALLSIGNDBREFRESH={Bool(config.CallsignDbAutoRefreshEnabled)}").Append(nl);
+        sb.Append($"CALLSIGNDBREFRESH={config.CallsignDbRefreshIntervalDays}").Append(nl);
         sb.Append($"CALLSIGNDBLOOKUP={Bool(config.CallsignDbOnDemandLookupEnabled)}").Append(nl);
         sb.Append(nl);
 
@@ -607,7 +678,7 @@ public sealed class ConfigParser
             AppendPortCanonical(sb, port, nl);
 
         foreach (var app in config.Applications.OrderBy(a => a.ApplNum))
-            sb.Append($"APPLICATION {app.ApplNum},{app.Callsign},{app.Alias}").Append(nl);
+            sb.Append(ApplicationLine(app)).Append(nl);
 
         return sb.ToString();
     }
@@ -643,6 +714,13 @@ public sealed class ConfigParser
             sb.Append($"ALLOWCALLS={string.Join(",", port.AllowCallsigns)}").Append(nl);
         if (port.DenyCallsigns.Count > 0)
             sb.Append($"DENYCALLS={string.Join(",", port.DenyCallsigns)}").Append(nl);
+
+        if (port.BeaconEnabled) sb.Append("BEACON=1").Append(nl);
+        if (port.BeaconText.Length > 0) sb.Append($"BEACONTEXT={port.BeaconText}").Append(nl);
+        if (port.BeaconIntervalMinutes > 0)
+            sb.Append($"BEACONINTERVAL={port.BeaconIntervalMinutes}").Append(nl);
+        if (port.BeaconRadioGroup.Length > 0)
+            sb.Append($"BEACONRADIO={port.BeaconRadioGroup}").Append(nl);
 
         foreach (var preserved in port.PreservedLines)
             sb.Append(preserved.Text).Append(nl);
@@ -714,7 +792,9 @@ public sealed class ConfigParser
 
         Consider("CALLSIGNDBMODE", config.CallsignDbMode.ToString(),
             nameof(CallsignDbMode.CacheOnly));
-        ConsiderBool("CALLSIGNDBREFRESH", config.CallsignDbAutoRefreshEnabled);
+        Consider("CALLSIGNDBREFRESH",
+            config.CallsignDbRefreshIntervalDays.ToString(CultureInfo.InvariantCulture),
+            "0");
         ConsiderBool("CALLSIGNDBLOOKUP", config.CallsignDbOnDemandLookupEnabled);
 
         ConsiderBool("LLMENABLED", config.LlmEnabled);
@@ -750,7 +830,7 @@ public sealed class ConfigParser
 
         sb.Append(nl);
         foreach (var app in newApps.OrderBy(a => a.ApplNum))
-            sb.Append($"APPLICATION {app.ApplNum},{app.Callsign},{app.Alias}").Append(nl);
+            sb.Append(ApplicationLine(app)).Append(nl);
     }
 
     // ------------------------------------------------------------------ helpers
@@ -780,6 +860,12 @@ public sealed class ConfigParser
         "INTERNETGATEWAY" => Bool(c.InternetGatewayEnabled),
         "WINLINKRMS" => Bool(c.WinlinkRmsEnabled),
         "DXCLUSTER" => Bool(c.DxClusterEnabled),
+        "DXCLUSTERHOST" => c.DxClusterHost,
+        "DXCLUSTERPORT" => c.DxClusterPort.ToString(CultureInfo.InvariantCulture),
+        "RMSACCESSKEY" => c.RmsAccessKey,
+        "RMSTELNETPORT" => c.RmsTelnetPort.ToString(CultureInfo.InvariantCulture),
+        "RMSTELNETBIND" => c.RmsTelnetBind,
+        "RMSTELNETPASSWORD" => c.RmsTelnetPassword,
         "NODEMAP" => Bool(c.NodeMapEnabled),
         "SNMP" => Bool(c.SnmpEnabled),
         "AXIPUDP" => Bool(c.AxipUdpEnabled),
@@ -792,7 +878,7 @@ public sealed class ConfigParser
         "MAXNODES" => c.NetRomMaxNodes.ToString(CultureInfo.InvariantCulture),
         "NODESPACLEN" => c.NetRomNodesPacLen?.ToString(CultureInfo.InvariantCulture),
         "CALLSIGNDBMODE" => c.CallsignDbMode.ToString(),
-        "CALLSIGNDBREFRESH" => Bool(c.CallsignDbAutoRefreshEnabled),
+        "CALLSIGNDBREFRESH" => c.CallsignDbRefreshIntervalDays.ToString(CultureInfo.InvariantCulture),
         "CALLSIGNDBLOOKUP" => Bool(c.CallsignDbOnDemandLookupEnabled),
         "LLMENABLED" => Bool(c.LlmEnabled),
         "LLMMODEL" => c.LlmModelPath,
@@ -821,6 +907,10 @@ public sealed class ConfigParser
         "ALLOWRESTRICTEDCLASSES" => p.AllowRestrictedClasses ? "1" : null,
         "ALLOWCALLS" => p.AllowCallsigns.Count > 0 ? string.Join(",", p.AllowCallsigns) : null,
         "DENYCALLS" => p.DenyCallsigns.Count > 0 ? string.Join(",", p.DenyCallsigns) : null,
+        "BEACON" => p.BeaconEnabled ? "1" : null,
+        "BEACONTEXT" => p.BeaconText.Length > 0 ? p.BeaconText : null,
+        "BEACONINTERVAL" => p.BeaconIntervalMinutes > 0 ? p.BeaconIntervalMinutes.ToString(CultureInfo.InvariantCulture) : null,
+        "BEACONRADIO" => p.BeaconRadioGroup.Length > 0 ? p.BeaconRadioGroup : null,
         _ => null,
     };
 
@@ -842,7 +932,35 @@ public sealed class ConfigParser
 
         if (parts.Length > 1) app.Callsign = parts[1];
         if (parts.Length > 2) app.Alias = parts[2];
-        if (parts.Length > 3 && int.TryParse(parts[3], out int q)) app.Quality = q;
+
+        // Beyond the alias, BPQ allows QUALITY. Our extension is one extra word,
+        // NODEONLY, which keeps the application off the air: a sysop may want a
+        // service reachable by typing its alias without a station being able to
+        // dial its SSID.
+        for (int i = 3; i < parts.Length; i++)
+        {
+            string field = parts[i].Trim();
+            if (field.Length == 0) continue;
+
+            if (int.TryParse(field, out int quality))
+            {
+                app.Quality = quality;
+                continue;
+            }
+
+            if (field.Equals("NODEONLY", StringComparison.OrdinalIgnoreCase) ||
+                field.Equals("CMD", StringComparison.OrdinalIgnoreCase) ||
+                field.Equals("COMMAND", StringComparison.OrdinalIgnoreCase))
+            {
+                app.AnswersOnSsid = false;
+                continue;
+            }
+
+            app.Diagnostics.Add(new ConfigDiagnostic(
+                DiagnosticSeverity.Info,
+                $"Unrecognised APPLICATION field ignored: {field}",
+                lineNo, line));
+        }
 
         if (app.Callsign.Length == 0)
         {
@@ -851,6 +969,19 @@ public sealed class ConfigParser
         }
 
         return app;
+    }
+
+    /// <summary>
+    /// The canonical line for an application. The NODEONLY token is only
+    /// written when the application does not answer on its own callsign, so an
+    /// ordinary BPQ line is left exactly as it was written.
+    /// </summary>
+    private static string ApplicationLine(ApplicationConfig app)
+    {
+        var sb = new StringBuilder($"APPLICATION {app.ApplNum},{app.Callsign},{app.Alias}");
+        if (app.Quality is { } quality) sb.Append(',').Append(quality);
+        if (!app.AnswersOnSsid) sb.Append(",NODEONLY");
+        return sb.ToString();
     }
 
     /// <summary>
@@ -1015,7 +1146,7 @@ public sealed class ConfigParser
         }
 
         // On-demand lookup needs network access, which is an explicit opt-in.
-        if (config.CallsignDbOnDemandLookupEnabled && !config.CallsignDbAutoRefreshEnabled)
+        if (config.CallsignDbOnDemandLookupEnabled && config.CallsignDbRefreshIntervalDays == 0)
         {
             config.Diagnostics.Add(new ConfigDiagnostic(
                 DiagnosticSeverity.Info,
