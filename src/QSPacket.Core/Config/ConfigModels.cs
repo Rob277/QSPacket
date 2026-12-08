@@ -272,12 +272,6 @@ public sealed class QspacketConfig
     /// </summary>
     public bool AprsIsGateEnabled { get; set; }
 
-    /// <summary>
-    /// Generic internet gateway. Reserved: parsed and written back, but no
-    /// service reads it yet.
-    /// </summary>
-    public bool InternetGatewayEnabled { get; set; }
-
     /// <summary>Winlink RMS gateway. Requires Winlink registration.</summary>
     public bool WinlinkRmsEnabled { get; set; }
 

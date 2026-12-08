@@ -37,7 +37,6 @@ public sealed partial class SetupWizardViewModel : ObservableObject
         ConnectText = _working.ConnectText;
 
         AprsIsGate = _working.AprsIsGateEnabled;
-        InternetGateway = _working.InternetGatewayEnabled;
         WinlinkRms = _working.WinlinkRmsEnabled;
         DxCluster = _working.DxClusterEnabled;
         NodeMap = _working.NodeMapEnabled;
@@ -167,7 +166,6 @@ public sealed partial class SetupWizardViewModel : ObservableObject
     // ------------------------------------------------------------ network page
 
     [ObservableProperty] private bool _aprsIsGate;
-    [ObservableProperty] private bool _internetGateway;
     [ObservableProperty] private bool _winlinkRms;
     [ObservableProperty] private bool _dxCluster;
     [ObservableProperty] private bool _nodeMap;
@@ -279,7 +277,6 @@ public sealed partial class SetupWizardViewModel : ObservableObject
         _working.ConnectText = ConnectText;
 
         _working.AprsIsGateEnabled = AprsIsGate;
-        _working.InternetGatewayEnabled = InternetGateway;
         _working.WinlinkRmsEnabled = WinlinkRms;
         _working.DxClusterEnabled = DxCluster;
         _working.NodeMapEnabled = NodeMap;

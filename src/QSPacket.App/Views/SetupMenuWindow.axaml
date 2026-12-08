@@ -292,10 +292,6 @@
                                        Text="The login uses this node's callsign and its APRS-IS passcode. A filter keeps the feed small. With no radio port named, nothing is transmitted: the gateway says so instead of dropping packets silently." />
                         </StackPanel>
 
-                        <CheckBox IsChecked="{Binding InternetGateway}" IsEnabled="False"
-                                 Content="Internet gateway (TCP/IP over AX.25) — not implemented" />
-                        <TextBlock Classes="hint" Margin="24,0,0,4" Text="Reserved. No service carries IP over AX.25 yet; the setting is kept as written." />
-
                         <CheckBox IsChecked="{Binding WinlinkRms}" Content="Winlink RMS" />
                                                     <TextBlock Classes="hint" Margin="24,0,0,4" Text="Switches the gateway on. Packet peer-to-peer works with Winlink Express and Pat without a password; reaching the Winlink CMS needs the account's Winlink password and Winlink's authorisation." />
 

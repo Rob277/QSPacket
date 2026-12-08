@@ -39,7 +39,6 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         ConnectText = _working.ConnectText;
 
         AprsIsGate = _working.AprsIsGateEnabled;
-        InternetGateway = _working.InternetGatewayEnabled;
         WinlinkRms = _working.WinlinkRmsEnabled;
         RmsAccessKey = _working.RmsAccessKey;
         CmsPassword = _working.CmsPassword;
@@ -183,7 +182,6 @@ public sealed partial class SetupMenuViewModel : ObservableObject
     // ------------------------------------------------------------ network
 
     [ObservableProperty] private bool _aprsIsGate;
-    [ObservableProperty] private bool _internetGateway;
     [ObservableProperty] private bool _winlinkRms;
 
     /// <summary>Winlink CMS access key, empty until Winlink issues one.</summary>
@@ -615,7 +613,6 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         _working.ConnectText = ConnectText;
 
         _working.AprsIsGateEnabled = AprsIsGate;
-        _working.InternetGatewayEnabled = InternetGateway;
         _working.WinlinkRmsEnabled = WinlinkRms;
         _working.RmsAccessKey = RmsAccessKey.Trim();
         _working.CmsPassword = CmsPassword;

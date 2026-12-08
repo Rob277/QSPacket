@@ -306,8 +306,6 @@
                     <StackPanel Spacing="8">
                         <CheckBox IsChecked="{Binding AprsIsGate}"
                                   Content="APRS-IS gateway — pass APRS traffic to the internet" />
-                        <CheckBox IsChecked="{Binding InternetGateway}" IsEnabled="False"
-                                  Content="Internet gateway — TCP/IP over AX.25, not implemented yet" />
                         <CheckBox IsChecked="{Binding WinlinkRms}"
                                   Content="Winlink RMS — radio email gateway (requires Winlink registration)" />
                         <CheckBox IsChecked="{Binding DxCluster}"
@@ -440,10 +438,6 @@
                                        Foreground="{DynamicResource WarnBrush}"
                                        IsVisible="{Binding AprsIsGate}"
                                        Text="APRS-IS gateway is ON: set the radio port to gate in Setup → Network." />
-                            <TextBlock FontSize="12" TextWrapping="Wrap"
-                                       Foreground="{DynamicResource WarnBrush}"
-                                       IsVisible="{Binding InternetGateway}"
-                                       Text="Internet gateway is set in the configuration (not implemented)." />
                             <TextBlock FontSize="12" TextWrapping="Wrap"
                                        Foreground="{DynamicResource WarnBrush}"
                                        IsVisible="{Binding AxipUdp}"

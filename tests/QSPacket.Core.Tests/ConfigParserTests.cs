@@ -374,7 +374,6 @@ public class ConfigParserTests
         var config = new QspacketConfig();
 
         Assert.False(config.AprsIsGateEnabled);
-        Assert.False(config.InternetGatewayEnabled);
         Assert.False(config.WinlinkRmsEnabled);
         Assert.False(config.DxClusterEnabled);
         Assert.False(config.NodeMapEnabled);
@@ -389,7 +388,6 @@ public class ConfigParserTests
         var config = _parser.Parse("");
 
         Assert.False(config.AprsIsGateEnabled);
-        Assert.False(config.InternetGatewayEnabled);
         Assert.False(config.WinlinkRmsEnabled);
         Assert.False(config.DxClusterEnabled);
         Assert.False(config.NodeMapEnabled);
@@ -472,20 +470,20 @@ public class ConfigParserTests
     }
 
     /// <summary>
-    /// A reserved bridge must not look live just because the configuration
-    /// carries it. The value is kept and written back - an older configuration
-    /// loses nothing - but the node says at load time that nothing acts on it.
-    /// The internet gateway is the only one left in this state.
+    /// The internet gateway never had a service behind it, so its directive is
+    /// gone too. A configuration carried over from before is warned about, and
+    /// the line is not written back: an inert setting that looks live is worse
+    /// than no setting at all.
     /// </summary>
     [Fact]
-    public void AReservedBridge_IsKept_ButWarnedAbout()
+    public void AWithdrawnDirective_IsWarnedAboutAndNotWrittenBack()
     {
         var config = _parser.Parse("INTERNETGATEWAY=1");
 
         Assert.Contains(config.Diagnostics, d =>
             d.Severity == DiagnosticSeverity.Warning && d.Message.Contains("INTERNETGATEWAY"));
 
-        Assert.Contains("INTERNETGATEWAY=1", _parser.Serialize(config));
+        Assert.DoesNotContain("INTERNETGATEWAY", _parser.Serialize(config));
     }
 
     /// <summary>
@@ -503,18 +501,6 @@ public class ConfigParserTests
 
         Assert.DoesNotContain(config.Diagnostics, d =>
             d.Severity == DiagnosticSeverity.Warning && d.Message.Contains(directive));
-    }
-
-    /// <summary>
-    /// Switching a reserved bridge off is not worth a warning: there is nothing
-    /// to warn about when nothing was asked for.
-    /// </summary>
-    [Fact]
-    public void AReservedBridge_LeftOff_IsSilent()
-    {
-        var config = _parser.Parse("INTERNETGATEWAY=0");
-
-        Assert.DoesNotContain(config.Diagnostics, d => d.Message.Contains("INTERNETGATEWAY"));
     }
 
     // --------------------------------------------------------------------- ports
@@ -893,7 +879,6 @@ public class ConfigParserTests
 
         // Every bridge must be stated explicitly as off, not omitted.
         Assert.Contains("APRSISGATE=0", result);
-        Assert.Contains("INTERNETGATEWAY=0", result);
         Assert.Contains("WINLINKRMS=0", result);
         Assert.Contains("DXCLUSTER=0", result);
         Assert.Contains("NODEMAP=0", result);

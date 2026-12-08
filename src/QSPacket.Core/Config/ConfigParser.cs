@@ -66,8 +66,19 @@ public sealed class ConfigParser
                 else c.Diagnostics.Add(new ConfigDiagnostic(
                     DiagnosticSeverity.Warning, $"Invalid APRSISRFPORT: {v}", line, v));
             },
+            // The internet gateway never had a service behind it, so the
+            // directive is gone rather than kept as an inert switch. A
+            // configuration carried over from before is told once, and the line
+            // is not written back.
             ["INTERNETGATEWAY"] = (c, v, line) =>
-                c.InternetGatewayEnabled = ReservedSwitch(c, "INTERNETGATEWAY", ParseBool(v), line, v),
+            {
+                if (ParseBool(v))
+                    c.Diagnostics.Add(new ConfigDiagnostic(
+                        DiagnosticSeverity.Warning,
+                        "INTERNETGATEWAY has been removed: no service implements IP over AX.25, " +
+                        "so the line is ignored and will not be written back.",
+                        line, v));
+            },
             ["WINLINKRMS"] = (c, v, _) => c.WinlinkRmsEnabled = ParseBool(v),
             ["DXCLUSTER"] = (c, v, _) => c.DxClusterEnabled = ParseBool(v),
             ["DXCLUSTERHOST"] = (c, v, _) => c.DxClusterHost = v,
@@ -643,6 +654,13 @@ public sealed class ConfigParser
 
         AssignDefaultPortNumbers(config);
         Validate(config);
+        // A removed directive must not survive in the file. The parser keeps
+        // lines it does not understand so a round trip loses nothing; this one
+        // is understood and deliberately gone, so any preserved copy is
+        // dropped too rather than written back forever.
+        config.PreservedLines.RemoveAll(line => IsRemovedDirective(line.Directive));
+        config.Layout.Entries.RemoveAll(entry => IsRemovedDirective(entry.Key));
+
         return config;
     }
 
@@ -782,7 +800,6 @@ public sealed class ConfigParser
             sb.Append($"APRSISFILTER={config.AprsIsFilter}").Append(nl);
         if (config.AprsRfPort > 0)
             sb.Append($"APRSISRFPORT={config.AprsRfPort}").Append(nl);
-        sb.Append($"INTERNETGATEWAY={Bool(config.InternetGatewayEnabled)}").Append(nl);
         sb.Append($"WINLINKRMS={Bool(config.WinlinkRmsEnabled)}").Append(nl);
         sb.Append($"DXCLUSTER={Bool(config.DxClusterEnabled)}").Append(nl);
         sb.Append($"DXCLUSTERHOST={config.DxClusterHost}").Append(nl);
@@ -960,7 +977,6 @@ public sealed class ConfigParser
         Consider("MAPCOMMENT", config.MapComment, "");
 
         ConsiderBool("APRSISGATE", config.AprsIsGateEnabled);
-        ConsiderBool("INTERNETGATEWAY", config.InternetGatewayEnabled);
         ConsiderBool("WINLINKRMS", config.WinlinkRmsEnabled);
         Consider("CMSPASSWORD", config.CmsPassword, "");
         Consider("CMSHOST", config.CmsHost, "cms.winlink.org");
@@ -1074,7 +1090,6 @@ public sealed class ConfigParser
         "LOCATOR" => c.Locator,
         "MAPCOMMENT" => c.MapComment,
         "APRSISGATE" => Bool(c.AprsIsGateEnabled),
-        "INTERNETGATEWAY" => Bool(c.InternetGatewayEnabled),
         "WINLINKRMS" => Bool(c.WinlinkRmsEnabled),
         "DXCLUSTER" => Bool(c.DxClusterEnabled),
         "DXCLUSTERHOST" => c.DxClusterHost,
@@ -1283,32 +1298,14 @@ public sealed class ConfigParser
     /// <c>ON</c>/<c>OFF</c>. Anything unrecognised is false — the safe answer
     /// for a setting that enables a network bridge.
     /// </summary>
+    private static bool IsRemovedDirective(string? directive) =>
+        string.Equals(directive, "INTERNETGATEWAY", StringComparison.OrdinalIgnoreCase);
+
     private static bool ParseBool(string value) => value.Trim().ToUpperInvariant() switch
     {
         "1" or "Y" or "YES" or "TRUE" or "ON" or "ENABLE" or "ENABLED" => true,
         _ => false,
     };
-
-    /// <summary>
-    /// A bridge switch the configuration keeps but no service reads yet.
-    /// <para>
-    /// Accepting the line without a word would let a sysop believe a gateway is
-    /// running when nothing is listening, so the node says so at load time. The
-    /// value is still stored and written back untouched, so a configuration
-    /// prepared for a later version loses nothing.
-    /// </para>
-    /// </summary>
-    private static bool ReservedSwitch(
-        QspacketConfig config, string directive, bool on, int line, string value)
-    {
-        if (on)
-            config.Diagnostics.Add(new ConfigDiagnostic(
-                DiagnosticSeverity.Warning,
-                $"{directive}=1 is kept but not implemented yet: no service acts on it.",
-                line, value));
-
-        return on;
-    }
 
     /// <summary>
     /// Parses a NET/ROM quality setting, which must be 0-255.
