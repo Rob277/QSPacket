@@ -125,8 +125,8 @@ public sealed class NetRomInp3ExchangeTests
 
         Assert.InRange(measured.Value, 1u, 5000u);
 
-        // ---- RIFs: B learns a route to A with a measured time ----
-        await netRomA.SendRoutingInformationNowAsync();
+        // ---- RIFs: A's own loop advertises, and B learns a route to A with a
+        // measured time ----
         await WaitUntilAsync(() => netRomB.Inp3MetricTo(NodeACall) is not null, TimeSpan.FromSeconds(10));
 
         var metric = netRomB.Inp3MetricTo(NodeACall);

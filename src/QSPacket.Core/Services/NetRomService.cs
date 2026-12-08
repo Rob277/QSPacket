@@ -62,8 +62,8 @@ public sealed class NetRomService : IAsyncDisposable
     /// </summary>
     private Inp3Engine? _inp3;
 
-    /// <summary>INP3 pacing override, when one was supplied.</summary>
-    private readonly Func<NetRomInp3Options>? _inp3Options;
+    /// <summary>How often to advertise INP3 routing information.</summary>
+    private TimeSpan _rifInterval = NetRomInp3Options.Default.RifInterval;
 
     /// <summary>How long a station's alias is on the wire, for the display.</summary>
     private const int AliasLength = 6;
@@ -81,7 +81,6 @@ public sealed class NetRomService : IAsyncDisposable
         _runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
         _ports = ports ?? throw new ArgumentNullException(nameof(ports));
         _config = config ?? throw new ArgumentNullException(nameof(config));
-        _inp3Options = inp3Options;
 
         _table = new NetRomRoutingTable(BuildOptions(config()), TimeProvider.System);
 
@@ -97,7 +96,7 @@ public sealed class NetRomService : IAsyncDisposable
                 Log("CircuitManager sent a packet with no per-circuit AX.25 binding.");
             _circuitManager.IncomingCircuit += OnIncomingCircuit;
 
-            if (config().Inp3Enabled) StartInp3(localCall);
+            if (config().Inp3Enabled) StartInp3(localCall, inp3Options);
         }
     }
 
@@ -199,17 +198,8 @@ public sealed class NetRomService : IAsyncDisposable
         {
             await _cts.CancelAsync().ConfigureAwait(false);
 
-            if (_broadcastLoop is not null)
-            {
-                try { await _broadcastLoop.ConfigureAwait(false); }
-                catch (OperationCanceledException) { }
-            }
-
-            if (_rifLoop is not null)
-            {
-                try { await _rifLoop.ConfigureAwait(false); }
-                catch (OperationCanceledException) { }
-            }
+            await StopLoopAsync(_broadcastLoop).ConfigureAwait(false);
+            await StopLoopAsync(_rifLoop).ConfigureAwait(false);
 
             if (_sessions is not null) _sessions.Layer3DataReceived -= OnLayer3DataReceived;
             _circuitManager?.Dispose();
@@ -228,6 +218,15 @@ public sealed class NetRomService : IAsyncDisposable
     }
 
     public async ValueTask DisposeAsync() => await StopAsync().ConfigureAwait(false);
+
+    /// <summary>Waits for a loop to finish after cancellation, without surfacing it.</summary>
+    private static async Task StopLoopAsync(Task? loop)
+    {
+        if (loop is null) return;
+
+        try { await loop.ConfigureAwait(false); }
+        catch (OperationCanceledException) { }
+    }
 
     /// <summary>
     /// Rebuilds the engine's options from the current config, keeping the
@@ -929,9 +928,9 @@ public sealed class NetRomService : IAsyncDisposable
     /// </summary>
     private async Task RifLoopAsync(CancellationToken cancellationToken)
     {
-        var interval = NetRomInp3Options.Default.RifInterval;
-        if (interval <= TimeSpan.Zero)
-            interval = TimeSpan.FromMinutes(Math.Max(1, _config().NodesIntervalMinutes));
+        var interval = _rifInterval > TimeSpan.Zero
+            ? _rifInterval
+            : TimeSpan.FromMinutes(Math.Max(1, _config().NodesIntervalMinutes));
 
         while (!cancellationToken.IsCancellationRequested)
         {
@@ -946,12 +945,10 @@ public sealed class NetRomService : IAsyncDisposable
 
     /// <summary>
     /// Sends this node's INP3 routing information to every neighbour once.
-    /// Exposed so a sysop or a test can trigger a round without waiting for the
-    /// interval.
     /// </summary>
-    internal async Task SendRoutingInformationNowAsync(CancellationToken cancellationToken = default)
+    private async Task SendRoutingInformationNowAsync(CancellationToken cancellationToken = default)
     {
-        if (_localCall is not { } myCall || _inp3 is null) return;
+        if (_localCall is null || _inp3 is null) return;
 
         var ports = _config().Ports
             .Where(p => _ports.IsPortRunning(p.PortNum))
@@ -968,7 +965,7 @@ public sealed class NetRomService : IAsyncDisposable
         lock (_gate) withdrawn = _table.DrainRecentlyWithdrawn();
 
         foreach (var port in ports)
-            await SendRifsAsync(myCall, port, withdrawn, cancellationToken).ConfigureAwait(false);
+            await SendRifsAsync(port, withdrawn, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -984,12 +981,11 @@ public sealed class NetRomService : IAsyncDisposable
     /// </para>
     /// </summary>
     private async Task SendRifsAsync(
-        Callsign myCall,
         PortConfig port,
         IReadOnlyCollection<Callsign> withdrawn,
         CancellationToken cancellationToken)
     {
-        if (_sessions is null) return;
+        if (_sessions is null || _localCall is not { } myCall) return;
 
         List<Callsign> neighbours;
 
@@ -1014,11 +1010,9 @@ public sealed class NetRomService : IAsyncDisposable
 
             try
             {
-                var session = await EnsureInterlinkAsync(neighbour, port, cancellationToken)
+                await SendToNeighbourAsync(
+                    neighbour, port, packet.ToBytes(), "INP3 routing information", cancellationToken)
                     .ConfigureAwait(false);
-
-                if (!_sessions.SendLayer3(port.PortNum, session, packet.ToBytes(), Ax25Pid.NetRom))
-                    Log($"Could not send INP3 routing information to {neighbour} on {port.Id}.");
             }
             catch (Exception ex)
             {
@@ -1051,7 +1045,7 @@ public sealed class NetRomService : IAsyncDisposable
             {
                 Origin = _localCall.Value,
                 Destination = neighbour,
-                TimeToLive = NetRomNetworkHeader.DefaultTimeToLive,
+                TimeToLive = template.Network.TimeToLive,
             },
             Transport = template.Transport,
             Payload = rif.ToBytes(),
@@ -1062,9 +1056,9 @@ public sealed class NetRomService : IAsyncDisposable
     /// Starts INP3 for this node. The engine self-drives off the system clock,
     /// so probes are paced by its own options rather than by our timers.
     /// </summary>
-    private void StartInp3(Callsign localCall)
+    private void StartInp3(Callsign localCall, Func<NetRomInp3Options>? optionsOverride)
     {
-        var options = (_inp3Options?.Invoke() ?? NetRomInp3Options.Default) with
+        var options = (optionsOverride?.Invoke() ?? NetRomInp3Options.Default) with
         {
             Enabled = true,
             PreferInp3Routes = true,
@@ -1075,6 +1069,7 @@ public sealed class NetRomService : IAsyncDisposable
         // a cadence or it never probes at all.
         _inp3 = new Inp3Engine(localCall, options, TimeProvider.System, TimeSpan.FromSeconds(1));
         _inp3.SendL3Rtt = OnSendL3Rtt;
+        _rifInterval = options.RifInterval;
     }
 
     /// <summary>
@@ -1104,17 +1099,30 @@ public sealed class NetRomService : IAsyncDisposable
                 if (port is null) return;
                 if (port.Band == PortBand.Hf && !_config().NetRomOnHfEnabled) return;
 
-                var session = await EnsureInterlinkAsync(neighbour, port, CancellationToken.None)
+                await SendToNeighbourAsync(
+                    neighbour, port, frame.Packet.ToBytes(), "INP3 probe", CancellationToken.None)
                     .ConfigureAwait(false);
-
-                if (!_sessions.SendLayer3(port.PortNum, session, frame.Packet.ToBytes(), Ax25Pid.NetRom))
-                    Log($"Could not send an INP3 probe to {neighbour} on {port.Id}.");
             }
             catch (Exception ex)
             {
                 Log($"INP3 probe to {neighbour} failed: {ex.Message}");
             }
         });
+    }
+
+    /// <summary>
+    /// Sends one level-3 datagram to a neighbour over its interlink. Shared by
+    /// probes and routing information, which travel the same way.
+    /// </summary>
+    private async Task SendToNeighbourAsync(
+        Callsign neighbour, PortConfig port, byte[] payload, string what, CancellationToken cancellationToken)
+    {
+        if (_sessions is null) return;
+
+        var session = await EnsureInterlinkAsync(neighbour, port, cancellationToken).ConfigureAwait(false);
+
+        if (!_sessions.SendLayer3(port.PortNum, session, payload, Ax25Pid.NetRom))
+            Log($"Could not send {what} to {neighbour} on {port.Id}.");
     }
 
     private static int PortRankOf(QspacketConfig config, string portId) =>
