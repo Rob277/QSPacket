@@ -72,8 +72,8 @@ public sealed class DxClusterServiceTests
             await writer.WriteLineAsync("DX de W3LPL:      14225.0  K1TTT        CW loud in MD      1234Z");
             await writer.WriteLineAsync("DX de G4ABC:       7005.0  DL1XYZ       SSB");
 
-            var deadline = DateTime.UtcNow.AddSeconds(5);
-            while (service.Recent().Count < 2 && DateTime.UtcNow < deadline) await Task.Delay(20);
+            await TestWait.UntilAsync(() => service.Recent().Count >= 2,
+                "both cluster spots to be read", TimeSpan.FromSeconds(10));
 
             var spots = service.Recent();
 

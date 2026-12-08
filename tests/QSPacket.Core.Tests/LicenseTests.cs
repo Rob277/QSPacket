@@ -116,6 +116,31 @@ public class LicenseRecordTests
         Assert.False(record.IsOperable);
     }
 
+    /// <summary>
+    /// The expiry day itself is part of the licence: a licenced station may
+    /// transmit on the day it expires and not the day after. Pinned to a named
+    /// date so the boundary does not depend on when the test happens to run.
+    /// </summary>
+    [Fact]
+    public void TheExpiryDay_IsStillOperableAndTheDayAfterIsNot()
+    {
+        var expiry = new DateOnly(2030, 6, 30);
+        var record = MakeRecord(expiry: expiry);
+
+        Assert.True(record.IsOperableOn(expiry.AddDays(-1)));
+        Assert.True(record.IsOperableOn(expiry));
+        Assert.False(record.IsOperableOn(expiry.AddDays(1)));
+    }
+
+    [Fact]
+    public void ARecurringLicence_IsOperableOnAnyDate()
+    {
+        var record = MakeRecord(expiry: null);
+
+        Assert.True(record.IsOperableOn(new DateOnly(2000, 1, 1)));
+        Assert.True(record.IsOperableOn(new DateOnly(2100, 1, 1)));
+    }
+
     [Theory]
     [InlineData(LicenseStatus.Cancelled)]
     [InlineData(LicenseStatus.Expired)]

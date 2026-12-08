@@ -335,16 +335,6 @@ public sealed class AprsIsTests
     /// Polls until a condition holds, so a fast machine does not need sleeps and
     /// a slow one is not given a fixed guess.
     /// </summary>
-    private static async Task WaitForAsync(Func<bool> condition, string what)
-    {
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
-
-        while (DateTime.UtcNow < deadline)
-        {
-            if (condition()) return;
-            await Task.Delay(25);
-        }
-
-        Assert.Fail($"{what} did not happen within 10 s");
-    }
+    private static async Task WaitForAsync(Func<bool> condition, string what) =>
+        await TestWait.UntilAsync(condition, what, TimeSpan.FromSeconds(10));
 }

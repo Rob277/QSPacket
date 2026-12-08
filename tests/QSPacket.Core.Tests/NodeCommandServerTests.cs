@@ -247,7 +247,22 @@ public class NodeCommandServerTests : IAsyncDisposable
             _server!.Rms = new RmsService(
                 store, "GB7TST-10", () => ["Winlink RMS gateway for GB7TST-10."]);
 
-            string reply = await SendAsync("RMS TEST", settleMs: 8000);
+            await SendAsync("RMS TEST", settleMs: 8000);
+
+            // Dialling the loopback session takes several AX.25 exchanges, so
+            // the three parts of the answer can arrive in separate polls. Wait
+            // for all of them, then assert on one snapshot: reading the buffer
+            // as it fills is how this failed on a loaded runner while the
+            // result it was waiting for was still on its way.
+            await TestWait.UntilAsync(
+                () => Reply().Contains("Dialling GB7TST-10 over loopback", StringComparison.Ordinal)
+                   && Reply().Contains("< [", StringComparison.Ordinal)
+                   && Reply().Contains("Result: PASS", StringComparison.Ordinal),
+                "the loopback RMS test to report its session and verdict",
+                TimeSpan.FromSeconds(20),
+                Reply);
+
+            string reply = Reply();
 
             Assert.Contains("Dialling GB7TST-10 over loopback", reply);
             Assert.Contains("< [", reply);
@@ -681,6 +696,11 @@ public class NodeCommandServerTests : IAsyncDisposable
     }
 
     /// <summary>Sends a line from the station and waits for the reply.</summary>
+    private string Reply()
+    {
+        lock (_received) return string.Concat(_received);
+    }
+
     private async Task<string> SendAsync(string line, int settleMs = 500)
     {
         var session = _station!.ActiveSessions[0];

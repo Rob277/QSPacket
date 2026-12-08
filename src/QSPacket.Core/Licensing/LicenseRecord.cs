@@ -77,8 +77,19 @@ public sealed class LicenseRecord
     /// </para>
     /// </summary>
     [JsonIgnore]
-    public bool IsOperable =>
-        Status.IsOperable() && (ExpiryDate is null || ExpiryDate >= DateOnly.FromDateTime(DateTime.UtcNow));
+    public bool IsOperable => IsOperableOn(DateOnly.FromDateTime(DateTime.UtcNow));
+
+    /// <summary>
+    /// Whether the licence would be operable on a given date.
+    /// <para>
+    /// The expiry comparison lives here so a test can ask about a date it
+    /// names. A test that checks <see cref="IsOperable"/> at midnight on the
+    /// expiry day itself is asserting against the wall clock, and only one held
+    /// on the wrong side of the date line would fail.
+    /// </para>
+    /// </summary>
+    public bool IsOperableOn(DateOnly today) =>
+        Status.IsOperable() && (ExpiryDate is null || ExpiryDate >= today);
 
     /// <summary>
     /// The class to use for a privilege decision. For a club station this is
