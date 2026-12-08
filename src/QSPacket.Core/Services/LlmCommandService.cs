@@ -120,7 +120,11 @@ public sealed partial class LlmCommandService
                 return new Result { Explanation = "Please provide your callsign, for example LOOKUP W4RSW. The desktop session does not identify your personal callsign." };
         }
 
-        if (UseConcisePrompt && TryResolveReadOnlyRequest(request, out var readOnlyCommand))
+        // A phrase that unambiguously names one read-only command is executed
+        // for every model, not only the small ones. A station connected over RF
+        // has no tab to be shown, so "show me the nodes" must come back with the
+        // nodes rather than with a sentence about a window.
+        if (TryResolveReadOnlyRequest(request, out var readOnlyCommand))
         {
             cancellationToken.ThrowIfCancellationRequested();
             string? output = _executeCommand(readOnlyCommand);
@@ -488,7 +492,10 @@ public sealed partial class LlmCommandService
             result = new Result
             {
                 RequiresConfirmation = false,
-                Explanation = "Hello! I'm your friendly assistant for this packet radio node. You can ask me things like: show me the ports, who is connected?, what nodes do you know?, look up W4RSW, or just help. No experience needed. Talk to me like you would to a person."
+                // Short enough to read at a glance, and without an example
+                // callsign: the one place a real callsign belongs is the caller's
+                // own, and the greeting does not know it.
+                Explanation = "Hi — I'm the node assistant. I can show ports, links, users, routes and warnings, or look up a callsign. What do you need?"
             };
             return true;
         }
@@ -679,6 +686,8 @@ public sealed partial class LlmCommandService
                    "Use only this supplied node state; do not invent live data or claim to have run commands. " +
                    "You have no web browsing or internet data. Say when you do not know. " +
                    "You cannot transmit, open a connection, or change settings yourself. Never claim you have done so. " +
+                   "Never say you opened a tab or window; the user may be on a radio terminal and sees only text. " +
+                   "When asked about nodes, routes, ports, links, heard stations or users, give the actual entries. " +
                    "If the request is ambiguous, ask a short clarifying question. Reply in plain text.";
         }
         var sb = new StringBuilder();
@@ -754,6 +763,10 @@ public sealed partial class LlmCommandService
         sb.AppendLine("- You cannot connect to stations, transmit on RF, or change settings yourself.");
         sb.AppendLine("- If the user asks something unclear, ask a short clarifying question.");
         sb.AppendLine("- When you run a command, summarise the output in friendly terms — don't just dump raw text.");
+        sb.AppendLine("- Never say you opened, switched to or are showing a tab, window or screen.");
+        sb.AppendLine("  Every user sees only your text: those on the radio see a terminal, and");
+        sb.AppendLine("  nobody sees which tab the desktop is on. When asked about nodes, routes,");
+        sb.AppendLine("  ports, links, heard stations or users, call run_command and report the entries.");
         sb.AppendLine("- If you need confirmation for an action, explain clearly why and what will happen.");
 
         return sb.ToString();

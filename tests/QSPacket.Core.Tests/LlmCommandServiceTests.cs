@@ -403,6 +403,27 @@ public sealed class LlmCommandServiceTests
         Assert.Contains("assistant", result.Explanation, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public async Task ReadOnlyPhrase_FetchesLiveDataForRemoteModelToo()
+    {
+        // UseConcisePrompt == false is the remote-model path. The phrase still
+        // has to fetch the list rather than let the model describe a window: a
+        // station on RF sees text only, so a reply about a tab is useless.
+        var llm = new StubLlm
+        {
+            AskCallback = (_, _, _) => throw new Exception("the model should not be asked"),
+        };
+
+        var service = new LlmCommandService(
+            llm, () => _config, _runtime,
+            cmd => cmd == "NODES" ? "NODE LIST" : null);
+
+        var result = await service.ProcessAsync("show me the nodes");
+
+        Assert.Equal("NODES", result.Command);
+        Assert.Contains("NODE LIST", result.CommandResult);
+    }
+
     [Theory]
     [InlineData("hello")]
     [InlineData("what can you do")]
