@@ -203,6 +203,60 @@ public sealed class ConfigParser
             },
             ["TELNETBIND"] = (c, v, _) => c.TelnetBind = v.Trim(),
 
+            // One line per peer: FORWARD=CALL[,PERSONAL][,PORT]. A repeated
+            // directive, so the layout writer cannot compare it as a single
+            // value; it is skipped there and written from the list instead.
+            ["FORWARD"] = (c, v, line) =>
+            {
+                string[] parts = v.Split(',', StringSplitOptions.TrimEntries);
+                string call = parts.Length > 0 ? parts[0].Trim().ToUpperInvariant() : "";
+
+                if (call.Length == 0)
+                {
+                    c.Diagnostics.Add(new ConfigDiagnostic(
+                        DiagnosticSeverity.Warning, "FORWARD needs a callsign.", line, v));
+                    return;
+                }
+
+                bool personal = false;
+                int port = 0;
+
+                foreach (string part in parts.Skip(1))
+                {
+                    if (part.Equals("PERSONAL", StringComparison.OrdinalIgnoreCase) ||
+                        part.Equals("YES", StringComparison.OrdinalIgnoreCase))
+                    {
+                        personal = true;
+                    }
+                    else if (int.TryParse(part, out int number) && number is >= 0 and <= 64)
+                    {
+                        port = number;
+                    }
+                    else if (part.Length > 0)
+                    {
+                        c.Diagnostics.Add(new ConfigDiagnostic(
+                            DiagnosticSeverity.Warning,
+                            $"FORWARD {call}: did not understand '{part}' (expected PERSONAL or a port number).",
+                            line, v));
+                    }
+                }
+
+                if (c.ForwardPeers.Any(p =>
+                        p.Callsign.Equals(call, StringComparison.OrdinalIgnoreCase)))
+                {
+                    c.Diagnostics.Add(new ConfigDiagnostic(
+                        DiagnosticSeverity.Warning, $"FORWARD {call} is listed twice; the first is used.", line, v));
+                    return;
+                }
+
+                c.ForwardPeers.Add(new ForwardPeerConfig
+                {
+                    Callsign = call,
+                    ForwardPersonalMail = personal,
+                    PortNum = port,
+                });
+            },
+
             ["NETROMONHF"] = (c, v, _) => c.NetRomOnHfEnabled = ParseBool(v),
             ["INP3"] = (c, v, _) => c.Inp3Enabled = ParseBool(v),
             ["NODESINTERVAL"] = (c, v, line) =>
@@ -720,6 +774,15 @@ public sealed class ConfigParser
                 case LayoutEntryKind.GlobalDirective:
                 {
                     if (entry.Key is null) break;
+
+                    // FORWARD is one line per peer, so the list is written as a
+                    // block below rather than compared value by value.
+                    if (entry.Key.Equals("FORWARD", StringComparison.OrdinalIgnoreCase))
+                    {
+                        emittedGlobals.Add(entry.Key);
+                        break;
+                    }
+
                     emittedGlobals.Add(entry.Key);
                     var port = config.FindPort(entry.PortNum ?? 0);
                     string? current = GetGlobalValue(config, entry.Key);
@@ -764,6 +827,7 @@ public sealed class ConfigParser
 
         // Append anything the layout does not cover: settings the setup wizard
         // added, and ports/applications created after loading.
+        AppendForwardPeers(sb, config, nl);
         AppendNewGlobals(sb, config, emittedGlobals, nl);
         AppendNewPorts(sb, config, emittedPorts, nl);
         AppendNewApplications(sb, config, emittedApps, nl);
@@ -804,6 +868,8 @@ public sealed class ConfigParser
         sb.Append($"DXCLUSTER={Bool(config.DxClusterEnabled)}").Append(nl);
         sb.Append($"DXCLUSTERHOST={config.DxClusterHost}").Append(nl);
         sb.Append($"DXCLUSTERPORT={config.DxClusterPort}").Append(nl);
+
+        AppendForwardPeers(sb, config, nl);
         if (config.RmsAccessKey.Length > 0)
             sb.Append($"RMSACCESSKEY={config.RmsAccessKey}").Append(nl);
 
@@ -951,6 +1017,25 @@ public sealed class ConfigParser
     /// changed gets emitted.
     /// </para>
     /// </summary>
+    /// <summary>
+    /// Writes the forwarding peers, one FORWARD line each. Kept out of the
+    /// value-by-value writer because a peer list is not a single value, and a
+    /// peer added at the node prompt has no line in the source layout at all.
+    /// </summary>
+    private static void AppendForwardPeers(StringBuilder sb, QspacketConfig config, string nl)
+    {
+        foreach (var peer in config.ForwardPeers)
+        {
+            string call = peer.Callsign.Trim().ToUpperInvariant();
+            if (call.Length == 0) continue;
+
+            sb.Append("FORWARD=").Append(call);
+            if (peer.ForwardPersonalMail) sb.Append(",PERSONAL");
+            if (peer.PortNum > 0) sb.Append(',').Append(peer.PortNum);
+            sb.Append(nl);
+        }
+    }
+
     private static void AppendNewGlobals(
         StringBuilder sb, QspacketConfig config, HashSet<string> emitted, string nl)
     {

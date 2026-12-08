@@ -582,6 +582,68 @@ public class NodeCommandServerTests : IAsyncDisposable
     /// Starts a node and connects a station to it, exactly as a packet
     /// operator would. Everything the station receives is collected.
     /// </summary>
+    /// <summary>
+    /// A peer added at the node prompt must be written to the configuration.
+    /// <para>
+    /// The list used to exist only in memory, so a sysop who added a forwarding
+    /// peer over RF lost it at the next reload with no message saying so. This
+    /// adds one the way a sysop would, then reads the file as a fresh start
+    /// would and checks the peer is still there.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public async Task APeerAddedAtTheNodePrompt_SurvivesAReload()
+    {
+        _config.NodeCall = NodeCall;
+        _config.SysopPassword = "letmein";
+
+        await ConnectStationAsync();
+
+        string directory = Path.Combine(
+            Path.GetTempPath(), "qspacket-fwd-" + Guid.NewGuid().ToString("N"));
+        string path = Path.Combine(directory, "qspacket.cfg");
+
+        Directory.CreateDirectory(directory);
+
+        var parser = new ConfigParser();
+
+        // What the application does for the node: write the file the console
+        // just changed. Here it is the same parser, against a temp path.
+        _server!.SaveConfig = async () =>
+        {
+            Directory.CreateDirectory(directory);
+            await File.WriteAllTextAsync(path, parser.Serialize(_config));
+        };
+
+        try
+        {
+            // PASSWORD takes no argument on the command line: the node asks,
+            // then the password arrives as its own line, as it does on the air.
+            Assert.Contains("Password:", await SendAsync("PASSWORD", settleMs: 3000));
+            Assert.Contains("recognised as sysop", await SendAsync("letmein", settleMs: 3000));
+
+            string reply = await SendAsync("FWDADD GB7XYZ", settleMs: 3000);
+            Assert.Contains("Forwarding peer GB7XYZ added", reply);
+
+            await TestWait.UntilAsync(
+                () => File.Exists(path) && File.ReadAllText(path).Contains("FORWARD=GB7XYZ"),
+                "the added peer to be written to the configuration",
+                TimeSpan.FromSeconds(10),
+                () => File.Exists(path) ? File.ReadAllText(path) : "(no file)");
+
+            // A fresh read of the file, not the object the command changed.
+            var reloaded = parser.ParseFile(path);
+
+            Assert.Single(reloaded.ForwardPeers);
+            Assert.Equal("GB7XYZ", reloaded.ForwardPeers[0].Callsign);
+            Assert.False(reloaded.ForwardPeers[0].ForwardPersonalMail);
+        }
+        finally
+        {
+            try { Directory.Delete(directory, recursive: true); } catch { /* best effort */ }
+        }
+    }
+
     private async Task ConnectStationAsync(
         string callsign = "W1ABC",
         LicenseClass licenseClass = LicenseClass.General,

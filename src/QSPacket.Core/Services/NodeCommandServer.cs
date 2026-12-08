@@ -1,3 +1,4 @@
+using System.IO;
 using System.Text;
 using Packet.Ax25;
 using Packet.Ax25.Session;
@@ -36,6 +37,13 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
     private readonly NodeRuntime _runtime;
     private readonly SessionManager _sessions;
     private readonly Func<QspacketConfig> _config;
+
+    /// <summary>
+    /// Writes the configuration, when the host can. Set by the application so a
+    /// peer added at the node prompt is saved rather than only living until the
+    /// next reload. Null in a host with no configuration file of its own.
+    /// </summary>
+    public Func<Task>? SaveConfig { get; set; }
 
     /// <summary>NET/ROM routing, when running.</summary>
     public NetRomService? NetRom { get; set; }
@@ -492,6 +500,7 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
         Send(context, $"Forwarding peer {peer} added (personal mail: {(personal ? "yes" : "no")}).");
         SendPrompt(context);
         Logged?.Invoke(this, new ServerLogEventArgs { Callsign = context.Callsign, PortNum = context.PortNum, Message = $"added forwarding peer {peer}" });
+        _ = PersistConfigAsync($"forwarding peer {peer}");
     }
 
     private void HandleForwardDrop(StationContext context, string[] parts)
@@ -503,6 +512,35 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
         int removed = config.ForwardPeers.RemoveAll(p => string.Equals(p.Callsign, peer, StringComparison.OrdinalIgnoreCase));
         Send(context, removed > 0 ? $"{peer} removed from forwarding list." : $"{peer} was not in the forwarding list.");
         SendPrompt(context);
+
+        if (removed > 0) _ = PersistConfigAsync($"removed forwarding peer {peer}");
+    }
+
+    /// <summary>
+    /// Writes the configuration after a command that changed it.
+    /// <para>
+    /// Best effort and reported either way: a sysop who added a peer and saw
+    /// "added" must be told if it could not be saved, or the list quietly
+    /// disappears at the next restart with no clue why.
+    /// </para>
+    /// </summary>
+    private async Task PersistConfigAsync(string what)
+    {
+        if (SaveConfig is null) return;
+
+        try
+        {
+            await SaveConfig().ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Logged?.Invoke(this, new ServerLogEventArgs
+            {
+                Callsign = "node",
+                PortNum = 0,
+                Message = $"could not save the configuration after {what}: {ex.Message}",
+            });
+        }
     }
 
     private void HandleForwardList(StationContext context)

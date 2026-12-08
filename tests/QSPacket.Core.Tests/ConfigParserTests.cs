@@ -33,6 +33,52 @@ public class ConfigParserTests
         Assert.Contains(config.AllDiagnostics, d => d.Severity == DiagnosticSeverity.Error);
     }
 
+    /// <summary>
+    /// A forwarding peer is one FORWARD line each. The node writes them after a
+    /// peer is added at the prompt, so the format has to survive being read back
+    /// by a process that has never seen the object the command changed.
+    /// </summary>
+    [Fact]
+    public void ForwardPeers_RoundTripThroughTheFile()
+    {
+        var config = _parser.Parse("""
+            NODECALL=GB7TST-7
+            FORWARD=GB7XYZ
+            FORWARD=GB7ABC,PERSONAL
+            FORWARD=GB7DEF,PERSONAL,2
+            """);
+
+        Assert.Equal(3, config.ForwardPeers.Count);
+
+        Assert.False(config.ForwardPeers[0].ForwardPersonalMail);
+        Assert.Equal(0, config.ForwardPeers[0].PortNum);
+
+        Assert.True(config.ForwardPeers[1].ForwardPersonalMail);
+        Assert.Equal(0, config.ForwardPeers[1].PortNum);
+
+        Assert.True(config.ForwardPeers[2].ForwardPersonalMail);
+        Assert.Equal(2, config.ForwardPeers[2].PortNum);
+
+        var reloaded = _parser.Parse(_parser.Serialize(config));
+
+        Assert.Equal(
+            config.ForwardPeers.Select(p => (p.Callsign, p.ForwardPersonalMail, p.PortNum)),
+            reloaded.ForwardPeers.Select(p => (p.Callsign, p.ForwardPersonalMail, p.PortNum)));
+    }
+
+    [Fact]
+    public void AForwardPeerListedTwice_IsWarnedAboutAndKeptOnce()
+    {
+        var config = _parser.Parse("""
+            NODECALL=GB7TST-7
+            FORWARD=GB7XYZ
+            FORWARD=GB7XYZ,PERSONAL
+            """);
+
+        Assert.Single(config.ForwardPeers);
+        Assert.Contains(config.Diagnostics, d => d.Message.Contains("listed twice"));
+    }
+
     [Fact]
     public void Fx25TransmitSetting_RoundTrips()
     {

@@ -1439,6 +1439,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         // no database still serves its command surface.
         _commandServer = new NodeCommandServer(_runtime, _sessions, () => Config)
         {
+            // A peer added at the node prompt is written to the config, the
+            // same way the Applications window writes it, so it survives a
+            // reload instead of vanishing at the next restart.
+            SaveConfig = SaveConfigAsync,
             Llm = _llmService,
             InfoText = ReadInfoPage,
             LicenseLookup = call => _licenses?.LookupAsync(call).GetAwaiter().GetResult(),
