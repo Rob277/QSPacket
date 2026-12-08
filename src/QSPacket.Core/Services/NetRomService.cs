@@ -65,6 +65,17 @@ public sealed class NetRomService : IAsyncDisposable
     /// <summary>How often to advertise INP3 routing information.</summary>
     private TimeSpan _rifInterval = NetRomInp3Options.Default.RifInterval;
 
+    /// <summary>
+    /// Neighbours that have shown they speak INP3, either by sending routing
+    /// information or by answering a probe. Guarded by <see cref="_gate"/>.
+    /// <para>
+    /// A classic NET/ROM node such as TheNET must never be sent RIFs: it has
+    /// no concept of them, so the traffic would buy nothing and open an
+    /// interlink every round. It still hears our normal NODES broadcast.
+    /// </para>
+    /// </summary>
+    private readonly HashSet<Callsign> _inp3Peers = [];
+
     /// <summary>How long a station's alias is on the wire, for the display.</summary>
     private const int AliasLength = 6;
 
@@ -299,9 +310,19 @@ public sealed class NetRomService : IAsyncDisposable
 
         if (!NodesBroadcast.TryParse(parsed.Info.Span, out var broadcast))
         {
-            MalformedBroadcasts++;
-            Log($"Malformed NODES broadcast from {parsed.Source.Callsign} on {portId}");
-            return true;
+            // Older implementations do not always build a strictly conforming
+            // NODES body. The lenient profile still validates the frame, it
+            // just does not reject the whole broadcast over a cosmetic
+            // deviation, so a classic neighbour is not silently invisible.
+            if (!NodesBroadcast.TryParse(parsed.Info.Span, NetRomParseOptions.Lenient, out broadcast))
+            {
+                MalformedBroadcasts++;
+                Log($"Malformed NODES broadcast from {parsed.Source.Callsign} on {portId}");
+                return true;
+            }
+
+            Log($"Accepted a NODES broadcast from {parsed.Source.Callsign} that only the " +
+                "lenient parser understood.");
         }
 
         IngestBroadcast(parsed.Source.Callsign, portId, broadcast, portNum);
@@ -590,10 +611,16 @@ public sealed class NetRomService : IAsyncDisposable
         {
             var from = Callsign.Parse(e.Callsign);
 
-            if (Inp3L3RttFrame.IsL3Rtt(packet) && _inp3.OnL3Rtt(from, packet)) return;
+            if (Inp3L3RttFrame.IsL3Rtt(packet))
+            {
+                // Answering or sending a probe is INP3's own discovery step.
+                RememberInp3Peer(from);
+                if (_inp3.OnL3Rtt(from, packet)) return;
+            }
 
             if (_localCall is not null && Inp3Rif.TryParse(packet.Payload.Span, out var rif))
             {
+                RememberInp3Peer(from);
                 uint sntt = (uint)Math.Max(0, _inp3.SnttMs(from) ?? 0);
 
                 lock (_gate)
@@ -995,6 +1022,7 @@ public sealed class NetRomService : IAsyncDisposable
                 .SelectMany(d => d.Routes)
                 .Where(r => string.Equals(r.PortId, port.Id, StringComparison.OrdinalIgnoreCase))
                 .Select(r => r.Neighbour)
+                .Where(_inp3Peers.Contains)
                 .Distinct()
                 .ToList();
         }
@@ -1019,6 +1047,12 @@ public sealed class NetRomService : IAsyncDisposable
                 Log($"INP3 routing information for {neighbour} failed: {ex.Message}");
             }
         }
+    }
+
+    /// <summary>Records a neighbour as speaking INP3.</summary>
+    private void RememberInp3Peer(Callsign call)
+    {
+        lock (_gate) _inp3Peers.Add(call);
     }
 
     /// <summary>

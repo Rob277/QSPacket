@@ -69,6 +69,55 @@ public sealed class NetRomInp3Tests
     /// The whole point of INP3: a route with a measured time beats a route with
     /// a better quality figure only when time routing is switched on.
     /// </summary>
+    /// <summary>
+    /// A classic NET/ROM node understands NODES and nothing else. Enabling
+    /// INP3 here must not start sending it routing information it cannot read.
+    /// </summary>
+    [Fact]
+    public async Task AClassicNeighbour_IsNotSentRifTraffic()
+    {
+        _config.Inp3Enabled = true;
+
+        var logs = new List<string>();
+
+        await using var ports = new PortManager(_runtime);
+        await ports.OpenPortAsync(new PortConfig
+        {
+            PortNum = 1, Id = "2m", Type = "INTERNAL", Band = PortBand.NonRadio,
+        });
+
+        await using var service = new NetRomService(_runtime, ports, () => _config,
+            () => NetRomInp3Options.Default with
+            {
+                RifInterval = TimeSpan.FromMilliseconds(200),
+                PositiveDebounce = TimeSpan.FromMilliseconds(20),
+            });
+
+        service.Logged += (_, e) => { lock (logs) logs.Add(e.Message); };
+
+        service.Start();
+
+        var info = NodesBroadcastBuilder.Build("RMNNOD",
+        [
+            new NodesBroadcastBuilder.Entry(
+                Callsign.Parse("GB7RMN"), "RMNNOD", Callsign.Parse("GB7RMN"), 200),
+        ]);
+
+        Assert.True(NodesBroadcast.TryParse(info[0], out var broadcast));
+
+        service.IngestBroadcast(Callsign.Parse("GB7RMN"), "2m", broadcast!, 1);
+
+        // Several advertisement rounds pass without the neighbour ever showing
+        // itself as INP3-capable.
+        await Task.Delay(1200);
+        await service.StopAsync();
+
+        lock (logs)
+        {
+            Assert.DoesNotContain(logs, message => message.Contains("INP3 routing information"));
+        }
+    }
+
     [Fact]
     public void TheActiveRoute_FollowsTimeOnlyWhenInp3IsOn()
     {
