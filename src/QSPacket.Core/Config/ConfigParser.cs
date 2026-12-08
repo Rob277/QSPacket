@@ -49,8 +49,10 @@ public sealed class ConfigParser
             ["LOCATOR"] = (c, v, _) => c.Locator = v,
             ["MAPCOMMENT"] = (c, v, _) => c.MapComment = v,
 
-            ["APRSISGATE"] = (c, v, _) => c.AprsIsGateEnabled = ParseBool(v),
-            ["INTERNETGATEWAY"] = (c, v, _) => c.InternetGatewayEnabled = ParseBool(v),
+            ["APRSISGATE"] = (c, v, line) =>
+                c.AprsIsGateEnabled = ReservedSwitch(c, "APRSISGATE", ParseBool(v), line, v),
+            ["INTERNETGATEWAY"] = (c, v, line) =>
+                c.InternetGatewayEnabled = ReservedSwitch(c, "INTERNETGATEWAY", ParseBool(v), line, v),
             ["WINLINKRMS"] = (c, v, _) => c.WinlinkRmsEnabled = ParseBool(v),
             ["DXCLUSTER"] = (c, v, _) => c.DxClusterEnabled = ParseBool(v),
             ["DXCLUSTERHOST"] = (c, v, _) => c.DxClusterHost = v,
@@ -140,10 +142,13 @@ public sealed class ConfigParser
             },
             ["ARDOPPTTPORT"] = (c, v, _) => c.ArdopPttPort = v.Trim(),
             ["ARDOPGRID"] = (c, v, _) => c.ArdopGrid = v.Trim().ToUpperInvariant(),
-            ["NODEMAP"] = (c, v, _) => c.NodeMapEnabled = ParseBool(v),
-            ["SNMP"] = (c, v, _) => c.SnmpEnabled = ParseBool(v),
+            ["NODEMAP"] = (c, v, line) =>
+                c.NodeMapEnabled = ReservedSwitch(c, "NODEMAP", ParseBool(v), line, v),
+            ["SNMP"] = (c, v, line) =>
+                c.SnmpEnabled = ReservedSwitch(c, "SNMP", ParseBool(v), line, v),
             ["AXIPUDP"] = (c, v, _) => c.AxipUdpEnabled = ParseBool(v),
-            ["TELNET"] = (c, v, _) => c.TelnetEnabled = ParseBool(v),
+            ["TELNET"] = (c, v, line) =>
+                c.TelnetEnabled = ReservedSwitch(c, "TELNET", ParseBool(v), line, v),
 
             ["NETROMONHF"] = (c, v, _) => c.NetRomOnHfEnabled = ParseBool(v),
             ["NODESINTERVAL"] = (c, v, line) =>
@@ -1223,6 +1228,27 @@ public sealed class ConfigParser
         "1" or "Y" or "YES" or "TRUE" or "ON" or "ENABLE" or "ENABLED" => true,
         _ => false,
     };
+
+    /// <summary>
+    /// A bridge switch the configuration keeps but no service reads yet.
+    /// <para>
+    /// Accepting the line without a word would let a sysop believe a gateway is
+    /// running when nothing is listening, so the node says so at load time. The
+    /// value is still stored and written back untouched, so a configuration
+    /// prepared for a later version loses nothing.
+    /// </para>
+    /// </summary>
+    private static bool ReservedSwitch(
+        QspacketConfig config, string directive, bool on, int line, string value)
+    {
+        if (on)
+            config.Diagnostics.Add(new ConfigDiagnostic(
+                DiagnosticSeverity.Warning,
+                $"{directive}=1 is kept but not implemented yet: no service acts on it.",
+                line, value));
+
+        return on;
+    }
 
     /// <summary>
     /// Parses a NET/ROM quality setting, which must be 0-255.

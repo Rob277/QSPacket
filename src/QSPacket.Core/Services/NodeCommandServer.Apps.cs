@@ -318,13 +318,20 @@ public sealed partial class NodeCommandServer
     }
 
     /// <summary>
-    /// What the gateway is waiting for, or TEST to run a session against it. It
-    /// does not claim to pass mail: without a Winlink access key and gateway
-    /// authorisation there is nothing it could do with a message.
+    /// What the gateway is waiting for, or TEST to run a session against it.
+    /// <para>
+    /// The word arrives differently depending on the way in: "RMS TEST" at the
+    /// node prompt is two tokens, while TEST typed inside the application is
+    /// one. Both must run the same session, or the help text and the code
+    /// disagree about what TEST does.
+    /// </para>
     /// </summary>
     private void AppRms(StationContext context, string[] parts)
     {
-        if (parts.Length > 1 && parts[1].ToUpperInvariant() is "TEST" or "SELFTEST")
+        string verb = (parts.Length > 1 ? parts[1] : parts.Length > 0 ? parts[0] : "")
+            .ToUpperInvariant();
+
+        if (verb is "TEST" or "SELFTEST")
         {
             AppRmsTest(context);
             return;
@@ -335,9 +342,14 @@ public sealed partial class NodeCommandServer
 
         string callsign = application?.Callsign.Trim().ToUpperInvariant() ?? "";
 
+        // The login credential is the account's Winlink password. The API
+        // access key is a different thing and does not sign anyone in.
+        bool hasCmsPassword = _config().CmsPassword.Length > 0;
+
         foreach (var line in RmsSetup.Status(
-                     callsign, _config().WinlinkRmsEnabled, _config().RmsAccessKey.Length > 0,
-                     p2pReady: Rms is not null))
+                     callsign, _config().WinlinkRmsEnabled, hasCmsPassword,
+                     p2pReady: Rms is not null,
+                     cmsReady: hasCmsPassword && _config().CmsPollMinutes > 0))
             Send(context, line);
     }
 

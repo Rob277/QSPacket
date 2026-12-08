@@ -276,21 +276,22 @@
                         <TextBlock Text="All bridges are off by default. Nothing here reaches the network until you enable it."
                                    Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
 
-                        <CheckBox IsChecked="{Binding AprsIsGate}" Content="APRS-IS gateway" />
-                        <TextBlock Classes="hint" Margin="24,0,0,4" Text="Carries APRS position and status traffic between RF and the APRS-IS servers." />
+                        <CheckBox IsChecked="{Binding AprsIsGate}" IsEnabled="False"
+                                 Content="APRS-IS gateway (not implemented)" />
+                        <TextBlock Classes="hint" Margin="24,0,0,4" Text="Reserved. The setting is read and written back so nothing is lost, but no service gates traffic to APRS-IS yet." />
 
-                        <CheckBox IsChecked="{Binding InternetGateway}"
-                                 Content="Internet gateway (TCP/IP over AX.25)" />
-                        <TextBlock Classes="hint" Margin="24,0,0,4" Text="Lets stations on the radio reach IP networks. This opens your internet connection to whoever can connect." />
+                        <CheckBox IsChecked="{Binding InternetGateway}" IsEnabled="False"
+                                 Content="Internet gateway (TCP/IP over AX.25) — not implemented" />
+                        <TextBlock Classes="hint" Margin="24,0,0,4" Text="Reserved. No service carries IP over AX.25 yet; the setting is kept as written." />
 
                         <CheckBox IsChecked="{Binding WinlinkRms}" Content="Winlink RMS" />
                                                     <TextBlock Classes="hint" Margin="24,0,0,4" Text="Switches the gateway on. Packet peer-to-peer works with Winlink Express and Pat without a password; reaching the Winlink CMS needs the account's Winlink password and Winlink's authorisation." />
 
                         <StackPanel Margin="24,0,0,4" Spacing="3">
                             <TextBox Text="{Binding RmsAccessKey}" MaxWidth="360" HorizontalAlignment="Left"
-                                     PlaceholderText="Winlink access key" />
+                                     IsEnabled="False" PlaceholderText="Winlink API access key (not used)" />
                             <TextBlock Classes="hint" TextWrapping="Wrap"
-                                       Text="Issued by the Winlink Development Team for this software. Leave it empty until you have one: the RMS application prints the steps, and passes no mail without it." />
+                                       Text="Reserved. Nothing reads this today: the CMS login uses the account's Winlink password below, not an API key. Packet peer-to-peer mail needs neither." />
                         </StackPanel>
 
                         <StackPanel Margin="24,0,0,4" Spacing="3">
@@ -361,17 +362,20 @@
                                        Text="Cluster host and telnet port. The node logs in with its own callsign and keeps the connection open." />
                         </StackPanel>
 
-                        <CheckBox IsChecked="{Binding NodeMap}" Content="Node map registration" />
-                        <TextBlock Classes="hint" Margin="24,0,0,4" Text="Publishes this node's callsign, alias and locator to a public node map." />
+                        <CheckBox IsChecked="{Binding NodeMap}" IsEnabled="False"
+                                 Content="Node map registration (not implemented)" />
+                        <TextBlock Classes="hint" Margin="24,0,0,4" Text="Reserved. Nothing is published to a node map yet; the setting is kept as written." />
 
-                        <CheckBox IsChecked="{Binding Snmp}" Content="SNMP counters" />
-                        <TextBlock Classes="hint" Margin="24,0,0,4" Text="Offers traffic counters to a monitoring system. Read-only; nothing is changed remotely." />
+                        <CheckBox IsChecked="{Binding Snmp}" IsEnabled="False"
+                                 Content="SNMP counters (not implemented)" />
+                        <TextBlock Classes="hint" Margin="24,0,0,4" Text="Reserved. No SNMP agent is served yet; nothing is exposed or changed remotely." />
 
                         <CheckBox IsChecked="{Binding AxipUdp}" Content="AXIP/AXUDP tunnelling" />
                         <TextBlock Classes="hint" Margin="24,0,0,4" Text="Master switch for AXUDP ports. Add the link itself under Ports with Connection = Axudp, the peer's address and the UDP port both ends use. It is not a substitute for a radio link." />
 
-                        <CheckBox IsChecked="{Binding Telnet}" Content="Telnet server" />
-                        <TextBlock Classes="hint" Margin="24,0,0,4" Text="Accepts TCP logins from anywhere that can reach the port, so anyone who finds it can use the node." />
+                        <CheckBox IsChecked="{Binding Telnet}" IsEnabled="False"
+                                 Content="Telnet server (not implemented)" />
+                        <TextBlock Classes="hint" Margin="24,0,0,4" Text="Reserved. No telnet listener opens; the setting is kept as written. Winlink's own RMSTELNETPORT listener is separate and does work." />
 
                         <Separator />
                         <CheckBox IsChecked="{Binding NetRomOnHf}" Content="Run NET/ROM on HF ports" />

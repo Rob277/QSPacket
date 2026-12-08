@@ -471,6 +471,39 @@ public class ConfigParserTests
         Assert.False(config.AprsIsGateEnabled);
     }
 
+    /// <summary>
+    /// A reserved bridge must not look live just because the configuration
+    /// carries it. The value is kept and written back - an older configuration
+    /// loses nothing - but the node says at load time that nothing acts on it.
+    /// </summary>
+    [Theory]
+    [InlineData("APRSISGATE")]
+    [InlineData("INTERNETGATEWAY")]
+    [InlineData("NODEMAP")]
+    [InlineData("SNMP")]
+    [InlineData("TELNET")]
+    public void AReservedBridge_IsKept_ButWarnedAbout(string directive)
+    {
+        var config = _parser.Parse($"{directive}=1");
+
+        Assert.Contains(config.Diagnostics, d =>
+            d.Severity == DiagnosticSeverity.Warning && d.Message.Contains(directive));
+
+        Assert.Contains($"{directive}=1", _parser.Serialize(config));
+    }
+
+    /// <summary>
+    /// Switching a reserved bridge off is not worth a warning: there is nothing
+    /// to warn about when nothing was asked for.
+    /// </summary>
+    [Fact]
+    public void AReservedBridge_LeftOff_IsSilent()
+    {
+        var config = _parser.Parse("APRSISGATE=0");
+
+        Assert.DoesNotContain(config.Diagnostics, d => d.Message.Contains("APRSISGATE"));
+    }
+
     // --------------------------------------------------------------------- ports
 
     [Fact]

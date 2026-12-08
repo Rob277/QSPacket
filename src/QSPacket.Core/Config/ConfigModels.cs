@@ -266,10 +266,16 @@ public sealed class QspacketConfig
     // turns them on. This is the "pure RF by default" rule: a freshly installed
     // node is silent on the network until its operator decides otherwise.
 
-    /// <summary>APRS-IS internet gateway.</summary>
+    /// <summary>
+    /// APRS-IS internet gateway. Reserved: parsed and written back, but no
+    /// service reads it yet, and Setup shows it switched off.
+    /// </summary>
     public bool AprsIsGateEnabled { get; set; }
 
-    /// <summary>Generic internet gateway.</summary>
+    /// <summary>
+    /// Generic internet gateway. Reserved: parsed and written back, but no
+    /// service reads it yet.
+    /// </summary>
     public bool InternetGatewayEnabled { get; set; }
 
     /// <summary>Winlink RMS gateway. Requires Winlink registration.</summary>
@@ -279,10 +285,9 @@ public sealed class QspacketConfig
     public bool DxClusterEnabled { get; set; }
 
     /// <summary>
-    /// Winlink CMS access key, issued to this software by the Winlink team.
-    /// Empty until the sysop obtains one: without it the node can neither read
-    /// the gateway list nor sign in to the CMS, so the RMS application says so
-    /// rather than pretending to be a gateway.
+    /// Winlink API access key, kept for compatibility with configurations that
+    /// already carry one. Nothing reads it: signing in to the CMS uses the
+    /// gateway account's password (<see cref="CmsPassword"/>), not an API key.
     /// </summary>
     public string RmsAccessKey { get; set; } = "";
 
@@ -396,16 +401,22 @@ public sealed class QspacketConfig
     /// <summary>The cluster's telnet port. 7373 is the usual DXSpider/AR-Cluster one.</summary>
     public int DxClusterPort { get; set; } = 7373;
 
-    /// <summary>Node map registration (nodemap.g8bpq.net and similar).</summary>
+    /// <summary>
+    /// Node map registration (nodemap.g8bpq.net and similar). Reserved: parsed
+    /// and written back, but no service reads it yet.
+    /// </summary>
     public bool NodeMapEnabled { get; set; }
 
-    /// <summary>SNMP counters.</summary>
+    /// <summary>SNMP counters. Reserved: parsed and written back, not served.</summary>
     public bool SnmpEnabled { get; set; }
 
     /// <summary>AXIP/AXUDP tunnels.</summary>
     public bool AxipUdpEnabled { get; set; }
 
-    /// <summary>Telnet server for sysop access.</summary>
+    /// <summary>
+    /// Telnet server for sysop access. Reserved: parsed and written back, but no
+    /// listener reads it yet.
+    /// </summary>
     public bool TelnetEnabled { get; set; }
 
     // ------------------------------------------------------ NET/ROM behaviour

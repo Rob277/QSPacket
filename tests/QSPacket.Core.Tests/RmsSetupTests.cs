@@ -4,9 +4,9 @@ using Xunit;
 namespace QSPacket.Core.Tests;
 
 /// <summary>
-/// RMS cannot pass mail without a Winlink access key, so what it says instead
-/// has to be exact: the steps an operator follows, and an honest statement of
-/// what is still missing.
+/// The CMS login needs the gateway account's Winlink password, so what the
+/// application says has to be exact: the steps an operator follows, what the
+/// packet gateway can already do without one, and what is still missing.
 /// </summary>
 public sealed class RmsSetupTests
 {

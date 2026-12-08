@@ -259,6 +259,72 @@ public class NodeCommandServerTests : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Typed inside the application TEST is one token, not the second word of
+    /// "RMS TEST". The help text promises it dials, so it must dial either way.
+    /// </summary>
+    [Fact]
+    public async Task TestInsideTheRmsApplication_DialsTheGateway()
+    {
+        _config.Applications.Add(new ApplicationConfig
+        {
+            ApplNum = 6, Callsign = "GB7TST-10", Alias = "RMS",
+        });
+
+        await ConnectStationAsync();
+
+        string directory =
+            Path.Combine(Path.GetTempPath(), "qspacket-rmstest-in-" + Guid.NewGuid().ToString("N"));
+
+        Directory.CreateDirectory(directory);
+
+        try
+        {
+            var store = new BbsStore(Path.Combine(directory, "bbs.json"), "GB7TST-10");
+            await store.LoadAsync();
+
+            _server!.Rms = new RmsService(
+                store, "GB7TST-10", () => ["Winlink RMS gateway for GB7TST-10."]);
+
+            string entry = await SendAsync("RMS");
+            Assert.Contains("*** RMS at GB7TST-10 ***", entry);
+
+            string reply = await SendAsync("TEST", settleMs: 8000);
+
+            Assert.Contains("Dialling GB7TST-10 over loopback", reply);
+            Assert.Contains("Result: PASS", reply);
+        }
+        finally
+        {
+            try { Directory.Delete(directory, recursive: true); } catch { /* best effort */ }
+        }
+    }
+
+    /// <summary>
+    /// Readiness follows the CMS password, not the Winlink API access key: the
+    /// key is not a credential the CMS accepts.
+    /// </summary>
+    [Fact]
+    public async Task TheRmsPage_ReadsTheCmsPassword_NotTheAccessKey()
+    {
+        _config.Applications.Add(new ApplicationConfig
+        {
+            ApplNum = 9, Callsign = "GB7TST-10", Alias = "RMS",
+        });
+        _config.WinlinkRmsEnabled = true;
+        _config.RmsAccessKey = "APIKEY";
+
+        await ConnectStationAsync();
+
+        string without = await SendAsync("RMS");
+        Assert.Contains("CMS password: not set", without);
+
+        _config.CmsPassword = "secret";
+
+        string with = await SendAsync("RMS");
+        Assert.Contains("CMS password: present", with);
+    }
+
     // --------------------------------------------------- internet applications
 
     private const string WeatherJson = """

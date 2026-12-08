@@ -304,22 +304,22 @@
                                TextWrapping="Wrap" />
 
                     <StackPanel Spacing="8">
-                        <CheckBox IsChecked="{Binding AprsIsGate}"
-                                  Content="APRS-IS gateway — pass APRS traffic to the internet" />
-                        <CheckBox IsChecked="{Binding InternetGateway}"
-                                  Content="Internet gateway — TCP/IP over AX.25" />
+                        <CheckBox IsChecked="{Binding AprsIsGate}" IsEnabled="False"
+                                  Content="APRS-IS gateway — not implemented yet" />
+                        <CheckBox IsChecked="{Binding InternetGateway}" IsEnabled="False"
+                                  Content="Internet gateway — TCP/IP over AX.25, not implemented yet" />
                         <CheckBox IsChecked="{Binding WinlinkRms}"
                                   Content="Winlink RMS — radio email gateway (requires Winlink registration)" />
                         <CheckBox IsChecked="{Binding DxCluster}"
                                   Content="DX cluster — connect to a spotting network" />
-                        <CheckBox IsChecked="{Binding NodeMap}"
-                                  Content="Node map — publish this node to a public map" />
-                        <CheckBox IsChecked="{Binding Snmp}"
-                                  Content="SNMP — expose counters to network monitoring" />
+                        <CheckBox IsChecked="{Binding NodeMap}" IsEnabled="False"
+                                  Content="Node map — not implemented yet" />
+                        <CheckBox IsChecked="{Binding Snmp}" IsEnabled="False"
+                                  Content="SNMP — not implemented yet" />
                         <CheckBox IsChecked="{Binding AxipUdp}"
                                   Content="AXIP/AXUDP — master switch for AX.25-over-IP ports" />
-                        <CheckBox IsChecked="{Binding Telnet}"
-                                  Content="Telnet server — remote sysop access" />
+                        <CheckBox IsChecked="{Binding Telnet}" IsEnabled="False"
+                                  Content="Telnet server — not implemented yet" />
                     </StackPanel>
 
                     <Separator />
@@ -439,11 +439,11 @@
                             <TextBlock FontSize="12" TextWrapping="Wrap"
                                        Foreground="{DynamicResource WarnBrush}"
                                        IsVisible="{Binding AprsIsGate}"
-                                       Text="APRS-IS gateway is ON." />
+                                       Text="APRS-IS gateway is set in the configuration (not implemented)." />
                             <TextBlock FontSize="12" TextWrapping="Wrap"
                                        Foreground="{DynamicResource WarnBrush}"
                                        IsVisible="{Binding InternetGateway}"
-                                       Text="Internet gateway is ON." />
+                                       Text="Internet gateway is set in the configuration (not implemented)." />
                             <TextBlock FontSize="12" TextWrapping="Wrap"
                                        Foreground="{DynamicResource WarnBrush}"
                                        IsVisible="{Binding AxipUdp}"
