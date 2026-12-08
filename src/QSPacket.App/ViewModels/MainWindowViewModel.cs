@@ -1008,6 +1008,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             AppendLine(ConsoleLineKind.Info,
                 $"Telnet console open on {bind}:{_telnetConsole.Port}; callers log in with a callsign, " +
                 "and sysop commands still need PASSWORD.");
+
+            // A console caller is not licence-checked: there is no AX.25 port to
+            // check against. On loopback that is the sysop's own machine; on any
+            // other address it is an open door, and the log has to say so.
+            if (!bind.Equals(IPAddress.Loopback) && !bind.Equals(IPAddress.IPv6Loopback))
+            {
+                AppendLine(ConsoleLineKind.Warning,
+                    $"Telnet console is reachable from the network on {bind}: callers are not " +
+                    "licence-checked and can read the node's tables. Only sysop commands need PASSWORD.");
+            }
         }
         catch (Exception ex) when (ex is SocketException or ArgumentException)
         {

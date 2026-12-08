@@ -125,7 +125,7 @@ public sealed partial class NodeCommandServer
                 "NETLOG" => "  L list bulletins, R <n> read one, BYE",
                 "WX" => "  WX weather here, WX <grid> elsewhere, H this help, BYE leaves",
                 "PROP" => "  PROP current HF conditions, R refresh, BYE leaves",
-                "DX" => "  DX latest spots, F <band|call> filter, F alone clears it, BYE leaves",
+                "DX" => "  DX latest spots, POST <khz> <call> <comment> posts one, F <band|call> filter, BYE leaves",
                 "RMS" => "  T status, TEST dials the gateway over loopback, BYE leaves",
                 _ => "  H this help, BYE leaves",
             });
@@ -278,16 +278,30 @@ public sealed partial class NodeCommandServer
     }
 
     /// <summary>
-    /// The spots the cluster has sent. Nothing is fetched here: the feed runs in
-    /// the background, so a station reading DX costs no air time on the internet.
+    /// The spots the cluster has sent, and posting one of your own. Reading
+    /// costs no air time on the internet because the feed runs in the background;
+    /// posting writes through that same live connection, which is the only
+    /// submission path a DX cluster offers.
     /// </summary>
     private void AppDx(StationContext context, string[] parts)
     {
-        string command = parts.Length > 0 ? parts[0].ToUpperInvariant() : "DX";
+        // "DX POST ..." at the node prompt arrives with the alias in front;
+        // inside the application the same words start at parts[0].
+        string[] args = parts.Length > 0 && parts[0].Equals("DX", StringComparison.OrdinalIgnoreCase)
+            ? parts[1..]
+            : parts;
+
+        string command = args.Length > 0 ? args[0].ToUpperInvariant() : "DX";
+
+        if (command is "POST" or "SPOT")
+        {
+            AppDxPost(context, args);
+            return;
+        }
 
         if (command is "F" or "FILTER")
         {
-            context.DxFilter = parts.Length > 1 ? parts[1].ToUpperInvariant() : "";
+            context.DxFilter = args.Length > 1 ? args[1].ToUpperInvariant() : "";
 
             Send(context, context.DxFilter.Length == 0
                 ? "Filter cleared."
@@ -315,6 +329,54 @@ public sealed partial class NodeCommandServer
         }
 
         foreach (var spot in spots.Take(15)) Send(context, spot.Format());
+    }
+
+    /// <summary>
+    /// Posts a spot the station heard. Validation happens in the cluster
+    /// service so the app and any future caller refuse the same things.
+    /// </summary>
+    private void AppDxPost(StationContext context, string[] parts)
+    {
+        if (Dx is null)
+        {
+            Send(context, "The DX cluster feed is not running, so there is nowhere to post.");
+            return;
+        }
+
+        if (parts.Length < 4 ||
+            !double.TryParse(parts[1], System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out double khz))
+        {
+            Send(context, "Usage: POST <frequency in kHz> <callsign> <comment>");
+            Send(context, "Example: POST 14025.0 K1ABC Strong into New England");
+            return;
+        }
+
+        string call = parts[2].ToUpperInvariant();
+        string comment = string.Join(' ', parts.Skip(3));
+
+        if (context.Busy)
+        {
+            Send(context, "Still waiting for the last request.");
+            return;
+        }
+
+        context.Busy = true;
+        _ = SendDxPostAsync(context, call, khz, comment);
+    }
+
+    private async Task SendDxPostAsync(
+        StationContext context, string call, double khz, string comment)
+    {
+        try
+        {
+            Send(context, await Dx!.SendSpotAsync(call, khz, comment).ConfigureAwait(false));
+        }
+        finally
+        {
+            context.Busy = false;
+            SendPrompt(context);
+        }
     }
 
     /// <summary>
@@ -449,17 +511,27 @@ public sealed partial class NodeCommandServer
     private void SendWhoPage(StationContext context)
     {
         var users = _runtime.Users;
+        var console = ConsoleStations();
 
-        if (users.Count == 0)
+        if (users.Count == 0 && console.Count == 0)
         {
             Send(context, "Nobody else is connected.");
             return;
         }
 
-        Send(context, "Callsign     Port  Mode      Connected");
+        Send(context, "Callsign     Port    Mode      Connected");
         foreach (var user in users)
         {
-            Send(context, $"{user.Call,-12} {user.Port,-5} {user.Mode,-9} {user.ConnectedAt.LocalDateTime:HH:mm:ss}");
+            Send(context, $"{user.Call,-12} {user.Port,-7} {user.Mode,-9} {user.ConnectedAt.LocalDateTime:HH:mm:ss}");
+        }
+
+        // Console callers have a callsign and a port, but no AX.25 session, so
+        // NodeRuntime cannot list them. Leaving them out would tell a station
+        // nobody is here while somebody is sitting at the prompt.
+        foreach (var station in console)
+        {
+            Send(context, $"{station.Callsign,-12} {"telnet",-7} {"console",-9} " +
+                          $"{station.ConnectedAt.LocalDateTime:HH:mm:ss}");
         }
     }
 
@@ -490,7 +562,7 @@ public sealed partial class NodeCommandServer
 
         Send(context, $"Uptime    : {FormatUptime(stats.Uptime)}");
         Send(context, $"Ports     : {_runtime.Ports.Count(p => p.IsActive)} of {_runtime.Ports.Count} up");
-        Send(context, $"Stations  : {_runtime.Users.Count}");
+        Send(context, $"Stations  : {_runtime.Users.Count + ConsoleStations().Count}");
         Send(context, $"Links     : {_runtime.Links.Count}");
         Send(context, $"Frames TX : {stats.TotalFramesTx}");
         Send(context, $"Frames RX : {stats.TotalFramesRx}");

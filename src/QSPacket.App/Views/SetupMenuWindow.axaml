@@ -363,7 +363,7 @@
                         </StackPanel>
 
                         <CheckBox IsChecked="{Binding DxCluster}" Content="DX cluster" />
-                        <TextBlock Classes="hint" Margin="24,0,0,4" Text="Connects stations to a DX cluster, so they can read and post spots." />
+                        <TextBlock Classes="hint" Margin="24,0,0,4" Text="Connects stations to a DX cluster so they can read spots, and post one with DX POST &lt;khz&gt; &lt;call&gt; &lt;comment&gt;." />
 
                         <StackPanel Margin="24,0,0,4" Spacing="3">
                             <TextBox Text="{Binding DxClusterHost}" MaxWidth="260" HorizontalAlignment="Left"

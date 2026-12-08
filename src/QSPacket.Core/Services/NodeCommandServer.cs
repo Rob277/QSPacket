@@ -252,6 +252,9 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
         /// </summary>
         public Action<string>? TextSink { get; set; }
 
+        /// <summary>When the station arrived, for the station tables.</summary>
+        public DateTimeOffset ConnectedAt { get; init; } = DateTimeOffset.UtcNow;
+
 
     }
 
@@ -1211,17 +1214,25 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
     private void SendUsers(StationContext context)
     {
         var users = _runtime.Users;
-        if (users.Count == 0)
+        var console = ConsoleStations();
+
+        if (users.Count == 0 && console.Count == 0)
         {
             Send(context, "No users are connected.");
             SendPrompt(context);
             return;
         }
 
-        Send(context, "Callsign     Port  Mode      Role    Connected");
+        Send(context, "Callsign     Port    Mode      Role    Connected");
         foreach (var u in users)
         {
-            Send(context, $"{u.Call,-12} {u.Port,-5} {u.Mode,-9} {u.Role,-7} {u.ConnectedAt.LocalDateTime:HH:mm:ss}");
+            Send(context, $"{u.Call,-12} {u.Port,-7} {u.Mode,-9} {u.Role,-7} {u.ConnectedAt.LocalDateTime:HH:mm:ss}");
+        }
+
+        foreach (var station in console)
+        {
+            Send(context, $"{station.Callsign,-12} {"telnet",-7} {"console",-9} {"user",-7} " +
+                          $"{station.ConnectedAt.LocalDateTime:HH:mm:ss}");
         }
 
         SendPrompt(context);
@@ -1233,7 +1244,7 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
 
         Send(context, $"Uptime    : {FormatUptime(stats.Uptime)}");
         Send(context, $"Ports     : {_runtime.Ports.Count(p => p.IsActive)} of {_runtime.Ports.Count} up");
-        Send(context, $"Users     : {_runtime.Users.Count}");
+        Send(context, $"Users     : {_runtime.Users.Count + ConsoleStations().Count}");
         Send(context, $"Links     : {_runtime.Links.Count}");
         Send(context, $"Frames TX : {stats.TotalFramesTx}");
         Send(context, $"Frames RX : {stats.TotalFramesRx}");
@@ -1778,6 +1789,16 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
         }
 
         _sessions.SendRaw(member.PortNum, member.Callsign, line + "\r");
+    }
+
+    /// <summary>
+    /// Callers at the telnet console. They are not AX.25 sessions, so nothing in
+    /// NodeRuntime lists them: a station table that ignored them would say
+    /// nobody is here while somebody is sitting at the prompt.
+    /// </summary>
+    private List<StationContext> ConsoleStations()
+    {
+        lock (_gate) return _stations.Values.Where(station => station.TextSink is not null).ToList();
     }
 
     private StationContext? FindContext(string callsign)

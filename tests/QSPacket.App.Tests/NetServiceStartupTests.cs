@@ -78,6 +78,31 @@ public class NetServiceStartupTests
         Assert.Contains("QSPacket node console", greeting);
     }
 
+    /// <summary>
+    /// A console has no AX.25 port to check a licence against, so exposing it
+    /// beyond loopback has to be said out loud rather than left to be found.
+    /// </summary>
+    [Fact]
+    public async Task AConsoleReachableFromTheNetwork_WarnsThatCallersAreNotChecked()
+    {
+        int port = FreeTcpPort();
+
+        await using var main = new MainWindowViewModel
+        {
+            ConfigPath = WriteConfig(config =>
+            {
+                config.TelnetEnabled = true;
+                config.TelnetPort = port;
+                config.TelnetBind = "0.0.0.0";
+            }),
+        };
+
+        await main.StartAsync();
+
+        Assert.Contains("reachable from the network", main.OutputText);
+        Assert.Contains("not licence-checked", main.OutputText);
+    }
+
     [Fact]
     public async Task ASwitchedOnTelnetConsoleWithNoPort_SaysWhyItDidNotStart()
     {

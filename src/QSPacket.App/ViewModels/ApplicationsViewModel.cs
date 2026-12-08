@@ -356,8 +356,9 @@ public sealed partial class ApplicationTabViewModel : ObservableObject
             if (Slot.Alias.Equals("RMS", StringComparison.OrdinalIgnoreCase))
                 return "Packet (peer-to-peer) B2F works now: Winlink Express, Pat and Paclink can dial this " +
                        "callsign and exchange mail with the node, attachments included. Reaching the Winlink " +
-                       "CMS needs an access key from the Winlink Development Team (Setup → Network) and " +
-                       "authorisation for the gateway call; until then internet mail is held here.";
+                       "CMS needs the gateway account's Winlink password (CMSPASSWORD), a poll interval " +
+                       "(CMSPOLL), and Winlink's authorisation for the call; until then internet mail is " +
+                       "held here. The API access key is a different thing and signs nothing in.";
 
             return $"Nothing to set for {Slot.Alias.ToUpperInvariant()} yet. When a service runs behind " +
                    "this alias, its own settings belong here.";

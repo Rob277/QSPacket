@@ -72,6 +72,15 @@ public sealed class DxClusterService : IAsyncDisposable
     private CancellationTokenSource? _cts;
     private Task? _loop;
 
+    /// <summary>
+    /// The live connection's writer, or null when the feed is down. A spot is
+    /// posted through the same socket the spots arrive on, which is what the
+    /// cluster expects: there is no separate submission channel.
+    /// </summary>
+    private StreamWriter? _writer;
+
+    private readonly SemaphoreSlim _writeGate = new(1, 1);
+
     public DxClusterService(string host, int port, string login, Func<DateTimeOffset>? clock = null)
     {
         _host = host ?? throw new ArgumentNullException(nameof(host));
@@ -126,6 +135,63 @@ public sealed class DxClusterService : IAsyncDisposable
     }
 
     /// <summary>
+    /// Posts a spot through the live connection.
+    /// <para>
+    /// The cluster decides whether it is acceptable; this only refuses what it
+    /// cannot even send - a malformed callsign, an impossible frequency, an
+    /// empty or control-laden comment - and says why. A refusal from the server
+    /// arrives as ordinary text on the feed, so nothing here pretends to know
+    /// the spot was accepted further than the socket.
+    /// </para>
+    /// </summary>
+    /// <returns>One sentence for the station: what happened, or why not.</returns>
+    public async Task<string> SendSpotAsync(
+        string dxCall, double frequencyKhz, string comment, CancellationToken cancellationToken = default)
+    {
+        string call = (dxCall ?? "").Trim().ToUpperInvariant();
+
+        if (call.Length is < 3 or > 12 ||
+            !call.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '/'))
+            return $"'{dxCall}' is not a callsign.";
+
+        if (frequencyKhz is < 1 or > 99999)
+            return $"{frequencyKhz:0.0} kHz is not a frequency.";
+
+        string text = new((comment ?? "").Where(c => !char.IsControl(c)).ToArray());
+        text = text.Trim();
+
+        if (text.Length == 0)
+            return "A spot needs a comment: the cluster rejects an empty one.";
+
+        if (text.Length > 100) text = text[..100];
+
+        StreamWriter? writer = _writer;
+
+        if (writer is null || !IsConnected)
+            return "The DX cluster feed is not connected, so nothing was posted.";
+
+        await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            await writer.WriteLineAsync(
+                $"DX {frequencyKhz:0.0} {call} {text}").ConfigureAwait(false);
+            await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or SocketException)
+        {
+            LastError = ex.Message;
+            return $"The cluster connection dropped before the spot was sent: {ex.Message}";
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
+
+        return $"Posted {call} on {frequencyKhz:0.0} kHz.";
+    }
+
+    /// <summary>
     /// One cluster line into a spot, or null for anything else. Cluster banners,
     /// prompts and talk between operators are not spots and are dropped.
     /// </summary>
@@ -164,6 +230,8 @@ public sealed class DxClusterService : IAsyncDisposable
                 // what should appear in the spotter list.
                 if (_login.Length > 0) await writer.WriteLineAsync(_login).ConfigureAwait(false);
 
+                _writer = writer;
+
                 while (!cancellationToken.IsCancellationRequested)
                 {
                     string? line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
@@ -185,6 +253,11 @@ public sealed class DxClusterService : IAsyncDisposable
             {
                 Status = "offline";
                 LastError = ex.Message;
+            }
+            finally
+            {
+                // A writer from a dead socket must never be used to post.
+                _writer = null;
             }
 
             try
@@ -219,5 +292,7 @@ public sealed class DxClusterService : IAsyncDisposable
         _cts.Dispose();
         _cts = null;
         _loop = null;
+        _writer = null;
+        _writeGate.Dispose();
     }
 }

@@ -514,6 +514,47 @@ public class NodeCommandServerTests : IAsyncDisposable
         Assert.Empty(_server.Chat.Members);
     }
 
+    /// <summary>
+    /// A console caller has a callsign but no AX.25 session, so nothing in the
+    /// node's own user table knows about it. The station tables must still show
+    /// it, or WHO says nobody is here while somebody is at the prompt.
+    /// </summary>
+    [Fact]
+    public async Task AConsoleCaller_AppearsInTheStationTables()
+    {
+        _config.Applications.Add(new ApplicationConfig
+        {
+            ApplNum = 5, Alias = "WHO", Callsign = "GB7TST-5", AnswersOnSsid = false,
+        });
+
+        await ConnectStationAsync();
+
+        var written = new List<string>();
+
+        _server!.AttachTextStation(20_002, "N0CALL", text => written.Add(text));
+
+        // WHO is an application slot: the page is what a station dialling it reads.
+        written.Clear();
+        _server.ReceiveText(20_002, "N0CALL", "WHO\r");
+
+        string who = string.Concat(written);
+
+        Assert.Contains("N0CALL", who);
+        Assert.Contains("telnet", who);
+
+        written.Clear();
+        _server.ReceiveText(20_002, "N0CALL", "BYE\r");
+        _server.ReceiveText(20_002, "N0CALL", "U\r");
+
+        Assert.Contains("N0CALL", string.Concat(written));
+
+        written.Clear();
+        _server.ReceiveText(20_002, "N0CALL", "S\r");
+
+        // The RF station from ConnectStationAsync plus this console caller.
+        Assert.Contains("Users     : 2", string.Concat(written));
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (_server is not null) await _server.DisposeAsync();
