@@ -710,6 +710,14 @@ public sealed class NetRomService : IAsyncDisposable
 
         var entries = BuildAdvertisementEntries(config);
 
+        // A withdrawal must reach every neighbour exactly once per round, so
+        // the set is drained lazily: the first neighbour that is actually sent
+        // to drains it, and every later neighbour sees the same snapshot.
+        var withdrawn = new Lazy<IReadOnlyList<Callsign>>(() =>
+        {
+            lock (_gate) return _table.DrainRecentlyWithdrawn();
+        });
+
         IReadOnlyList<byte[]> frames = config.NetRomNodesPacLen is { } maxBytes
             ? NodesBroadcastBuilder.Build(config.NodeAlias, entries, maxBytes)
             : NodesBroadcastBuilder.Build(config.NodeAlias, entries);
@@ -747,7 +755,8 @@ public sealed class NetRomService : IAsyncDisposable
             // interlink rather than inside the NODES broadcast, so a neighbour
             // that speaks INP3 learns our measured times from here.
             if (_inp3 is not null)
-                await SendRifsAsync(myCall, port, cancellationToken).ConfigureAwait(false);
+                await SendRifsAsync(myCall, port, () => withdrawn.Value, cancellationToken)
+                    .ConfigureAwait(false);
 
             LastBroadcastAt = DateTimeOffset.UtcNow;
         }
@@ -885,14 +894,21 @@ public sealed class NetRomService : IAsyncDisposable
 
     /// <summary>
     /// Sends this node's INP3 routing information to every neighbour reachable
-    /// on a port, one RIF each, over the same interlink the probes use.
+    /// on a port, one RIF each, over that neighbour's interlink session.
     /// <para>
-    /// A RIF is per-neighbour because the table builds it with the neighbour
-    /// held out of its own advertisement; sending one broadcast instead would
-    /// tell a neighbour it can reach a destination through itself.
+    /// A RIF is deliberately not a NODES-style broadcast. The INP3 design has
+    /// neighbours exchange routing information as numbered I-frames in the
+    /// connected state, and the library's own contract says the host wraps the
+    /// result in a PID-0xCF I-frame on the neighbour's interlink. That also
+    /// keeps the poison reverse honest: each neighbour gets an advertisement
+    /// built with itself held out of it.
     /// </para>
     /// </summary>
-    private async Task SendRifsAsync(Callsign myCall, PortConfig port, CancellationToken cancellationToken)
+    private async Task SendRifsAsync(
+        Callsign myCall,
+        PortConfig port,
+        Func<IReadOnlyList<Callsign>> withdrawn,
+        CancellationToken cancellationToken)
     {
         if (_sessions is null) return;
 
@@ -908,11 +924,16 @@ public sealed class NetRomService : IAsyncDisposable
                 .ToList();
         }
 
+        if (neighbours.Count == 0) return;
+
+        // Drained once for the whole fan-out, then handed to every neighbour.
+        var gone = withdrawn();
+
         foreach (var neighbour in neighbours)
         {
             if (neighbour.Equals(myCall)) continue;
 
-            var packet = BuildRifFor(neighbour);
+            var packet = BuildRifFor(neighbour, gone);
             if (packet is null) continue;
 
             try
@@ -934,12 +955,12 @@ public sealed class NetRomService : IAsyncDisposable
     /// Builds the RIF datagram this node would send to a neighbour. Exposed so
     /// the advertisement can be inspected without transmitting it.
     /// </summary>
-    public NetRomPacket? BuildRifFor(Callsign neighbour)
+    public NetRomPacket? BuildRifFor(Callsign neighbour, IReadOnlyCollection<Callsign>? withdrawn = null)
     {
         if (_localCall is null || _inp3 is null) return null;
 
         Inp3Rif rif;
-        lock (_gate) rif = _table.BuildRif(_localCall.Value, neighbour, []);
+        lock (_gate) rif = _table.BuildRif(_localCall.Value, neighbour, withdrawn ?? []);
 
         // The transport header for a level-3 datagram is taken from the
         // library's own L3 probe rather than assembled here, so the opcode and

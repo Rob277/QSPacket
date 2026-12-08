@@ -122,6 +122,28 @@ public sealed class NetRomInp3Tests
         Assert.Contains(parsed!.Rips, r => r.Destination.ToString() == "GB7TST");
     }
 
+    /// <summary>
+    /// A route we have lost must be advertised as gone, or a neighbour keeps
+    /// sending traffic to a destination we can no longer reach until its own
+    /// route times out.
+    /// </summary>
+    [Fact]
+    public async Task AWithdrawnDestination_IsAdvertisedAsAHorizon()
+    {
+        _config.Inp3Enabled = true;
+
+        await using var service = BuildService();
+
+        var packet = service.BuildRifFor(
+            Callsign.Parse("GB7RMN"), [Callsign.Parse("GB7GON")]);
+
+        Assert.NotNull(packet);
+        Assert.True(Inp3Rif.TryParse(packet!.Payload.Span, out var parsed));
+
+        var horizon = Assert.Single(parsed!.Rips, r => r.Destination.ToString() == "GB7GON");
+        Assert.True(horizon.IsHorizon);
+    }
+
     [Fact]
     public void AConfigThatSaysInp3_SurvivesARoundTrip()
     {
