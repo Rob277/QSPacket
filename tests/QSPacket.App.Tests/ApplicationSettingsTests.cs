@@ -1,0 +1,203 @@
+using QSPacket.App.ViewModels;
+using QSPacket.Core.Config;
+using Xunit;
+
+namespace QSPacket.App.Tests;
+
+/// <summary>
+/// The settings panels in the Applications window: each application's own
+/// settings can be changed there and land in the configuration, without anyone
+/// editing a file.
+/// </summary>
+public class ApplicationSettingsTests
+{
+    private static (ApplicationsViewModel Window, MainWindowViewModel Main) Open(string nodeCall = "GB7TST")
+    {
+        string path = Path.Combine(
+            Path.GetTempPath(), "qspacket-appsettings-" + Guid.NewGuid().ToString("N"), "qspacket.cfg");
+
+        var main = new MainWindowViewModel { ConfigPath = path };
+        main.Config.NodeCall = nodeCall;
+
+        return (new ApplicationsViewModel(main), main);
+    }
+
+    private static ApplicationTabViewModel Tab(ApplicationsViewModel window, string alias) =>
+        window.Tabs.Single(t => t.Alias == alias);
+
+    [Fact]
+    public void EachApplicationHasItsOwnSettingsObject()
+    {
+        var (window, _) = Open();
+
+        Assert.IsType<InfoPageSettings>(Tab(window, "INFO").Settings);
+        Assert.IsType<BbsSettings>(Tab(window, "BBS").Settings);
+        Assert.IsType<DxSettings>(Tab(window, "DX").Settings);
+        Assert.IsType<RmsSettings>(Tab(window, "RMS").Settings);
+        Assert.IsType<WeatherSettings>(Tab(window, "WX").Settings);
+        Assert.IsType<PropagationSettings>(Tab(window, "PROP").Settings);
+
+        // No tab is left with a placeholder: every one has a settings object,
+        // and the ones with nothing to set say so.
+        Assert.All(window.Tabs, tab => Assert.NotNull(tab.Settings));
+        Assert.Equal("Nothing to set", Tab(window, "WHO").Summary);
+    }
+
+    [Fact]
+    public async Task TheDxFeedIsEditedInTheDxTabAndReachesTheConfig()
+    {
+        var (window, main) = Open();
+        var dx = Assert.IsType<DxSettings>(Tab(window, "DX").Settings);
+
+        Tab(window, "DX").IsOn = true;
+        dx.Enabled = true;
+        dx.Host = "  dxc.example.org ";
+        dx.Port = "7300";
+
+        window.Apply();
+        await main.SaveConfigAsync();
+
+        Assert.True(main.Config.DxClusterEnabled);
+        Assert.Equal("dxc.example.org", main.Config.DxClusterHost);
+        Assert.Equal(7300, main.Config.DxClusterPort);
+    }
+
+    [Fact]
+    public async Task TheGatewayIsEditedInTheRmsTabAndReachesTheConfig()
+    {
+        var (window, main) = Open();
+        var rms = Assert.IsType<RmsSettings>(Tab(window, "RMS").Settings);
+
+        Tab(window, "RMS").IsOn = true;
+        rms.Enabled = true;
+        rms.CmsPassword = "secret";
+        rms.CmsPollMinutes = "15";
+
+        window.Apply();
+        await main.SaveConfigAsync();
+
+        Assert.True(main.Config.WinlinkRmsEnabled);
+        Assert.Equal("secret", main.Config.CmsPassword);
+        Assert.Equal(15, main.Config.CmsPollMinutes);
+
+        // A poll interval out of range is refused rather than written as junk.
+        rms.CmsPollMinutes = "99999";
+        window.Apply();
+        Assert.Equal(0, main.Config.CmsPollMinutes);
+    }
+
+    [Fact]
+    public async Task ForwardingPeersAreAddedAndRemovedInTheMailboxTab()
+    {
+        var (window, main) = Open();
+        var bbs = Assert.IsType<BbsSettings>(Tab(window, "BBS").Settings);
+        Tab(window, "BBS").IsOn = true;
+
+        bbs.NewPeerCall = "gb7xyz";
+        bbs.NewPeerPersonal = true;
+        bbs.AddPeer();
+
+        // The new-peer row is cleared, so the next one starts blank.
+        Assert.Equal("", bbs.NewPeerCall);
+        Assert.Single(bbs.Peers);
+
+        // The same peer twice would forward twice and make FWDDROP ambiguous.
+        bbs.NewPeerCall = "GB7XYZ";
+        bbs.AddPeer();
+        Assert.Single(bbs.Peers);
+
+        bbs.NewPeerCall = "GB7ABC";
+        bbs.AddPeer();
+        Assert.Equal(2, bbs.Peers.Count);
+
+        bbs.RemovePeer(bbs.Peers[0]);
+
+        window.Apply();
+        await main.SaveConfigAsync();
+
+        Assert.Single(main.Config.ForwardPeers);
+        Assert.Equal("GB7ABC", main.Config.ForwardPeers[0].Callsign);
+    }
+
+    [Fact]
+    public async Task TheInfoPageIsWrittenBesideTheConfigAndRemovedWhenCleared()
+    {
+        var (window, main) = Open();
+        string infoPath = window.InfoPagePath;
+
+        // The page is written by the window itself, beside the saved
+        // configuration; it is not a node restart, so no reload is needed.
+        Tab(window, "INFO").IsOn = true;
+        window.InfoPage.Text = "Open 24 hours\r\nGB7TST";
+
+        window.Apply();
+        await window.SaveForTestAsync();
+
+        Assert.True(File.Exists(infoPath));
+        Assert.Contains("Open 24 hours", File.ReadAllText(infoPath));
+
+        // Clearing every line means there is no page; the file goes rather than
+        // being left empty and claiming otherwise.
+        window.InfoPage.Text = "   \r\n";
+        window.Apply();
+        await window.SaveForTestAsync();
+
+        Assert.False(File.Exists(infoPath));
+
+        Directory.Delete(Path.GetDirectoryName(infoPath)!, recursive: true);
+    }
+
+    [Fact]
+    public void ASwitchedOffApplicationWritesNoSettings()
+    {
+        var (window, main) = Open();
+        var dx = Assert.IsType<DxSettings>(Tab(window, "DX").Settings);
+
+        // Stored but not switched on: the panel must not change the node.
+        dx.Enabled = true;
+        dx.Host = "changed.example.org";
+
+        window.Apply();
+
+        Assert.False(main.Config.DxClusterEnabled);
+        Assert.NotEqual("changed.example.org", main.Config.DxClusterHost);
+    }
+
+    [Fact]
+    public void TheWeatherPanelPointsAtSetupOnlyWhileThereIsNoLocator()
+    {
+        var (window, main) = Open();
+        var wx = Assert.IsType<WeatherSettings>(Tab(window, "WX").Settings);
+
+        Assert.False(wx.HasLocator);
+
+        // With no locator the panel offers the button that opens the Setup tab
+        // holding it, rather than describing where to go.
+        Assert.True(Tab(window, "WX").ShowsSetupLink);
+
+        main.Config.Locator = "IO91WM";
+        window.BindSettings();
+
+        Assert.True(wx.HasLocator);
+        Assert.Contains("IO91WM", wx.Note);
+
+        // The button that sends the sysop to Setup is only offered when the
+        // setting it depends on is actually missing.
+        Assert.False(Tab(window, "WX").ShowsSetupLink);
+    }
+
+    [Fact]
+    public void AConfigChangeIsReadBackIntoThePanels()
+    {
+        var (window, main) = Open();
+        var dx = Assert.IsType<DxSettings>(Tab(window, "DX").Settings);
+
+        main.Config.DxClusterEnabled = true;
+        main.Config.DxClusterHost = "from-file.example.org";
+
+        window.BindSettings();
+
+        Assert.True(dx.Enabled);
+        Assert.Equal("from-file.example.org", dx.Host);
+    }
+}

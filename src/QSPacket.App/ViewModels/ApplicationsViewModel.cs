@@ -24,6 +24,8 @@ public sealed partial class ApplicationsViewModel : ObservableObject
         _main = main;
         NodeCall = main.Config.NodeCall;
 
+        LoadInfoPage();
+
         // One tab per application a node usually offers. The node's own call is
         // shown too, because that is what a station dials for the node prompt.
         foreach (var info in ApplicationEditRow.CommonApplications)
@@ -72,8 +74,96 @@ public sealed partial class ApplicationsViewModel : ObservableObject
                 isCustom: true));
         }
 
+        BindSettings();
+
+        foreach (var tab in Tabs) tab.OpenSetupSection = OpenSetupSection;
+
         SelectedTab = Tabs.FirstOrDefault();
     }
+
+    /// <summary>
+    /// Reads the configuration into every tab's settings panel. Done whenever
+    /// the window opens or the configuration is reloaded, and immediately after
+    /// an Apply, so the panels never show a value the file no longer holds.
+    /// </summary>
+    public void BindSettings()
+    {
+        foreach (var tab in Tabs) tab.BindSettings(_main.Config);
+    }
+
+    // ----------------------------------------------------------- INFO page
+
+    private readonly InfoPageSettings _infoPage = new();
+
+    private string _infoPageAsRead = "";
+
+    private bool _infoPageChanged;
+
+    /// <summary>The INFO page's text, as the tab edits it.</summary>
+    public InfoPageSettings InfoPage => _infoPage;
+
+    /// <summary>Where the INFO page is written: <c>info.txt</c> beside the configuration.</summary>
+    public string InfoPagePath => Path.Combine(
+        Path.GetDirectoryName(_main.ConfigPath) ?? ".", "info.txt");
+
+    private void LoadInfoPage()
+    {
+        string text = "";
+
+        try
+        {
+            if (File.Exists(InfoPagePath)) text = File.ReadAllText(InfoPagePath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A page that cannot be read is reported when the window opens
+            // rather than silently replaced on the next save.
+            SaveError = $"Could not read {InfoPagePath}: {ex.Message}";
+        }
+
+        _infoPageAsRead = text;
+        _infoPage.Text = text;
+        _infoPageChanged = false;
+    }
+
+    /// <summary>
+    /// Writes the INFO page only when it was edited. Removing every line deletes
+    /// the file, which is how a sysop says there is no page; writing an empty
+    /// file would leave the INFO tab saying "no page" while a zero-byte file sat
+    /// on disk claiming there was one.
+    /// </summary>
+    private void WriteInfoPage()
+    {
+        if (!_infoPageChanged) return;
+
+        try
+        {
+            if (_infoPage.Text.Trim().Length == 0)
+            {
+                if (File.Exists(InfoPagePath)) File.Delete(InfoPagePath);
+            }
+            else
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(InfoPagePath) ?? ".");
+                File.WriteAllText(InfoPagePath, _infoPage.Text);
+            }
+
+            _infoPageAsRead = _infoPage.Text;
+            _infoPageChanged = false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            SaveError = $"Could not write {InfoPagePath}: {ex.Message}";
+            OnPropertyChanged(nameof(HasSaveError));
+        }
+    }
+
+    /// <summary>What went wrong on the last save, or empty.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSaveError))]
+    private string _saveError = "";
+
+    public bool HasSaveError => SaveError.Length > 0;
 
     /// <summary>The callsign the node answers on, used to build application callsigns.</summary>
     public string NodeCall { get; }
@@ -81,6 +171,10 @@ public sealed partial class ApplicationsViewModel : ObservableObject
     public string ConfigPath => _main.ConfigPath;
 
     public ObservableCollection<ApplicationTabViewModel> Tabs { get; } = [];
+
+    /// <summary>The port list the mailbox's forwarding peers pick from.</summary>
+    private BbsSettings? Mailbox =>
+        Tabs.FirstOrDefault(t => t.Settings is BbsSettings)?.Settings as BbsSettings;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanRemoveSelected))]
@@ -195,8 +289,21 @@ public sealed partial class ApplicationsViewModel : ObservableObject
     public event EventHandler<bool>? CloseRequested;
 
     /// <summary>
+    /// Set by the window, so a panel can send the sysop to the Setup tab that
+    /// holds a setting it depends on (the WX locator, for instance) instead of
+    /// asking them to find it.
+    /// </summary>
+    public Action<string>? OpenSetupSection { get; set; }
+
+    /// <summary>
     /// Writes the switched-on applications into the configuration. The node
     /// itself is not one of them: it always answers on its own callsign.
+    /// <para>
+    /// A tab that is switched off writes nothing at all, including its
+    /// settings: an application that has no slot on air has no settings either,
+    /// and writing the panel of an application the sysop turned off would
+    /// change the node behind their back.
+    /// </para>
     /// </summary>
     public void Apply()
     {
@@ -211,15 +318,32 @@ public sealed partial class ApplicationsViewModel : ObservableObject
             var application = tab.Slot.ToConfig();
             application.ApplNum = ++number;
             config.Applications.Add(application);
+
+            tab.Settings.Apply(config);
         }
+
+        // The INFO page is a file beside the configuration rather than a
+        // directive, because a page of prose in a KEY=VALUE file would need an
+        // escape for every newline.
+        _infoPageChanged = _infoPage.Text != _infoPageAsRead;
     }
 
     [RelayCommand]
     private async Task ApplyAsync()
     {
+        await SaveForTestAsync();
+        await _main.ReloadConfigAsync();
+    }
+
+    /// <summary>
+    /// Saves what the window holds without restarting the node, which is what a
+    /// test wants to see when it checks the files on disk.
+    /// </summary>
+    public async Task SaveForTestAsync()
+    {
         Apply();
         await _main.SaveConfigAsync();
-        await _main.ReloadConfigAsync();
+        WriteInfoPage();
     }
 
     [RelayCommand]
@@ -249,13 +373,24 @@ public sealed partial class ApplicationTabViewModel : ObservableObject
         ApplicationInfo info,
         ApplicationEditRow slot,
         bool isOn,
-        bool isCustom)
+        bool isCustom,
+        Action<string>? openSetupSection = null)
     {
         _owner = owner;
+        OpenSetupSection = openSetupSection;
         Alias = info.Alias;
         Description = info.Description;
         Slot = slot;
         IsCustom = isCustom;
+        Settings = CreateSettings(Alias);
+
+        Settings.PropertyChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(Summary));
+            OnPropertyChanged(nameof(SetupLinkLabel));
+            OnPropertyChanged(nameof(ShowsSetupLink));
+            OnPropertyChanged(nameof(MenuNote));
+        };
 
         Slot.PropertyChanged += (_, e) =>
         {
@@ -318,52 +453,73 @@ public sealed partial class ApplicationTabViewModel : ObservableObject
         : $"{Slot.Alias.ToUpperInvariant()} settings";
 
     /// <summary>
-    /// What belongs in the settings panel. Said plainly rather than shown as an
-    /// empty box, so a panel that has nothing is not mistaken for a fault.
+    /// What the settings panel shows at the top: a plain sentence about what
+    /// this application is and which settings it writes. A panel with nothing to
+    /// set says so rather than showing an empty box, so it is not mistaken for a
+    /// fault.
     /// </summary>
-    public string MenuNote
+    public string MenuNote => Settings switch
     {
-        get
-        {
-            if (IsNode)
-                return "The node's own settings are not an application slot. They live in Setup; " +
-                       "its commands are on the node prompt.";
+        DxSettings => DxSettings.Scope,
+        RmsSettings => RmsSettings.Scope,
+        LivePageSettings live => live.Note,
+                    BbsSettings when !IsNode =>
+                "The mailbox keeps its messages in bbs-messages.json beside the configuration. " +
+                "The peers below are the node's forwarding list, the same one FWDADD, FWDDROP " +
+                "and FWDALL edit at the node prompt.",
+            BbsSettings =>
+                "The forwarding peers listed here belong to the node's mailbox, and are edited " +
+                "on the BBS tab.",
+        PropagationSettings => "Space weather comes from NOAA SWPC, which needs no key. " +
+                               "PROP shows the Kp index, the 24-hour maximum and the three-day forecast.",
+        _ when IsNode =>
+            "The node's own settings are not an application slot. They live in Setup; " +
+            "its commands are on the node prompt.",
+        _ => $"Settings for {Slot.Alias.ToUpperInvariant()}.",
+    };
 
-            if (Slot.Alias.Equals("BBS", StringComparison.OrdinalIgnoreCase))
-                return "The mailbox keeps its messages in bbs-messages.json beside the configuration. " +
-                       "Forwarding peers are managed from the node with FWDADD, FWDDROP and FWDALL.";
+    /// <summary>
+    /// The settings this application edits. One object per tab, created with the
+    /// tab and kept while it is switched off, so turning an application off and
+    /// on again does not lose what was typed.
+    /// </summary>
+    public ApplicationSettings Settings { get; }
 
-            if (Slot.Alias.Equals("WX", StringComparison.OrdinalIgnoreCase))
-                return "Weather comes from Open-Meteo, which needs no key. It uses the locator in " +
-                       "Setup → Identity; a station may name another square with WX <grid>.";
+    /// <summary>True while the application is on; a switched-off tab's panel is dimmed.</summary>
+    public bool IsEditable => IsOn || IsNode;
 
-            if (Slot.Alias.Equals("PROP", StringComparison.OrdinalIgnoreCase))
-                return "Space weather comes from NOAA SWPC, which needs no key. PROP shows the Kp index, " +
-                       "the 24-hour maximum and the three-day forecast.";
+    /// <summary>Set by the window, so WX can send the sysop to the locator.</summary>
+    public Action<string>? OpenSetupSection { get; set; }
 
-            if (Slot.Alias.Equals("NETLOG", StringComparison.OrdinalIgnoreCase))
-                return "Reads the bulletins held in the mailbox, so the BBS has to be switched on " +
-                       "to have any. A station lists them with L and reads one with R <number>.";
+    /// <summary>Opens Setup on the tab that holds a setting this panel depends on.</summary>
+    [RelayCommand]
+    private void OpenSetup() => OpenSetupSection?.Invoke(SetupSection);
 
-            if (Slot.Alias.Equals("SYSOP", StringComparison.OrdinalIgnoreCase))
-                return "A station's view of the node: uptime, ports and how to leave mail for the sysop. " +
-                       "Sysop commands still need PASSWORD at the node prompt.";
+    /// <summary>Which Setup tab holds the setting this panel depends on.</summary>
+    private string SetupSection => Slot.Alias.ToUpperInvariant() switch
+    {
+        "WX" => "identity",
+        _ => "network",
+    };
 
-            if (Slot.Alias.Equals("DX", StringComparison.OrdinalIgnoreCase))
-                return "The cluster feed uses the host in Setup → Network → DX cluster. Spots are kept in " +
-                       "memory, and a station filters them with F <band>.";
+    /// <summary>Label for the button that sends the sysop to Setup, when it applies.</summary>
+    public string? SetupLinkLabel => Settings switch
+    {
+        WeatherSettings { HasLocator: false } => "Set the locator in Setup → Identity",
+        _ => null,
+    };
 
-            if (Slot.Alias.Equals("RMS", StringComparison.OrdinalIgnoreCase))
-                return "Packet (peer-to-peer) B2F works now: Winlink Express, Pat and Paclink can dial this " +
-                       "callsign and exchange mail with the node, attachments included. Reaching the Winlink " +
-                       "CMS needs the gateway account's Winlink password (CMSPASSWORD), a poll interval " +
-                       "(CMSPOLL), and Winlink's authorisation for the call; until then internet mail is " +
-                       "held here. The API access key is a different thing and signs nothing in.";
+    public bool ShowsSetupLink => SetupLinkLabel is not null;
 
-            return $"Nothing to set for {Slot.Alias.ToUpperInvariant()} yet. When a service runs behind " +
-                   "this alias, its own settings belong here.";
-        }
+    /// <summary>Reads the current configuration into this tab's settings.</summary>
+    public void BindSettings(QspacketConfig config)
+    {
+        Settings.Bind(config);
+        OnPropertyChanged(nameof(Summary));
     }
+
+    /// <summary>The tab header's detail: this tab's settings as they stand.</summary>
+    public string Summary => Settings.Summary;
 
     /// <summary>
     /// How the application is reached: never dialled, only typed at the node
@@ -477,7 +633,55 @@ public sealed partial class ApplicationTabViewModel : ObservableObject
         OnPropertyChanged(nameof(Status));
         OnPropertyChanged(nameof(MenuTitle));
         OnPropertyChanged(nameof(MenuNote));
+        OnPropertyChanged(nameof(Summary));
+        OnPropertyChanged(nameof(IsEditable));
+        OnPropertyChanged(nameof(SetupLinkLabel));
+        OnPropertyChanged(nameof(ShowsSetupLink));
     }
+
+    /// <summary>
+    /// The settings panel for an alias. An alias with its own service gets a
+    /// real editor; a page answered from the node's live state says that it has
+    /// nothing to set, which is a true answer and not a placeholder.
+    /// </summary>
+    private static ApplicationSettings CreateSettings(string alias) =>
+        alias.ToUpperInvariant() switch
+        {
+            "NODE" => new LivePageSettings(
+                "The node prompt has no settings of its own; PORTS, NODES, MHEARD and the rest are " +
+                "commands. The node's identity, timeout, sysop password and connect text are in Setup."),
+
+            "INFO" => new InfoPageSettings(),
+            "BBS" or "NETLOG" => new BbsSettings(),
+            "DX" => new DxSettings(),
+            "RMS" => new RmsSettings(),
+            "WX" => new WeatherSettings(),
+            "PROP" => new PropagationSettings(),
+
+            "HELP" => new LivePageSettings(
+                "The command list, built from what this node actually answers. Nothing to set. Each " +
+                "application's own HELP is reached by typing H inside it."),
+
+            "WHO" => new LivePageSettings(
+                "Who is connected right now, from the node's session list. Nothing to set. The same " +
+                "list is on the node's Users tab and behind the USERS command."),
+
+            "HEARD" => new LivePageSettings(
+                "Stations recently heard, from the port layer's own record. Nothing to set. " +
+                "MHEARD at the node prompt shows the same thing."),
+
+            "SYSOP" => new LivePageSettings(
+                "A station's view of the node: uptime, ports, and where to leave mail for the sysop. " +
+                "Nothing to set. Sysop commands still need PASSWORD at the node prompt."),
+
+            "TALK" => new LivePageSettings(
+                "One-to-one chat between two stations. Nothing to set; a station picks who to talk " +
+                "to with TALK <callsign>."),
+
+            _ => new LivePageSettings(
+                $"Nothing to set for {alias}. If a service starts running behind this alias, " +
+                "its settings belong here."),
+        };
 }
 
 /// <summary>

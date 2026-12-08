@@ -50,6 +50,19 @@
             </Grid>
         </Border>
 
+        <!--   A save that failed must say so: the window would otherwise   -->
+        <!--   close looking successful while nothing was written.          -->
+        <Border DockPanel.Dock="Bottom"
+                IsVisible="{Binding HasSaveError}"
+                Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="16,8">
+            <TextBlock Text="{Binding SaveError}"
+                       FontSize="12" TextWrapping="Wrap"
+                       Foreground="{DynamicResource MutedBrush}" />
+        </Border>
+
         <TabControl ItemsSource="{Binding Tabs}"
                     SelectedItem="{Binding SelectedTab}"
                     Margin="8">
@@ -118,18 +131,223 @@
 
                             </StackPanel>
 
-                            <!--   The application's own settings live here   -->
+                            <!--   The application's own settings live here, and each   -->
+                            <!--   application's differ enough to have their own panel.   -->
                             <Separator />
 
-                            <TextBlock Text="{Binding MenuTitle}"
-                                       FontWeight="SemiBold" FontSize="12.5" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="{Binding MenuTitle}"
+                                           FontWeight="SemiBold" FontSize="12.5"
+                                           VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding Summary}"
+                                           FontSize="11.5"
+                                           VerticalAlignment="Center"
+                                           Foreground="{DynamicResource MutedBrush}" />
+                            </StackPanel>
 
-                            <Border Classes="panel" Padding="12" MinHeight="160">
-                                <StackPanel Spacing="8">
-                                    <TextBlock Text="{Binding MenuNote}"
-                                               FontSize="12" TextWrapping="Wrap"
-                                               Foreground="{DynamicResource MutedBrush}" />
-                                </StackPanel>
+                            <TextBlock Text="{Binding MenuNote}"
+                                       FontSize="12" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource MutedBrush}"
+                                       IsVisible="{Binding !IsNode}" />
+
+                            <Border Classes="panel" Padding="12" MinHeight="120"
+                                    IsEnabled="{Binding IsEditable}">
+                                <ContentControl Content="{Binding Settings}">
+                                    <ContentControl.DataTemplates>
+
+                                        <!--   INFO: the page stations read   -->
+                                        <DataTemplate x:DataType="vm:InfoPageSettings">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Text="The page a station sees when it enters INFO"
+                                                           FontSize="12" FontWeight="SemiBold" />
+                                                <TextBox Text="{Binding Text, Mode=TwoWay}"
+                                                         AcceptsReturn="True"
+                                                         TextWrapping="Wrap"
+                                                         MinHeight="180"
+                                                         MaxHeight="320"
+                                                         FontFamily="Cascadia Mono,Consolas,monospace"
+                                                         FontSize="12"
+                                                         Watermark="Opening hours, frequencies, who to contact for help…" />
+                                                <TextBlock Classes="hint"
+                                                           Text="Saved as info.txt beside the configuration. Clearing every line removes the page." />
+                                            </StackPanel>
+                                        </DataTemplate>
+
+                                        <!--   BBS / NETLOG: the node's mailbox, shared   -->
+                                        <DataTemplate x:DataType="vm:BbsSettings">
+                                            <StackPanel Spacing="10">
+                                                <TextBlock Text="Forwarding peers"
+                                                           FontSize="12" FontWeight="SemiBold" />
+
+                                                <StackPanel Name="Mailbox" Spacing="10">
+
+                                                <ListBox ItemsSource="{Binding Peers}" Background="Transparent" BorderThickness="0" Padding="0">
+                                                    <ListBox.ItemTemplate>
+                                                        <DataTemplate x:DataType="vm:ForwardPeerRow">
+                                                            <Grid ColumnDefinitions="140,Auto,Auto,*"
+                                                                  ColumnSpacing="8" Margin="0,2">
+                                                                <TextBox Grid.Column="0"
+                                                                         Text="{Binding Callsign, Mode=TwoWay}"
+                                                                         FontFamily="Cascadia Mono,Consolas,monospace" />
+                                                                <CheckBox Grid.Column="1"
+                                                                          Content="Personal mail"
+                                                                          IsChecked="{Binding ForwardPersonal, Mode=TwoWay}"
+                                                                          VerticalAlignment="Center" />
+                                                                <TextBlock Grid.Column="2"
+                                                                           Text="{Binding PortNum, StringFormat='port {0}'}"
+                                                                           FontSize="11.5"
+                                                                           VerticalAlignment="Center"
+                                                                           Foreground="{DynamicResource MutedBrush}" />
+                                                                <Button Grid.Column="3"
+                                                                        Content="Remove"
+                                                                        HorizontalAlignment="Left"
+                                                                        Command="{Binding $parent[ListBox].((vm:BbsSettings)DataContext).RemovePeerCommand}"
+                                                                        CommandParameter="{Binding}"
+                                                                        MinWidth="80" />
+                                                            </Grid>
+                                                        </DataTemplate>
+                                                    </ListBox.ItemTemplate>
+                                                </ListBox>
+
+                                                <TextBlock Text="No forwarding peers. Stations still send mail here; nothing moves it onward."
+                                                           FontSize="11.5" TextWrapping="Wrap"
+                                                           Foreground="{DynamicResource MutedBrush}"
+                                                           IsVisible="{Binding !Peers.Count}" />
+
+                                                <Separator />
+
+                                                <TextBlock Text="Add a peer"
+                                                           FontSize="12" FontWeight="SemiBold" />
+                                                <Grid ColumnDefinitions="140,Auto,180,Auto" ColumnSpacing="8">
+                                                    <TextBox Grid.Column="0"
+                                                             Text="{Binding NewPeerCall, Mode=TwoWay}"
+                                                             Watermark="GB7XYZ"
+                                                             FontFamily="Cascadia Mono,Consolas,monospace" />
+                                                    <CheckBox Grid.Column="1"
+                                                              Content="Personal mail"
+                                                              IsChecked="{Binding NewPeerPersonal, Mode=TwoWay}"
+                                                              VerticalAlignment="Center" />
+                                                    <ComboBox Grid.Column="2"
+                                                              ItemsSource="{Binding Ports}"
+                                                              SelectedItem="{Binding SelectedNewPeerPort}"
+                                                              DisplayMemberBinding="{Binding Label}"
+                                                              HorizontalAlignment="Stretch" />
+                                                    <Button Grid.Column="3"
+                                                            Content="Add"
+                                                            Command="{Binding AddPeerCommand}"
+                                                            MinWidth="80" />
+                                                </Grid>
+                                                <TextBlock Classes="hint"
+                                                           Text="A peer with a port is dialled on that port; Any port lets NET/ROM pick the best route." />
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </DataTemplate>
+
+                                        <!--   DX: the node's cluster feed   -->
+                                        <DataTemplate x:DataType="vm:DxSettings">
+                                            <StackPanel Spacing="10">
+                                                <CheckBox Content="Connect to a DX cluster feed"
+                                                          IsChecked="{Binding Enabled, Mode=TwoWay}" />
+                                                <Grid ColumnDefinitions="*,100" ColumnSpacing="8">
+                                                    <StackPanel Grid.Column="0" Spacing="3">
+                                                        <TextBlock Text="Cluster host" FontSize="12" />
+                                                        <TextBox Text="{Binding Host, Mode=TwoWay}"
+                                                                 Watermark="dxc.nc7j.com" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1" Spacing="3">
+                                                        <TextBlock Text="Port" FontSize="12" />
+                                                        <TextBox Text="{Binding Port, Mode=TwoWay}"
+                                                                 Watermark="7373" />
+                                                    </StackPanel>
+                                                </Grid>
+                                                <TextBlock Classes="hint"
+                                                           Text="Changing the host reconnects the feed. Spots are kept in memory only." />
+                                            </StackPanel>
+                                        </DataTemplate>
+
+                                        <!--   RMS: the node's Winlink gateway   -->
+                                        <DataTemplate x:DataType="vm:RmsSettings">
+                                            <StackPanel Spacing="10">
+                                                <CheckBox Content="Run the Winlink RMS gateway"
+                                                          IsChecked="{Binding Enabled, Mode=TwoWay}" />
+
+                                                <TextBlock Text="Winlink CMS"
+                                                           FontSize="12" FontWeight="SemiBold" />
+                                                <Grid ColumnDefinitions="*,Auto,100" ColumnSpacing="8">
+                                                    <TextBlock Grid.Column="0"
+                                                               Text="The gateway account's Winlink password. The API access key is a different thing and does not sign anyone in."
+                                                               FontSize="11.5" TextWrapping="Wrap"
+                                                               VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource MutedBrush}" />
+                                                    <TextBox Grid.Column="1"
+                                                             Text="{Binding CmsPassword, Mode=TwoWay}"
+                                                             PasswordChar="•"
+                                                             Watermark="CMS password"
+                                                             MinWidth="200" />
+                                                    <TextBox Grid.Column="2"
+                                                             Text="{Binding CmsPollMinutes, Mode=TwoWay}"
+                                                             Watermark="poll min" />
+                                                </Grid>
+                                                <Grid ColumnDefinitions="*,100" ColumnSpacing="8">
+                                                    <StackPanel Grid.Column="0" Spacing="3">
+                                                        <TextBlock Text="CMS host" FontSize="12" />
+                                                        <TextBox Text="{Binding CmsHost, Mode=TwoWay}"
+                                                                 Watermark="cms.winlink.org" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1" Spacing="3">
+                                                        <TextBlock Text="Port" FontSize="12" />
+                                                        <TextBox Text="{Binding CmsPort, Mode=TwoWay}"
+                                                                 Watermark="8772" />
+                                                    </StackPanel>
+                                                </Grid>
+                                                <TextBlock Classes="hint"
+                                                           Text="Poll minutes: 0 holds internet mail here instead of collecting it. Without a password the gateway still serves packet-to-packet mail." />
+
+                                                <Separator />
+
+                                                <TextBlock Text="RMS telnet access"
+                                                           FontSize="12" FontWeight="SemiBold" />
+                                                <Grid ColumnDefinitions="100,*,200" ColumnSpacing="8">
+                                                    <TextBox Grid.Column="0"
+                                                             Text="{Binding TelnetPort, Mode=TwoWay}"
+                                                             Watermark="port" />
+                                                    <TextBox Grid.Column="1"
+                                                             Text="{Binding TelnetBind, Mode=TwoWay}"
+                                                             Watermark="127.0.0.1" />
+                                                    <TextBox Grid.Column="2"
+                                                             Text="{Binding TelnetPassword, Mode=TwoWay}"
+                                                             PasswordChar="•"
+                                                             Watermark="telnet password" />
+                                                </Grid>
+                                                <TextBlock Classes="hint"
+                                                           Text="Leave the port empty for no telnet access." />
+                                            </StackPanel>
+                                        </DataTemplate>
+
+                                        <!--   WX: reads the locator, does not own it   -->
+                                        <DataTemplate x:DataType="vm:WeatherSettings">
+                                            <StackPanel Spacing="8">
+                                                <TextBlock Text="{Binding Note}"
+                                                           FontSize="12" TextWrapping="Wrap" />
+                                                <Button Content="{Binding $parent[ItemsControl].((vm:ApplicationTabViewModel)DataContext).SetupLinkLabel}"
+                                                        IsVisible="{Binding $parent[ItemsControl].((vm:ApplicationTabViewModel)DataContext).ShowsSetupLink}"
+                                                        Command="{Binding $parent[ItemsControl].((vm:ApplicationTabViewModel)DataContext).OpenSetupCommand}"
+                                                        HorizontalAlignment="Left" />
+                                            </StackPanel>
+                                        </DataTemplate>
+
+                                        <!--   Pages with nothing to set say what they show   -->
+                                        <DataTemplate x:DataType="vm:LivePageSettings">
+                                            <TextBlock Text="{Binding Note}"
+                                                       FontSize="12" TextWrapping="Wrap" />
+                                        </DataTemplate>
+
+                                        <DataTemplate x:DataType="vm:PropagationSettings">
+                                            <TextBlock Text="Nothing to set. PROP fetches space weather from NOAA SWPC, which needs no key and no account."
+                                                       FontSize="12" TextWrapping="Wrap" />
+                                        </DataTemplate>
+                                    </ContentControl.DataTemplates>
+                                </ContentControl>
                             </Border>
                         </StackPanel>
                     </ScrollViewer>

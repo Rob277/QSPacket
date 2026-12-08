@@ -34,10 +34,11 @@
             </Grid>
         </Border>
 
-        <TabControl Margin="8">
+        <TabControl x:Name="Tabs" Margin="8">
 
-            <!--   Station -->
-            <TabItem Header="Station">
+            <!--   Station: the locator and identity another window may send the   -->
+            <!--   sysop here to change.                                        -->
+            <TabItem Header="Station" x:Name="IdentityTab">
                 <ScrollViewer Padding="16">
                     <StackPanel Spacing="14" MaxWidth="460" HorizontalAlignment="Left">
                         <TextBlock FontSize="11.5" TextWrapping="Wrap"

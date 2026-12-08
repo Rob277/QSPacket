@@ -11,6 +11,17 @@ public partial class SetupMenuWindow : Window
         InitializeComponent();
     }
 
+    /// <summary>
+    /// Opens the window on a named tab, for settings another window depends on:
+    /// the WX M applications panel sends the sysop here for the locator rather than
+    /// describing where to find it.
+    /// </summary>
+    public void ShowSection(string section)
+    {
+        if (section.Equals("identity", StringComparison.OrdinalIgnoreCase))
+            Tabs.SelectedItem = IdentityTab;
+    }
+
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);

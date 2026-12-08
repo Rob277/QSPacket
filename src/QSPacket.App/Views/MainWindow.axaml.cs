@@ -169,6 +169,16 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// Opens Setup on a named tab. Called from the Applications window when a
+    /// panel depends on a setting that lives in Setup.
+    /// </summary>
+    public void OpenSetupTab(string section)
+    {
+        ShowSetup(DataContext as MainWindowViewModel ?? new MainWindowViewModel());
+        _setup?.ShowSection(section);
+    }
+
     private void ShowSetup(MainWindowViewModel vm)
     {
         if (_setup is { IsVisible: true })
