@@ -44,6 +44,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The view-model hands its command processor to the tests through an
+         internal accessor, so a stub assistant can put an action in the bar. -->
+    <InternalsVisibleTo Include="QSPacket.App.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\QSPacket.Core\QSPacket.Core.csproj" />
     <Content Include="..\..\models\qwen2.5-1.5b-instruct-q4_k_m.gguf" Link="models\qwen2.5-1.5b-instruct-q4_k_m.gguf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('..\..\models\qwen2.5-1.5b-instruct-q4_k_m.gguf')" />
     <!-- The notices travel with the model they describe. Each is guarded on its

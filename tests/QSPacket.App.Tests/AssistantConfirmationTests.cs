@@ -3,6 +3,8 @@ using Avalonia.Headless;
 using Avalonia.Threading;
 using QSPacket.App.ViewModels;
 using QSPacket.App.Views;
+using QSPacket.Core.Node;
+using QSPacket.Core.Services;
 using Xunit;
 
 namespace QSPacket.App.Tests;
@@ -102,6 +104,68 @@ public class AssistantConfirmationTests
         await vm.SendCommandCoreAsync();
 
         Assert.False(vm.HasPendingAction);
+    }
+
+    /// <summary>
+    /// Enter in the bar must actually run the gated action. The bar used to
+    /// drop the processor's copy of it before sending CONFIRM, so the answer
+    /// was always "Nothing to confirm." and nothing ran.
+    /// </summary>
+    [Fact]
+    public async Task Enter_in_the_bar_runs_the_waiting_action()
+    {
+        await using var vm = New();
+
+        var llm = new StubLlm
+        {
+            NextResponse = new LlmResponse
+            {
+                ToolCalls =
+                [
+                    new LlmToolCall
+                    {
+                        Name = "run_command_with_confirmation",
+                        Arguments = """{"command":"PORT 1 STOP","explanation":"Stop port 1."}""",
+                    },
+                ],
+            },
+        };
+
+        string? ran = null;
+        vm.Commands.Llm = new LlmCommandService(llm, () => vm.Config, new NodeRuntime(), cmd =>
+        {
+            ran = cmd;
+            return "Port 1 stopped.";
+        });
+
+        vm.CommandInput = "turn off port 1";
+        await vm.SendCommandCoreAsync();
+
+        Assert.True(vm.HasPendingAction);
+        Assert.Equal("PORT 1 STOP", vm.PendingAction);
+
+        await vm.ConfirmPendingActionCommand.ExecuteAsync(null);
+
+        Assert.Equal("PORT 1 STOP", ran);
+        Assert.False(vm.HasPendingAction);
+        Assert.Null(vm.Commands.PendingCommand);
+        Assert.Contains(vm.Lines, line => line.Text.Contains("Port 1 stopped."));
+        Assert.DoesNotContain(vm.Lines, line => line.Text.Contains("Nothing to confirm"));
+    }
+
+    private sealed class StubLlm : ILlmProvider
+    {
+        public bool IsAvailable => true;
+
+        public LlmResponse? NextResponse { get; set; }
+
+        public void Dispose() { }
+
+        Task<LlmResponse> ILlmProvider.AskAsync(
+            IReadOnlyList<LlmMessage> messages,
+            IReadOnlyList<LlmToolDef>? tools,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(NextResponse ?? new LlmResponse { Text = "" });
     }
 
     /// <summary>

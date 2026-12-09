@@ -1747,7 +1747,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         if (!HasPendingAction || IsAssistantBusy) return;
 
         string command = PendingAction;
-        ClearPendingAction();
+
+        // Only the bar is cleared here. The processor keeps the action until
+        // CONFIRM consumes it; dropping it first would leave CONFIRM with
+        // nothing to run and say so.
+        PendingAction = "";
 
         AppendLine(ConsoleLineKind.Command, $"> CONFIRM ({command})");
 
@@ -1786,6 +1790,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         if (PendingAction.Length > 0) PendingAction = "";
         _commands.DiscardPendingCommand();
     }
+
+    /// <summary>
+    /// The command processor behind the console. Not part of the window's
+    /// surface: the tests use it to hand in a stub assistant.
+    /// </summary>
+    internal CommandProcessor Commands => _commands;
 
     // ------------------------------------------------------------- console chat
 
