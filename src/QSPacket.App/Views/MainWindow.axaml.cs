@@ -16,6 +16,7 @@ public partial class MainWindow : Window
     private SetupMenuWindow? _setup;
     private ApplicationsWindow? _applications;
     private LogWindow? _log;
+    private ForwardingWindow? _forwarding;
 
     /// <summary>
     /// The log window reads the file the node is still writing, so it is opened
@@ -39,6 +40,35 @@ public partial class MainWindow : Window
         {
             _log = null;
             vm.AppendLine(ConsoleLineKind.Error, $"Could not open the log: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// The forwarding window reads the live node once a second, so it is a
+    /// second view of the same state and never a copy that can go stale.
+    /// </summary>
+    private void ShowForwarding(MainWindowViewModel vm)
+    {
+        if (_forwarding is { IsVisible: true })
+        {
+            _forwarding.Activate();
+            return;
+        }
+
+        try
+        {
+            _forwarding = new ForwardingWindow
+            {
+                DataContext = new ForwardingWindowViewModel(vm.BuildForwardingReport),
+            };
+
+            _forwarding.Closed += (_, _) => _forwarding = null;
+            _forwarding.Show(this);
+        }
+        catch (Exception ex)
+        {
+            _forwarding = null;
+            vm.AppendLine(ConsoleLineKind.Error, $"Could not open the forwarding queue: {ex.Message}");
         }
     }
 
@@ -705,6 +735,9 @@ public partial class MainWindow : Window
                 break;
             case "log":
                 ShowLog(vm);
+                break;
+            case "forwarding":
+                ShowForwarding(vm);
                 break;
         }
     }
