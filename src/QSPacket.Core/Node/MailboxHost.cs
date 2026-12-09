@@ -153,10 +153,21 @@ public sealed class MailboxHost : IAsyncDisposable
 
             await StartRmsGatewayAsync(config, rmsApplication, commands, hfGateway).ConfigureAwait(false);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException
+                                   and not AccessViolationException)
         {
             // A corrupt message store must not stop the node: the radio part
             // still works, and the sysop needs to be told what is wrong.
+            // The modem and soundcard are released with the mailbox, so they
+            // are not held by a mailbox that never started. This includes a
+            // failure inside the HF gateway start, which the gateway has
+            // already reported; the mailbox failure is reported once here.
+            if (hfGateway is not null)
+            {
+                try { await hfGateway.StopAsync(commands).ConfigureAwait(false); }
+                catch { /* the store fault is the one to report */ }
+            }
+
             Bbs = null;
             Forwarding = null;
             Store = null;

@@ -1064,6 +1064,194 @@ public class NodeHostTests
         }
     }
 
+    /// <summary>
+    /// A soundcard that cannot be opened is a cabling fault, not a reason to
+    /// stop the node. The start hook throws as a real audio device does, and
+    /// the node still starts: ports up, mailbox up, and one error line that
+    /// says the HF gateway could not start. Nothing is held: no gateway, and
+    /// the HFCALL client is not handed to the command server.
+    /// </summary>
+    [Fact]
+    public async Task A_soundcard_that_cannot_open_does_not_stop_the_node()
+    {
+        string dir = TempDir("soundcard");
+
+        try
+        {
+            var config = ArdopConfig(external: false);
+            var runtime = new NodeRuntime();
+            var logs = new List<NodeHostLogEventArgs>();
+            var options = new NodeHostOptions
+            {
+                Mailbox = new MailboxHostOptions { DataDirectory = dir },
+                HfGateway = new HfGatewayOptions
+                {
+                    StartSoundcard = _ => throw new InvalidOperationException(
+                        "No such soundcard device."),
+                },
+            };
+
+            await using var host = new NodeHost(runtime, () => config, options);
+            host.Logged += (_, e) => logs.Add(e);
+
+            await host.StartAsync();
+
+            Assert.True(host.IsRunning);
+            Assert.True(host.Ports!.IsPortRunning(1));
+            Assert.NotNull(host.Mailbox!.Bbs);
+            Assert.Equal("running", host.Mailbox.Status);
+            Assert.False(host.HfGateway!.IsRunning);
+            Assert.Null(host.HfGateway.Gateway);
+            Assert.Null(host.Commands!.Ardop);
+            Assert.Contains(logs, line =>
+                line.Severity == DiagnosticSeverity.Error &&
+                line.Message.Contains("ARDOP HF gateway could not start") &&
+                line.Message.Contains("No such soundcard device"));
+            Assert.DoesNotContain(logs, line =>
+                line.Message.Contains("message store could not start"));
+        }
+        finally
+        {
+            DeleteDir(dir);
+        }
+    }
+
+    /// <summary>
+    /// A station the hook does start, whose ports then refuse the gateway,
+    /// is released. The hook is given real loopback ports here, so the
+    /// failure comes from the modem link, and the test can see that the
+    /// station was disposed rather than left holding its devices.
+    /// </summary>
+    [Fact]
+    public async Task A_soundcard_station_is_released_when_the_modem_link_fails()
+    {
+        string dir = TempDir("soundcarddead");
+
+        try
+        {
+            var station = new FakeSoundcardModem(FreeTcpPort(), FreeTcpPort());
+            var config = ArdopConfig(external: false);
+            var runtime = new NodeRuntime();
+            var logs = new List<NodeHostLogEventArgs>();
+            var options = new NodeHostOptions
+            {
+                Mailbox = new MailboxHostOptions { DataDirectory = dir },
+                HfGateway = new HfGatewayOptions { StartSoundcard = _ => station },
+            };
+
+            await using var host = new NodeHost(runtime, () => config, options);
+            host.Logged += (_, e) => logs.Add(e);
+
+            await host.StartAsync();
+
+            Assert.True(host.IsRunning);
+            Assert.NotNull(host.Mailbox!.Bbs);
+            Assert.False(host.HfGateway!.IsRunning);
+            Assert.Null(host.Commands!.Ardop);
+            Assert.True(station.Disposed);
+            Assert.Contains(logs, line =>
+                line.Severity == DiagnosticSeverity.Error &&
+                line.Message.Contains("ARDOP HF gateway could not start"));
+        }
+        finally
+        {
+            DeleteDir(dir);
+        }
+    }
+
+    /// <summary>
+    /// An internal modem with no hook to start it is reported and the node
+    /// carries on. This is the headless case: no desktop program owns the
+    /// soundcard, so the node must say that rather than fail to start.
+    /// </summary>
+    [Fact]
+    public async Task An_internal_modem_with_no_soundcard_hook_is_reported_and_the_node_carries_on()
+    {
+        string dir = TempDir("nosoundcard");
+
+        try
+        {
+            var config = ArdopConfig(external: false);
+            var runtime = new NodeRuntime();
+            var logs = new List<NodeHostLogEventArgs>();
+            var options = new NodeHostOptions
+            {
+                Mailbox = new MailboxHostOptions { DataDirectory = dir },
+            };
+
+            await using var host = new NodeHost(runtime, () => config, options);
+            host.Logged += (_, e) => logs.Add(e);
+
+            await host.StartAsync();
+
+            Assert.True(host.IsRunning);
+            Assert.NotNull(host.Mailbox!.Bbs);
+            Assert.False(host.HfGateway!.IsRunning);
+            Assert.Null(host.Commands!.Ardop);
+            Assert.Contains(logs, line =>
+                line.Severity == DiagnosticSeverity.Error &&
+                line.Message.Contains("does not provide"));
+        }
+        finally
+        {
+            DeleteDir(dir);
+        }
+    }
+
+    // --------------------------------------------------- forwarding stop waits
+
+    /// <summary>
+    /// Stopping the sessions while a forwarding run is in progress waits for
+    /// that run. The run is in progress when the stop cancels it: IsForwarding
+    /// goes false, no further peer is contacted, and a second stop is a
+    /// no-op. Before this wait, the sessions the run sends through could be
+    /// disposed under it, and the sources were disposed while the run still
+    /// held their token. The exit prompt reads IsForwarding, so a stuck
+    /// counter would ask the operator forever.
+    /// </summary>
+    [Fact]
+    public async Task A_second_stop_after_a_forwarding_run_leaves_no_trace()
+    {
+        string dir = TempDir("fwdstop2");
+
+        try
+        {
+            var config = Config(InternalPort());
+            config.Applications =
+            [
+                new ApplicationConfig { Callsign = "GB7TST-1", Alias = "BBS" },
+            ];
+            config.ForwardPeers =
+            [
+                new() { Callsign = "W1PER", PortNum = 1 },
+            ];
+
+            var runtime = new NodeRuntime();
+            var options = new NodeHostOptions
+            {
+                Policy = () => new AccessPolicy(new LicenseDatabase()),
+                Mailbox = new MailboxHostOptions { DataDirectory = dir },
+                ForwardInterval = () => TimeSpan.FromMilliseconds(20),
+            };
+
+            await using var host = new NodeHost(runtime, () => config, options);
+
+            await host.StartAsync();
+            await WaitUntilAsync(() => host.IsForwarding, "a forwarding run to start");
+
+            await host.StopSessionsAsync().WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.False(host.IsForwarding);
+
+            await host.StopSessionsAsync().WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.False(host.IsForwarding);
+            Assert.Null(host.Sessions);
+        }
+        finally
+        {
+            DeleteDir(dir);
+        }
+    }
+
     // -------------------------------------------------- application callsigns
 
     /// <summary>
@@ -1182,6 +1370,66 @@ public class NodeHostTests
         finally
         {
             Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    // ------------------------------------------------------------ test helpers
+
+    private static string TempDir(string tag) =>
+        Path.Combine(Path.GetTempPath(), $"qspacket-{tag}-" + Guid.NewGuid().ToString("N"));
+
+    private static void DeleteDir(string dir)
+    {
+        try { Directory.Delete(dir, recursive: true); }
+        catch { /* best effort */ }
+    }
+
+    /// <summary>An enabled HF gateway on the BBS and RMS slots, external or internal.</summary>
+    private QspacketConfig ArdopConfig(bool external)
+    {
+        var config = Config(InternalPort());
+        config.Applications =
+        [
+            new ApplicationConfig { Callsign = "GB7TST-1", Alias = "BBS" },
+            new ApplicationConfig { Callsign = "GB7TST-10", Alias = "RMS" },
+        ];
+        config.WinlinkRmsEnabled = true;
+        config.ArdopEnabled = true;
+        config.ArdopCallsign = "GB7TST-10";
+        config.ArdopModem = external ? "EXTERNAL" : "INTERNAL";
+        config.ArdopHost = "127.0.0.1";
+        return config;
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition, string what)
+    {
+        DateTime deadline = DateTime.UtcNow.AddSeconds(20);
+
+        while (!condition())
+        {
+            if (DateTime.UtcNow >= deadline)
+                throw new TimeoutException($"Timed out waiting for {what}.");
+            await Task.Delay(10);
+        }
+    }
+
+    /// <summary>
+    /// A soundcard station the test does not run: it reports two closed
+    /// loopback ports, so the gateway fails to reach it, and it records
+    /// whether it was disposed. That is the release the failure path owes.
+    /// </summary>
+    private sealed class FakeSoundcardModem(int commandPort, int dataPort) : ISoundcardModem
+    {
+        public int CommandPort => commandPort;
+
+        public int DataPort => dataPort;
+
+        public bool Disposed { get; private set; }
+
+        public ValueTask DisposeAsync()
+        {
+            Disposed = true;
+            return ValueTask.CompletedTask;
         }
     }
 }

@@ -43,6 +43,7 @@ public sealed class NodeHost : IAsyncDisposable
     private SnmpAgent? _snmp;
     private HfGatewayHost? _hfGateway;
     private CancellationTokenSource? _forwardTimer;
+    private Task? _forwardLoop;
 
     public NodeHost(
         NodeRuntime runtime,
@@ -455,7 +456,7 @@ public sealed class NodeHost : IAsyncDisposable
             $"BBS forwarding scheduled every {interval.TotalMinutes:0.#} minute(s)");
 
         var cts = _forwardTimer = new CancellationTokenSource();
-        _ = ScheduleForwardAsync(sessions, commands, interval, cts.Token);
+        _forwardLoop = ScheduleForwardAsync(sessions, commands, interval, cts);
     }
 
     private void StopForwardTimer()
@@ -463,8 +464,11 @@ public sealed class NodeHost : IAsyncDisposable
         var timer = _forwardTimer;
         _forwardTimer = null;
 
+        // Cancel only. A run in progress is waited for at the one place that
+        // stops the sessions it uses, see WaitForForwardingToFinish. This
+        // method is also called while a start is still running, where
+        // waiting would deadlock.
         timer?.Cancel();
-        timer?.Dispose();
     }
 
     /// <summary>
@@ -473,8 +477,9 @@ public sealed class NodeHost : IAsyncDisposable
     /// reload that changes it takes effect on the next cycle.
     /// </summary>
     private async Task ScheduleForwardAsync(
-        SessionManager sessions, NodeCommandServer commands, TimeSpan interval, CancellationToken cancellationToken)
+        SessionManager sessions, NodeCommandServer commands, TimeSpan interval, CancellationTokenSource cancellationTokenSource)
     {
+        CancellationToken cancellationToken = cancellationTokenSource.Token;
         try
         {
             while (!cancellationToken.IsCancellationRequested)
@@ -488,6 +493,14 @@ public sealed class NodeHost : IAsyncDisposable
         catch (OperationCanceledException)
         {
             // Stopping.
+        }
+        finally
+        {
+            // The token source is disposed here, not by StopForwardTimer: a
+            // run in progress may still register on it, and disposing it
+            // early would fault that run.
+            if (ReferenceEquals(_forwardTimer, cancellationTokenSource)) _forwardTimer = null;
+            cancellationTokenSource.Dispose();
         }
     }
 
@@ -549,6 +562,33 @@ public sealed class NodeHost : IAsyncDisposable
     }
 
     /// <summary>
+    /// <summary>
+    /// Waits for a forwarding run in progress to end at the next peer. The
+    /// run checks the cancelled token between peers, so it reads no mail and
+    /// the counter returns to zero. Bounded, so a stuck run cannot block a
+    /// stop; the sessions are disposed right after this, and a run that does
+    /// not end faults out against them and is caught by the loop.
+    /// </summary>
+    private async Task WaitForForwardingToFinishAsync()
+    {
+        Task? loop = _forwardLoop;
+        _forwardLoop = null;
+        if (loop is null) return;
+
+        try
+        {
+            await loop.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            Log(DiagnosticSeverity.Warning,
+                "A BBS forwarding run did not end within 30 seconds, so the node stops anyway. " +
+                "A message may be half sent.");
+        }
+        catch { /* a failed run must not block the stop */ }
+    }
+
+    /// <summary>
     /// Stops the command server and the session layer but leaves routing and
     /// the ports open. A reload uses this before it tears the rest down,
     /// because the command server holds subscriptions to the sessions.
@@ -556,8 +596,11 @@ public sealed class NodeHost : IAsyncDisposable
     public async Task StopSessionsAsync()
     {
         // The forwarding timer sends through the sessions below, so it stops
-        // first. Cancelling its wait lets a run in progress end at the next peer.
+        // first. Cancelling its wait lets a run in progress end at the next peer,
+        // and waiting for it here means no run touches the sessions while they
+        // are disposed.
         StopForwardTimer();
+        await WaitForForwardingToFinishAsync().ConfigureAwait(false);
 
         // The assistant serves the command server below, so it lets go
         // before the server does. An externally supplied service is not

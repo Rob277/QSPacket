@@ -1,4 +1,3 @@
-using System.Net;
 using System.Net.Sockets;
 using QSPacket.Core.Config;
 using QSPacket.Core.Rms;
@@ -128,10 +127,11 @@ public sealed class HfGatewayHost : IAsyncDisposable
                     "ARDOP is answering inbound stations; HFCALL needs a BBS mailbox.");
             }
         }
-        catch (Exception ex) when (ex is IOException or SocketException or
-                                   ArgumentException or InvalidOperationException or
-                                   UnauthorizedAccessException or TimeoutException)
+        catch (Exception ex)
         {
+            // A cabling or soundcard fault must not take the packet gateway
+            // down with it. The modem link is released so the soundcard is
+            // not held by a dead gateway, and the operator is told.
             if (station is not null) await station.DisposeAsync().ConfigureAwait(false);
 
             _ardop = null;
@@ -139,16 +139,6 @@ public sealed class HfGatewayHost : IAsyncDisposable
 
             Log(DiagnosticSeverity.Error,
                 $"ARDOP HF gateway could not start: {ex.Message}");
-        }
-        catch (Exception)
-        {
-            // A fault we do not recognise is not hidden. The modem link is
-            // released so the soundcard is not held by a dead gateway.
-            if (station is not null) await station.DisposeAsync().ConfigureAwait(false);
-
-            _ardop = null;
-            _soundcard = null;
-            throw;
         }
     }
 
