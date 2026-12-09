@@ -7,7 +7,7 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `PENDING`.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `0dfb06e`.
 - **Tests:** 1393 Core, 439 App, all passing.
 - **Next chunk:** 33 (tests and CI). Milestone M8.
 - **State:** M1-M7 done; M8: chunks 30, 31 and 32 done.
