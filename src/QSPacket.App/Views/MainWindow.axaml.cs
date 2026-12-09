@@ -156,6 +156,9 @@ public partial class MainWindow : Window
         vm.ConfirmRestartAsync = (id, message) =>
             ConfirmDialog.ShowAsync(this, $"Restart {id}?", message, "Restart");
 
+        vm.ConfirmCloseAsync = (call, message) =>
+            ConfirmDialog.ShowAsync(this, $"Close the session with {call}?", message, "Close it");
+
         // Both traces follow their newest row. Watching the collections rather
         // than a display string means nothing has to be rebuilt to notice.
         vm.Monitor.Lines.CollectionChanged += (_, _) => ScrollMonitorToEnd();

@@ -28,6 +28,7 @@
         <conv:BoolToOpacityConverter x:Key="LampOpacity" />
         <conv:IndexMatchConverter x:Key="IndexMatch" />
         <conv:SeverityBrushConverter x:Key="SeverityBrush" />
+        <conv:PaletteBrushConverter x:Key="PaletteBrush" />
     </Window.Resources>
 
     <!-- Keyboard: the tabs and the console, without the mouse. A sysop with a
@@ -712,13 +713,28 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Button Content="{Binding TabLabel}"
-                                            AutomationProperties.Name="{Binding TabLabel}"
-                                            Classes="tab"
-                                            Classes.selected="{Binding IsSelected}"
-                                            Command="{Binding $parent[ItemsControl].DataContext.SelectTerminalCommand}"
-                                            CommandParameter="{Binding}"
-                                            ToolTip.Tip="{Binding Status}" />
+                                    <!-- The underline carries the state colour and the
+                                         accessible name carries the state word, so a
+                                         tab is legible without seeing the colour. -->
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,6,0">
+                                        <Button Content="{Binding TabLabel}"
+                                                AutomationProperties.Name="{Binding TabAccessibleName}"
+                                                Classes="tab"
+                                                Classes.selected="{Binding IsSelected}"
+                                                BorderBrush="{Binding StateBrushKey, Converter={StaticResource PaletteBrush}}"
+                                                BorderThickness="0,0,0,2"
+                                                Command="{Binding $parent[ItemsControl].DataContext.SelectTerminalCommand}"
+                                                CommandParameter="{Binding}"
+                                                ToolTip.Tip="{Binding SessionHeader}" />
+                                        <Button Content="x"
+                                                AutomationProperties.Name="Close tab"
+                                                Classes="tab"
+                                                FontSize="10" Padding="5,2"
+                                                IsVisible="{Binding !IsConsole}"
+                                                Command="{Binding $parent[ItemsControl].DataContext.CloseTabCommand}"
+                                                CommandParameter="{Binding}"
+                                                ToolTip.Tip="Close this tab" />
+                                    </StackPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
@@ -752,6 +768,20 @@
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
+
+                    <!-- What the open session is attached to, in one line. The same
+                         words as the tab tooltip, so there is one answer. -->
+                    <Border DockPanel.Dock="Top"
+                            IsVisible="{Binding !SelectedTerminal.IsConsole}"
+                            Background="{DynamicResource InsetBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="0,0,0,1"
+                            Padding="8,4">
+                        <TextBlock Text="{Binding SelectedTerminal.SessionHeader}"
+                                   FontSize="11"
+                                   TextWrapping="Wrap"
+                                   Foreground="{DynamicResource MutedBrush}" />
+                    </Border>
 
                     <TextBox x:Name="SessionOutput"
                              AutomationProperties.Name="Session output"

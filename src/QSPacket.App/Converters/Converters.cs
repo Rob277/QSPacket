@@ -50,6 +50,23 @@ public sealed class BoolToStateBrushConverter : IValueConverter
 /// first frame arrives.
 /// </para>
 /// </summary>
+/// <summary>
+/// Turns a palette key chosen in code into the brush in use.
+/// <para>
+/// A tab's state is decided in the view model, but the colour belongs to the
+/// theme, so a theme change recolours the tabs with everything else and no hex
+/// value ends up in the view.
+/// </para>
+/// </summary>
+public sealed class PaletteBrushConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        ThemedBrushes.Get(value as string ?? "", "#8A9199");
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
 public sealed class BoolToOpacityConverter : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>

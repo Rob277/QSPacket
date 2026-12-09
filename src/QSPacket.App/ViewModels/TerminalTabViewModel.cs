@@ -3,6 +3,75 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace QSPacket.App.ViewModels;
 
+/// <summary>What a conversation tab is doing. Drives the colour and the words.</summary>
+public enum TerminalState
+{
+    /// <summary>The local console: no session, never ends.</summary>
+    Console,
+
+    /// <summary>A connect was asked for and has not answered yet.</summary>
+    Connecting,
+
+    /// <summary>A session is up.</summary>
+    Connected,
+
+    /// <summary>The session finished in the ordinary way, or the sysop closed it.</summary>
+    Ended,
+
+    /// <summary>The session broke: a timeout, a reset or a refusal.</summary>
+    Failed,
+}
+
+/// <summary>
+/// The colour and the words a tab uses for its state.
+/// <para>
+/// Colour alone is not enough: a sysop who cannot tell the shades apart, or who
+/// listens to a screen reader, must still hear that a tab has ended. So every
+/// state has a word, and the word goes in the tab's accessible name.
+/// </para>
+/// </summary>
+public static class TerminalStateWords
+{
+    /// <summary>The word for a state, in lower case so it reads inside a line.</summary>
+    public static string Words(TerminalState state) => state switch
+    {
+        TerminalState.Console => "local console",
+        TerminalState.Connecting => "connecting",
+        TerminalState.Connected => "connected",
+        TerminalState.Ended => "ended",
+        _ => "failed",
+    };
+
+    /// <summary>
+    /// The palette key for a state. Up, warn and down mean what they mean
+    /// everywhere else in the window, so a sysop reads the strip with the same
+    /// eye as the port lamps.
+    /// </summary>
+    public static string BrushKey(TerminalState state) => state switch
+    {
+        TerminalState.Connected => "UpBrush",
+        TerminalState.Connecting => "WarnBrush",
+        TerminalState.Failed => "DownBrush",
+        _ => "MutedBrush",
+    };
+
+    /// <summary>
+    /// True when a close reason reads as a fault. A session that timed out is
+    /// not the same news as one the sysop ended, and the tab should not pretend
+    /// otherwise.
+    /// </summary>
+    public static bool ReadsAsFault(string reason)
+    {
+        foreach (string word in FaultWords)
+            if (reason.Contains(word, StringComparison.OrdinalIgnoreCase)) return true;
+
+        return false;
+    }
+
+    private static readonly string[] FaultWords =
+    ["fail", "error", "timeout", "timed out", "reset", "lost", "refused", "retry"];
+}
+
 /// <summary>A port choice in the connect bar.</summary>
 public sealed record PortOption(int PortNum, string Id)
 {
@@ -43,6 +112,7 @@ public sealed partial class TerminalTabViewModel : ObservableObject
         Title = title;
         IsConsole = isConsole;
         Status = isConsole ? "local console" : "not connected";
+        State = isConsole ? TerminalState.Console : TerminalState.Connecting;
     }
 
     /// <summary>Position in the tab strip, 1 being the console.</summary>
@@ -63,6 +133,19 @@ public sealed partial class TerminalTabViewModel : ObservableObject
     /// <summary>True for the tab whose conversation is on screen.</summary>
     [ObservableProperty] private bool _isSelected;
 
+    /// <summary>State of the conversation, for the tab colour and its words.</summary>
+    [ObservableProperty] private TerminalState _state;
+
+    /// <summary>
+    /// The application the session reached, named by the caller from the
+    /// configured APPLICATION lines. A session carries no such name itself, so
+    /// empty means "nobody has said", not "none".
+    /// </summary>
+    [ObservableProperty] private string _application = "";
+
+    /// <summary>Port as the connect bar showed it, for the session header.</summary>
+    [ObservableProperty] private string _portLabel = "";
+
     /// <summary>Port the session runs on. Unused by the console.</summary>
     public int PortNum { get; init; }
 
@@ -73,6 +156,44 @@ public sealed partial class TerminalTabViewModel : ObservableObject
     public string TabLabel => $"{Slot} {Title}";
 
     partial void OnTitleChanged(string value) => OnPropertyChanged(nameof(TabLabel));
+
+    /// <summary>The state in a word, so colour is never the only signal.</summary>
+    public string StateWord => TerminalStateWords.Words(State);
+
+    /// <summary>Palette key for the tab's state colour.</summary>
+    public string StateBrushKey => TerminalStateWords.BrushKey(State);
+
+    /// <summary>What a screen reader reads for the tab.</summary>
+    public string TabAccessibleName => $"{TabLabel}, {StateWord}";
+
+    /// <summary>
+    /// One line above a session's output: who is at the far end, which
+    /// application answered, which port, and what the session is doing. The tab
+    /// tooltip uses the same line, so there is one answer to the question.
+    /// </summary>
+    public string SessionHeader => IsConsole
+        ? "Local console"
+        : $"{RemoteCall} - {ApplicationName} - port {PortLabel} - {StateWord}";
+
+    /// <summary>The application, or a plain statement that nobody named one.</summary>
+    public string ApplicationName =>
+        Application.Length > 0 ? Application : "no application named";
+
+    partial void OnStateChanged(TerminalState value)
+    {
+        OnPropertyChanged(nameof(StateWord));
+        OnPropertyChanged(nameof(StateBrushKey));
+        OnPropertyChanged(nameof(TabAccessibleName));
+        OnPropertyChanged(nameof(SessionHeader));
+    }
+
+    partial void OnApplicationChanged(string value)
+    {
+        OnPropertyChanged(nameof(ApplicationName));
+        OnPropertyChanged(nameof(SessionHeader));
+    }
+
+    partial void OnPortLabelChanged(string value) => OnPropertyChanged(nameof(SessionHeader));
 
     /// <summary>
     /// Appends text to the conversation, keeping the buffer bounded. A complete

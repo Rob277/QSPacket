@@ -80,6 +80,8 @@ The main window shows a note for a condition that stays true and needs a decisio
 
 The console says where typing goes: "Typing to the local console" or "Typing to <call> (<application>) on port <n>" above the command line. **Ctrl+F** finds text in the console and counts the matches it holds, so "3 of 12" is honest; Enter goes forward, Shift+Enter back, Escape closes. **Ctrl+R**, or the search in the same bar, finds a command you typed before by any part of it, keeping plain Up and Down as they were. **Pause** stops the console following the newest line while you read, the bar counts the lines that arrive, and **Jump to newest** returns to the bottom with nothing lost. A right-click on a line offers the station it names (opens the station panel) and a port it names (opens that port's details); neither starts a connection.
 
+Each session tab shows its own state: an underline in the state colour and the state in the tab's name and tooltip, so colour is not the only clue (connecting, connected, ended, failed). The `x` on a station tab closes it; a live session asks first, because the other station sees the link drop. A session tab also carries one line above its output naming the remote call, the application that answered, the port and the state.
+
 1. **Station** — callsign, alias, locator
 2. **Ports** — add a port and choose the connection type:
    - **Serial** — KISS TNC on a serial port

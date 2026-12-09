@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Net;
@@ -119,6 +119,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// test, which then restarts without asking, as the question is the window's.
     /// </summary>
     public Func<string, string, Task<bool>>? ConfirmRestartAsync { get; set; }
+
+    /// <summary>
+    /// Asks the sysop before a live session is closed from its tab. Set by the
+    /// window; left null, closing does nothing, because ending a link without
+    /// asking is worse than making the sysop click twice.
+    /// </summary>
+    public Func<string, string, Task<bool>>? ConfirmCloseAsync { get; set; }
 
     /// <summary>Port id for the monitor; the number stands in when unconfigured.</summary>
     private string PortIdFor(int portNum) =>
@@ -1812,6 +1819,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
                 RemoteCall = remote,
                 IsConnected = true,
                 Status = $"connected on {portLabel}",
+                State = TerminalState.Connected,
+                Application = ApplicationFor(remote),
+                PortLabel = $"{ConnectPort.PortNum} {ConnectPort.Id}",
             };
 
             tab.Append($"*** Connected to {remote} on {portLabel} ***\n");
@@ -1842,6 +1852,59 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             Sessions.Disconnect(tab.PortNum, tab.RemoteCall, "Disconnected from the terminal");
 
         CloseTab(tab, "disconnected");
+    }
+
+    /// <summary>
+    /// Closes a tab from its own strip. A live session asks first: the other
+    /// station is mid-exchange, and one stray click must not end it. Cancel
+    /// sends nothing and ends nothing.
+    /// </summary>
+    [RelayCommand]
+    private async Task CloseTabAsync(TerminalTabViewModel? tab)
+    {
+        if (tab is null || tab.IsConsole) return;
+
+        if (tab.State == TerminalState.Connected)
+        {
+            if (ConfirmCloseAsync is null ||
+                !await ConfirmCloseAsync(tab.RemoteCall,
+                    $"End the session with {tab.RemoteCall}? " +
+                    "The other station sees the link drop, and the transcript goes with it."))
+                return;
+
+            if (Sessions is not null)
+                Sessions.Disconnect(tab.PortNum, tab.RemoteCall, "Closed from the tab strip");
+
+            CloseTab(tab, "closed by the operator");
+        }
+
+        Terminals.Remove(tab);
+
+        if (ReferenceEquals(SelectedTerminal, tab) || SelectedTerminal is null)
+            SelectedTerminal = Terminals.FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Names the application a call sign answers, from the APPLICATION lines.
+    /// A session carries no application name of its own, so it has to be looked
+    /// up here; an unknown call is a plain station, not an error.
+    /// </summary>
+    private string ApplicationFor(string call)
+    {
+        string bare = LicenseDatabase.Bare(call);
+
+        foreach (var application in Config.Applications)
+        {
+            if (!string.Equals(LicenseDatabase.Bare(application.Callsign), bare,
+                    StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            return application.Alias.Length > 0
+                ? application.Alias
+                : $"application {application.ApplNum}";
+        }
+
+        return "";
     }
 
     [RelayCommand]
@@ -1899,6 +1962,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     {
         tab.IsConnected = false;
         tab.Status = reason;
+        tab.State = TerminalStateWords.ReadsAsFault(reason)
+            ? TerminalState.Failed
+            : TerminalState.Ended;
         tab.Append($"\n*** {reason} ***\n");
     }
 
