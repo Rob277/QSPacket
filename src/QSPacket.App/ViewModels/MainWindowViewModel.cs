@@ -32,14 +32,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     private readonly List<string> _history = [];
     private int _historyIndex;
 
-    private PortManager? _portManager;
-
     /// <summary>
-    /// NET/ROM level-3 routing. Owns the learned routing table and the
-    /// periodic NODES broadcast.
+    /// The link layer: ports, NET/ROM routing and beacons. Null before the node
+    /// starts and again after it stops.
     /// </summary>
-    private NetRomService? _netRom;
-    private BeaconService? _beacon;
+    private NodeHost? _host;
+
+    /// <summary>The open ports, or null when the node is not running.</summary>
+    private PortManager? Ports => _host?.Ports;
     private LicenseDatabase? _licenses;
     private SessionManager? _sessions;
     private NodeCommandServer? _commandServer;
@@ -79,7 +79,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         Terminals.Add(consoleTab);
         SelectedTerminal = consoleTab;
         Config = new QspacketConfig();
-        _commands = new CommandProcessor(_runtime, Config, null, PortNumber => _portManager?.IsPortRunning(PortNumber) ?? false);
+        _commands = new CommandProcessor(_runtime, Config, null, PortNumber => Ports?.IsPortRunning(PortNumber) ?? false);
 
         ConfigPath = DefaultConfigPath();
 
@@ -530,70 +530,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         await LoadLicenseDatabaseAsync();
     }
 
+    /// <summary>
+    /// Starts the link layer and then the session layer on top of it. The
+    /// ports, NET/ROM and beacons are run by <see cref="NodeHost"/>, so the
+    /// same node can run without a window.
+    /// </summary>
     private async Task StartPortsAsync()
     {
-        _portManager = new PortManager(_runtime, Config.DireWolfPath);
-        Monitor.Attach(_portManager);
-        _portManager.PortStateChanged += (_, e) =>
-            AppendLine(e.IsActive ? ConsoleLineKind.Info : ConsoleLineKind.Warning,
-                $"Port {e.PortNum}: {(e.IsActive ? "up" : $"down — {e.Message}")}");
+        _host = new NodeHost(_runtime, () => Config);
+        _host.Logged += (_, e) => AppendLine(SeverityToKind(e.Severity), e.Message);
 
-        // AXIPUDP is the master switch for internet linking. A link the sysop
-        // has switched off is reported as held back rather than opened behind
-        // their back, and it says so instead of looking like broken hardware.
-        var portsToOpen = Config.Ports
-            .Where(p => Config.AxipUdpEnabled || !PortTypes.IsUdpLink(p.Type))
-            .ToList();
-
-        if (!Config.AxipUdpEnabled)
-        {
-            foreach (var port in Config.Ports.Where(p => PortTypes.IsUdpLink(p.Type)))
-            {
-                _runtime.SetPortState(port.PortNum, active: false,
-                    reason: "AXIPUDP is off in Setup, so this AXUDP link was not opened.");
-            }
-        }
-
-        await _portManager.OpenAllAsync(portsToOpen);
-
-        foreach (var port in _runtime.Ports.Where(p => !p.IsActive))
-            AppendLine(ConsoleLineKind.Warning, $"Port {port.PortNum} ({port.Id}): {port.StatusMessage}");
-
-        StartNetRom();
-
-        StartBeacons();
-
-        await StartSessionsAsync();
-    }
-
-    /// <summary>
-    /// Starts NET/ROM routing: hearing neighbours' NODES broadcasts, and
-    /// originating our own on the configured interval.
-    /// <para>
-    /// Started after the ports are open, because it listens on the port layer's
-    /// frame stream and broadcasts through it. Started even when no licence
-    /// database is loaded: routing is a layer-3 concern and has nothing to do
-    /// with who is allowed to connect.
-    /// </para>
-    /// </summary>
-    private void StartBeacons()
-    {
-        if (_portManager is null) return;
-
-        _beacon = new BeaconService(_runtime, _portManager, () => Config);
-        _beacon.Logged += (_, e) => AppendLine(ConsoleLineKind.Info, $"[BEACON] {e.Message}");
-        _beacon.Start();
-    }
-
-    private void StartNetRom()
-    {
-        if (_portManager is null) return;
-
-        _netRom = new NetRomService(_runtime, _portManager, () => Config);
-
-        _netRom.Logged += (_, e) => AppendLine(ConsoleLineKind.Warning, $"[NET/ROM] {e.Message}");
-
-        _netRom.CircuitOpened += (_, e) =>
+        _host.CircuitOpened += (_, e) =>
         {
             AppendLine(ConsoleLineKind.Info,
                 $"NET/ROM circuit {(e.IsInbound ? "from" : "to")} {e.OriginatingUser} on {e.PortId}");
@@ -615,18 +562,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             }
         };
 
-        // Let the console report and probe routing state.
-        _commands.NetRom = _netRom;
+        await _host.StartAsync();
 
-        // Let the RF command server connect onward via NET/ROM.
-        if (_commandServer is not null) _commandServer.NetRom = _netRom;
+        Monitor.Attach(_host.Ports!);
 
-        _netRom.Start();
+        // Let the console report and probe routing state. The RF command server
+        // is created with the session layer below, so it takes its own copy
+        // there.
+        _commands.NetRom = _host.NetRom;
 
-        var interval = Config.NodesIntervalMinutes;
-        AppendLine(ConsoleLineKind.Info,
-            $"NET/ROM routing started: NODES broadcasts every {interval} minute(s)" +
-            (Config.NetRomOnHfEnabled ? ", including HF ports." : ", VHF/UHF ports only."));
+        await StartSessionsAsync();
     }
 
     /// <summary>
@@ -1116,14 +1061,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
         _aprsBridge = new QSPacket.Core.Aprs.AprsBridge(
             () => Config.AprsRfPort,
-            port => _portManager!.IsPortRunning(port),
-            (port, bytes, token) => _portManager!.SendAsync(port, bytes, token),
+            port => Ports!.IsPortRunning(port),
+            (port, bytes, token) => Ports!.SendAsync(port, bytes, token),
             (line, token) => _aprsIs!.SendAsync(line, token),
             call,
             message => AppendLine(ConsoleLineKind.Info, message));
 
         _aprsIs.PacketReceived += line => _ = _aprsBridge!.OnInternetLineAsync(line);
-        _portManager!.FrameReceived += OnAprsFrame;
+        Ports!.FrameReceived += OnAprsFrame;
 
         _aprsIs.Start();
 
@@ -1228,7 +1173,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     {
         if (_aprsBridge is not null)
         {
-            _portManager!.FrameReceived -= OnAprsFrame;
+            Ports!.FrameReceived -= OnAprsFrame;
             _aprsBridge = null;
         }
 
@@ -1491,7 +1436,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// </summary>
     private async Task StartSessionsAsync()
     {
-        if (_portManager is null) return;
+        if (Ports is null) return;
 
         var policy = _licenses is null ? null : new AccessPolicy(_licenses);
         _sessions = new SessionManager(_runtime, policy, num => Config.FindPort(num));
@@ -1569,7 +1514,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
         foreach (var port in Config.Ports)
         {
-            var transport = _portManager.GetTransport(port.PortNum);
+            var transport = Ports!.GetTransport(port.PortNum);
             if (transport is null) continue;
 
             try
@@ -1590,7 +1535,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         // Attach NET/ROM routing to the session layer now that the session
         // manager is set up. This lets NET/ROM hear L3 datagrams from connected
         // neighbours and originate its own L4 circuits over AX.25 interlinks.
-        _netRom?.AttachSessions(_sessions);
+        _host?.NetRom?.AttachSessions(_sessions);
     }
 
     // -------------------------------------------------------------- command entry
@@ -2148,21 +2093,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     {
         StatusMessage = "Reloading…";
 
-        // Beacons first: they send through the port manager, so detach before
-        // the ports they depend on are torn down.
-        if (_beacon is not null)
-        {
-            await _beacon.DisposeAsync();
-            _beacon = null;
-        }
-
-        // NET/ROM first: it subscribes to the port manager's frame stream, so
-        // it must detach before that manager is disposed and replaced.
-        if (_netRom is not null)
-        {
-            await _netRom.DisposeAsync();
-            _netRom = null;
-        }
+        // Beacons and NET/ROM first: both send through the port manager, so
+        // they must detach before the ports they depend on are torn down.
+        if (_host is not null) await _host.StopRoutingAsync();
 
         _commands.NetRom = null;
 
@@ -2194,10 +2127,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         // manager is disposed and replaced.
         Monitor.Detach();
 
-        if (_portManager is not null)
+        if (_host is not null)
         {
-            await _portManager.DisposeAsync();
-            _portManager = null;
+            await _host.DisposeAsync();
+            _host = null;
         }
 
         Config = _parser.ParseFile(ConfigPath);
@@ -2266,7 +2199,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             return;
         }
 
-        ConnectPort = ConnectPorts.FirstOrDefault(p => _portManager?.IsPortRunning(p.PortNum) == true)
+        ConnectPort = ConnectPorts.FirstOrDefault(p => Ports?.IsPortRunning(p.PortNum) == true)
                       ?? ConnectPorts[0];
 
         IsConnectBarOpen = true;
@@ -2539,21 +2472,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         await StopArdopAsync();
         await StopNetServicesAsync();
 
-        if (_beacon is not null) await _beacon.DisposeAsync();
-        _beacon = null;
-
-        // NET/ROM stops first: it holds a subscription to the port manager's
-        // frame stream and sends through it, so it must be detached before the
-        // ports it depends on are torn down.
-        if (_netRom is not null) await _netRom.DisposeAsync();
-        _commands.NetRom = null;
-
         if (_dx is not null) await _dx.DisposeAsync();
         _dx = null;
 
         if (_commandServer is not null) await _commandServer.DisposeAsync();
         if (_sessions is not null) await _sessions.DisposeAsync();
-        if (_portManager is not null) await _portManager.DisposeAsync();
+
+        // The host stops NET/ROM and the beacons before the ports: both hold a
+        // subscription to the port manager's frame stream and send through it.
+        if (_host is not null)
+        {
+            await _host.DisposeAsync();
+            _host = null;
+        }
+
+        _commands.NetRom = null;
     }
 }
 
