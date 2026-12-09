@@ -7,10 +7,10 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `3eae4b9`.
-- **Tests:** 978 Core, 262 App, all passing.
-- **Next chunk:** 12. Milestone M3 (themes and Setup).
-- **State:** M1 and M2 done; M3 chunks 8-11 done, chunk 12 to do.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `f28f9d0`.
+- **Tests:** 1003 Core, 273 App, all passing.
+- **Next chunk:** 13. Milestone M4 (visibility).
+- **State:** M1, M2 and M3 done; M4 starts at chunk 13.
 
 To resume in a new session:
 
@@ -50,7 +50,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 |---|---|---|
 | [x] | M1 Correctness | 1–3 |
 | [x] | M2 Safety and reliability | 4–7 |
-| [ ] | M3 Themes and Setup | 8–11 done, 12 next |
+| [x] | M3 Themes and Setup | 8–12 done |
 | [ ] | M4 Visibility | 13–16 |
 | [ ] | M5 Console and shell | 17–20 |
 | [ ] | M6 Mail and forwarding | 21–25 |
@@ -76,6 +76,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | 9 | Night (red on black) and Shack (high contrast) presets, both under the contrast test; state lamps now follow the palette | `51a3f3d` |
 | 10 | Setup search by label, directive or tab; Network split into five sections; Basic/Advanced tick; effective network values shown | `e1ef329` |
 | 11 | Inline Setup checks (call, locator, port collisions, Dire Wolf, missing port/community), PTT confirm, pre-save summary of changes and restarts | `3eae4b9` |
+| 12 | Four start presets; bpq32.cfg import with a diff and the unusable lines; config notes banner with a dismiss store | `f28f9d0` |
 
 ---
 
@@ -158,7 +159,7 @@ Three settings show in Setup but never reach the file: `SysopPassword`, `Connect
   PTT only behind a clear warning.
 - A pre-save summary of changed settings and which services will restart.
 
-### Chunk 12. First run [M]
+### Chunk 12. First run [M] — done
 - Presets such as "single VHF port + BBS".
 - Import an existing `bpq32.cfg` through the parser, with a preview of what will change.
 - A config notes banner on the main window for warnings that stay until dismissed.
@@ -315,6 +316,16 @@ TNC, modem or network loss; persistence after a restart.
 ---
 
 ## Noted during the work, for a later look
+
+- A bpq32.cfg import writes the config as soon as its preview is confirmed; it does not
+  wait for Apply. The dialog says unsaved edits are discarded, but the two paths differ
+  and one of them should give way later. (Chunk 12.)
+- A start preset replaces the port list and the application switches it names. On a node
+  that already has ports this is a deliberate change, and the preview shows it, but a sysop
+  who clicks it by accident loses the port list once they confirm. Revisit if reports say
+  it is too easy to reach. (Chunk 12.)
+- The new Start tab is not in the Setup search index. Add it when the tab settles.
+  (Chunk 12.)
 
 - Setup working copy: `SetupMenuViewModel._working` is the same object as `main.Config`,
   so typing in a field edits the live config before Apply. Chunk 11 made the pre-save
