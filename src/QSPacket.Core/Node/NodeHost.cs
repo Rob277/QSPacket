@@ -562,12 +562,15 @@ public sealed class NodeHost : IAsyncDisposable
     }
 
     /// <summary>
+    /// How long a stop waits for a forwarding run. A run checks the cancelled
+    /// token between peers, so this is only reached when it is stuck; the
+    /// property exists so a test can prove the bound without waiting 30 s.
+    /// </summary>
+    internal TimeSpan ForwardStopTimeout { get; set; } = TimeSpan.FromSeconds(30);
+
     /// <summary>
-    /// Waits for a forwarding run in progress to end at the next peer. The
-    /// run checks the cancelled token between peers, so it reads no mail and
-    /// the counter returns to zero. Bounded, so a stuck run cannot block a
-    /// stop; the sessions are disposed right after this, and a run that does
-    /// not end faults out against them and is caught by the loop.
+    /// Waits for a forwarding run in progress to end at the next peer. Bounded,
+    /// so a stuck run cannot block a stop.
     /// </summary>
     private async Task WaitForForwardingToFinishAsync()
     {
@@ -575,15 +578,25 @@ public sealed class NodeHost : IAsyncDisposable
         _forwardLoop = null;
         if (loop is null) return;
 
+        await AwaitForwardingStopAsync(loop).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Waits for one forwarding run, up to <see cref="ForwardStopTimeout"/>.
+    /// The sessions are disposed right after this, and a run that does not end
+    /// faults out against them and is caught by the loop, so the stop goes on.
+    /// </summary>
+    internal async Task AwaitForwardingStopAsync(Task loop)
+    {
         try
         {
-            await loop.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+            await loop.WaitAsync(ForwardStopTimeout).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
             Log(DiagnosticSeverity.Warning,
-                "A BBS forwarding run did not end within 30 seconds, so the node stops anyway. " +
-                "A message may be half sent.");
+                $"A BBS forwarding run did not end within {ForwardStopTimeout.TotalSeconds:0} second(s), " +
+                "so the node stops anyway. A message may be half sent.");
         }
         catch { /* a failed run must not block the stop */ }
     }
