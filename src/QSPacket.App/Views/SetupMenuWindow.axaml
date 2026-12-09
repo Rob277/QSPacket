@@ -120,10 +120,21 @@
 
                     <Grid ColumnDefinitions="240,*" ColumnSpacing="12">
                         <DockPanel Grid.Column="0">
-                            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
-                                <Button Content="Add" Command="{Binding AddPortCommand}" />
-                                <Button Content="Remove" Command="{Binding RemovePortCommand}"
-                                        IsEnabled="{Binding HasSelectedPort}" />
+                            <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,8,0,0">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Content="Add" Command="{Binding AddPortCommand}" />
+                                    <Button Content="Remove" Command="{Binding RemovePortCommand}"
+                                            IsEnabled="{Binding HasSelectedPort}" />
+                                    <Button Content="Export..." Click="OnExportPortClick"
+                                            IsEnabled="{Binding HasSelectedPort}"
+                                            ToolTip.Tip="Save the settings last saved for this port to a file." />
+                                    <Button Content="Import..." Click="OnImportPortClick"
+                                            IsEnabled="{Binding HasSelectedPort}"
+                                            ToolTip.Tip="Replace this port's saved settings with a block file, then reload." />
+                                </StackPanel>
+                                <TextBlock Text="{Binding PortBlockMessage}" FontSize="11"
+                                           Foreground="{DynamicResource MutedBrush}"
+                                           TextWrapping="Wrap" />
                             </StackPanel>
 
                             <ListBox ItemsSource="{Binding Ports}" SelectedItem="{Binding SelectedPort}">

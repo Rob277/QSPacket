@@ -317,6 +317,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         StatusMessage = "Loading configuration…";
 
         Config = _parser.ParseFile(ConfigPath);
+        _configTextAsLoaded = File.Exists(ConfigPath) ? File.ReadAllText(ConfigPath) : "";
 
         if (NormaliseApplications()) await SaveConfigAsync();
 
@@ -1343,6 +1344,27 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// </summary>
     private bool _safeMode;
 
+    /// <summary>What the configuration file said when the node last read it.</summary>
+    private string _configTextAsLoaded = "";
+
+    /// <summary>
+    /// The lines that differ between the file on disk and what the node is
+    /// running, or an empty string when they agree. The reload prompt shows
+    /// this, so a reload is never blind.
+    /// </summary>
+    public string DescribePendingChanges()
+    {
+        try
+        {
+            string now = File.Exists(ConfigPath) ? File.ReadAllText(ConfigPath) : "";
+            return ConfigDiff.Describe(_configTextAsLoaded, now);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return "";
+        }
+    }
+
     [RelayCommand]
 
     private async Task ReloadConfig() => await ReloadConfigAsync();
@@ -1388,6 +1410,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         }
 
         Config = _parser.ParseFile(ConfigPath);
+        _configTextAsLoaded = File.Exists(ConfigPath) ? File.ReadAllText(ConfigPath) : "";
 
         if (NormaliseApplications()) await SaveConfigAsync();
 
@@ -1429,10 +1452,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         string text = _parser.Serialize(Config);
         string temp = ConfigPath + ".tmp";
 
+        // The previous file is kept, named by the time. A save that loses a
+        // setting is then a file to copy back, not an evening's work.
+        string? copy = ConfigBackups.CopyBeforeSave(ConfigPath);
+
         await File.WriteAllTextAsync(temp, text);
         File.Move(temp, ConfigPath, overwrite: true);
+        _configTextAsLoaded = text;
 
-        AppendLine(ConsoleLineKind.Info, $"Configuration saved to {ConfigPath}");
+        AppendLine(ConsoleLineKind.Info,
+            $"Configuration saved to {ConfigPath}" +
+            (copy is null ? "" : $"; the previous file is kept as {Path.GetFileName(copy)}"));
     }
 
     // ---------------------------------------------------------------- terminals

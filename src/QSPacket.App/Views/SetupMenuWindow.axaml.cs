@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using QSPacket.App.ViewModels;
 
@@ -37,6 +38,84 @@ public partial class SetupMenuWindow : Window
         vm.Licenses.ConfirmAsync = ShowConfirmationAsync;
         vm.Models.ConfirmAsync = ShowConfirmationAsync;
         vm.RequestPathAsync = ShowPathPickerAsync;
+    }
+
+    /// <summary>
+    /// Saves one port's settings to a file of its own. The block is the saved
+    /// configuration, not the form: a half-typed port is not worth copying to
+    /// another node.
+    /// </summary>
+    private async void OnExportPortClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SetupMenuViewModel vm || vm.SelectedPort is null) return;
+
+        string text = vm.ExportPortBlock(vm.SelectedPort.PortNum);
+
+        if (text.Length == 0)
+        {
+            vm.PortBlockMessage = "That port has no saved settings yet. Save the configuration first.";
+            return;
+        }
+
+        try
+        {
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Export port block",
+                SuggestedFileName = $"port{vm.SelectedPort.PortNum}{QSPacket.Core.Config.PortBlock.FileExtension}",
+                DefaultExtension = "port",
+                FileTypeChoices =
+                [
+                    new FilePickerFileType("QSPacket port block") { Patterns = ["*.port", "*.txt"] },
+                ],
+            });
+
+            if (file is null) return;
+
+            await using var stream = await file.OpenWriteAsync();
+            await using var writer = new StreamWriter(stream);
+            await writer.WriteAsync(text);
+
+            vm.PortBlockMessage = $"Port {vm.SelectedPort.PortNum} saved to {file.Name}.";
+        }
+        catch (Exception ex)
+        {
+            vm.PortBlockMessage = $"The block could not be saved: {ex.Message}";
+        }
+    }
+
+    /// <summary>
+    /// Replaces one port's saved settings with a block file, keeps a copy of the
+    /// old configuration, and reloads so the change is live.
+    /// </summary>
+    private async void OnImportPortClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SetupMenuViewModel vm) return;
+
+        try
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Import port block",
+                AllowMultiple = false,
+                FileTypeFilter =
+                [
+                    new FilePickerFileType("QSPacket port block") { Patterns = ["*.port", "*.txt"] },
+                    FilePickerFileTypes.All,
+                ],
+            });
+
+            if (files.Count == 0) return;
+
+            string? path = files[0].TryGetLocalPath();
+            if (path is null) return;
+
+            vm.PortBlockMessage = await vm.ImportPortBlockAsync(await File.ReadAllTextAsync(path));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            vm.PortBlockMessage = $"The block could not be read: {ex.Message}";
+        }
     }
 
     /// <summary>

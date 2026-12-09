@@ -404,6 +404,27 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// Reloads the configuration, but shows what changed in the file first. A
+    /// file edited by hand, or by another program, can change settings nobody
+    /// looked at, so the reload can still be cancelled here.
+    /// </summary>
+    private async void OnReloadClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel vm) return;
+
+        string changes = vm.DescribePendingChanges();
+
+        if (changes.Length > 0 &&
+            !await ConfirmDialog.ShowAsync(this,
+                "The configuration file changed",
+                changes + "\n\nApply these changes to the running node?",
+                "Reload"))
+            return;
+
+        await vm.ReloadConfigAsync();
+    }
+
     private void OnExitClick(object? sender, RoutedEventArgs e) => Close();
 
     /// <summary>

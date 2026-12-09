@@ -173,6 +173,70 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         SelectedPort = row;
     }
 
+    /// <summary>What the last port block export or import did, for the window.</summary>
+    [ObservableProperty] private string _portBlockMessage = "";
+
+    /// <summary>
+    /// The saved settings of one port as a block file, or empty when that port
+    /// has none yet. Taken from the file: the block is what the node runs, not
+    /// what a half-typed form says.
+    /// </summary>
+    public string ExportPortBlock(int portNum)
+    {
+        try
+        {
+            if (!File.Exists(ConfigPath)) return "";
+
+            return QSPacket.Core.Config.PortBlock.Export(File.ReadAllText(ConfigPath), portNum);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return "";
+        }
+    }
+
+    /// <summary>
+    /// Replaces one port in the saved configuration with a block file, then
+    /// reloads and rebuilds the editor. Answers one line for the window and
+    /// never throws: an import that failed must leave the node running.
+    /// </summary>
+    public async Task<string> ImportPortBlockAsync(string text)
+    {
+        int? number = QSPacket.Core.Config.PortBlock.PortNumber(text);
+
+        if (number is null)
+            return "That file does not describe a port, so nothing was changed.";
+
+        if (!File.Exists(ConfigPath))
+            return "There is no configuration file yet. Save once, then import.";
+
+        try
+        {
+            // The previous file is kept, exactly as for a save: an import that
+            // replaces the wrong port is a file to copy back.
+            QSPacket.Core.Config.ConfigBackups.CopyBeforeSave(ConfigPath);
+
+            string merged = QSPacket.Core.Config.PortBlock.Replace(
+                File.ReadAllText(ConfigPath), text);
+
+            File.WriteAllText(ConfigPath, merged);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return $"The port could not be written: {ex.Message}";
+        }
+
+        await _main.ReloadConfigAsync();
+
+        Ports.Clear();
+        foreach (var port in _main.Config.Ports.OrderBy(p => p.PortNum))
+            Ports.Add(PortEditRow.From(port));
+
+        SelectedPort = Ports.FirstOrDefault(p => p.PortNum == number) ?? Ports.FirstOrDefault();
+
+        return $"Port {number} imported and reloaded. Other tabs show the old file until this window is reopened.";
+    }
+
     [RelayCommand]
     private void RemovePort()
     {
