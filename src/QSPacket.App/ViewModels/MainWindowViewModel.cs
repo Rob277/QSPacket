@@ -1365,6 +1365,43 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         if (tab is not null) SelectedTerminal = tab;
     }
 
+    /// <summary>
+    /// Opens the next tab, wrapping at the end. Ctrl+Tab, so a sysop with a
+    /// session open can look at the console without reaching for the mouse.
+    /// </summary>
+    [RelayCommand]
+    private void NextTab()
+    {
+        if (Terminals.Count == 0) return;
+
+        int index = SelectedTerminal is null ? -1 : Terminals.IndexOf(SelectedTerminal);
+        SelectedTerminal = Terminals[(index + 1) % Terminals.Count];
+    }
+
+    /// <summary>Opens the previous tab, wrapping at the start. Ctrl+Shift+Tab.</summary>
+    [RelayCommand]
+    private void PreviousTab()
+    {
+        if (Terminals.Count == 0) return;
+
+        int index = SelectedTerminal is null ? 0 : Terminals.IndexOf(SelectedTerminal);
+        SelectedTerminal = Terminals[(index - 1 + Terminals.Count) % Terminals.Count];
+    }
+
+    /// <summary>
+    /// Opens the tab in a numbered slot, counting from 1: the console is 1 and
+    /// the station tabs follow in the order they were opened. Alt+1 to Alt+9.
+    /// A slot with no tab is ignored rather than opening something empty.
+    /// </summary>
+    [RelayCommand]
+    private void SelectSlot(string? slot)
+    {
+        if (!int.TryParse(slot, out int number)) return;
+        if (number < 1 || number > Terminals.Count) return;
+
+        SelectedTerminal = Terminals[number - 1];
+    }
+
     private int NextFreeSlot()
     {
         for (int slot = 2; slot <= 8; slot++)

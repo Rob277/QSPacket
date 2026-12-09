@@ -18,6 +18,24 @@
         <conv:SeverityBrushConverter x:Key="SeverityBrush" />
     </Window.Resources>
 
+    <!-- Keyboard: the tabs and the console, without the mouse. A sysop with a
+         session open should not have to leave the keyboard to look at the
+         console or clear it. -->
+    <Window.KeyBindings>
+        <KeyBinding Gesture="Ctrl+Tab" Command="{Binding NextTabCommand}" />
+        <KeyBinding Gesture="Ctrl+Shift+Tab" Command="{Binding PreviousTabCommand}" />
+        <KeyBinding Gesture="Ctrl+L" Command="{Binding ClearConsoleCommand}" />
+        <KeyBinding Gesture="Alt+D1" Command="{Binding SelectSlotCommand}" CommandParameter="1" />
+        <KeyBinding Gesture="Alt+D2" Command="{Binding SelectSlotCommand}" CommandParameter="2" />
+        <KeyBinding Gesture="Alt+D3" Command="{Binding SelectSlotCommand}" CommandParameter="3" />
+        <KeyBinding Gesture="Alt+D4" Command="{Binding SelectSlotCommand}" CommandParameter="4" />
+        <KeyBinding Gesture="Alt+D5" Command="{Binding SelectSlotCommand}" CommandParameter="5" />
+        <KeyBinding Gesture="Alt+D6" Command="{Binding SelectSlotCommand}" CommandParameter="6" />
+        <KeyBinding Gesture="Alt+D7" Command="{Binding SelectSlotCommand}" CommandParameter="7" />
+        <KeyBinding Gesture="Alt+D8" Command="{Binding SelectSlotCommand}" CommandParameter="8" />
+        <KeyBinding Gesture="Alt+D9" Command="{Binding SelectSlotCommand}" CommandParameter="9" />
+    </Window.KeyBindings>
+
     <DockPanel LastChildFill="True">
 
         <!--   menu -->
@@ -205,9 +223,14 @@
                                         <DataTemplate>
                                             <StackPanel Margin="0,3">
                                                 <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                                                    <!-- Filled when the port is up, a ring when it is
+                                                         down: a shape cue as well as a colour one, so
+                                                         the state reads without telling green from red. -->
                                                     <Ellipse Grid.Column="0"
                                                              Width="8" Height="8"
                                                              Fill="{Binding IsActive, Converter={StaticResource StateBrush}}"
+                                                             Stroke="{Binding IsActive, Converter={StaticResource StateBrush}}"
+                                                             StrokeThickness="1.5"
                                                              VerticalAlignment="Center"
                                                              Margin="0,0,7,0" />
                                                     <TextBlock Grid.Column="1"
@@ -276,9 +299,13 @@
                                                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                                                     <!-- Same lamp as a port row: green when
                                                          the application is being served. -->
+                                                    <!-- Filled when the application is served, a ring
+                                                         when it is not: the shape says it too. -->
                                                     <Ellipse Grid.Column="0"
                                                              Width="8" Height="8"
                                                              Fill="{Binding IsLive, Converter={StaticResource StateBrush}}"
+                                                             Stroke="{Binding IsLive, Converter={StaticResource StateBrush}}"
+                                                             StrokeThickness="1.5"
                                                              ToolTip.Tip="{Binding Status}"
                                                              VerticalAlignment="Center" />
                                                     <TextBlock Grid.Column="1" Text="{Binding Alias}"
@@ -309,6 +336,8 @@
                                     <Ellipse Grid.Column="0"
                                              Width="8" Height="8"
                                              Fill="{Binding HfIsLive, Converter={StaticResource StateBrush}}"
+                                             Stroke="{Binding HfIsLive, Converter={StaticResource StateBrush}}"
+                                             StrokeThickness="1.5"
                                              VerticalAlignment="Center" />
                                     <TextBlock Grid.Column="1"
                                                Text="Winlink HF (ARDOP)"
