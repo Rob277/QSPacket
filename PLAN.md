@@ -7,10 +7,10 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `9db9f46`.
-- **Tests:** 1067 Core, 302 App, all passing.
-- **Next chunk:** 16 (tables). Milestone M4.
-- **State:** M1, M2 and M3 done; M4: chunks 13, 14 and 15 done.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `7478317`.
+- **Tests:** 1107 Core, 321 App, all passing.
+- **Next chunk:** 17 (console). Milestone M5.
+- **State:** M1, M2, M3 and M4 done; M5 starts at chunk 17.
 
 To resume in a new session:
 
@@ -51,6 +51,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | [x] | M1 Correctness | 1–3 |
 | [x] | M2 Safety and reliability | 4–7 |
 | [x] | M3 Themes and Setup | 8–12 done |
+| [x] | M4 Visibility | 13–16 done |
 | [ ] | M4 Visibility | 13–16 |
 | [ ] | M5 Console and shell | 17–20 |
 | [ ] | M6 Mail and forwarding | 21–25 |
@@ -80,6 +81,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | 13 | Dashboard: rolling-minute rates, tiles, fault list, capped activity list with a filter; bar in the tile column | `6045e7d`, `ec5bf18` |
 | 14 | Sessions strip; Details, Traffic and Restart per port; port diagnostics with "not known"; status chips for ports, sessions and mail | `970dfab` |
 | 15 | Trace filters (port, direction, call, type, PID, search), frame decoder with hex toggle, text and pcap (link type 236) export | `9db9f46` |
+| 16 | Table sort, call search, count line, empty sentences, row actions, cache-only licence tooltip, MHeard sort keys, copy/CSV export, station view | `7478317` |
 
 ---
 
@@ -206,7 +208,7 @@ What is in, and where it lives:
   info field, hex toggle.
 - Export the visible trace to text and to pcap.
 
-### Chunk 16. Tables [M]
+### Chunk 16. Tables [M] — done
 - Sort, filter, call search, clear empty states.
 - Context actions: connect, probe, licence lookup, send mail.
 - Licence name and class in the tooltip.
@@ -336,6 +338,17 @@ TNC, modem or network loss; persistence after a restart.
 ---
 
 ## Noted during the work, for a later look
+
+- Probe has no row action: this node has no PROBE command to reuse, so nothing was
+  invented. Add it when a probe exists. (Chunk 16.)
+- A table row Connect fills the connect bar and waits for the sysop instead of dialling,
+  so a click in a table cannot put a frame on the air. Keep that unless the sysop asks
+  for a one-click connect. (Chunk 16.)
+- The licence hint is computed when a row is built, so a licence cached after the row
+  appeared shows on the next refresh, not at once. (Chunk 16.)
+- `TrafficMonitorTests.Frames_crossing_a_loopback_port_reach_the_trace` failed once in
+  a full App run (chunk 16) and passed alone and in the next run. Loopback timing under
+  load; fix the wait if it returns.
 
 - `PortRestartTests.AClosedModemLinkIsReportedAndThePortIsReopened` failed once in a
   full Core run (chunk 15) and passed alone and in the next full run. Timing under load,
