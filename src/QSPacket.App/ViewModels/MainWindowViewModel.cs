@@ -543,7 +543,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         BbsState = Mailbox?.State ?? "No BBS is configured.";
         BbsStatus = Mailbox?.Status ?? "not configured";
 
+        // The host starts the HF gateway with the mailbox, so its state is
+        // ready by the time this runs.
+        RefreshHfState();
+
         State.Refresh();
+    }
+
+    /// <summary>
+    /// Takes the HF gateway's state to the screen. The panel shows it all the
+    /// time, so a node with ARDOP off reads "Off" rather than looking like a
+    /// fault or an empty box. A failed start keeps its reason until the next
+    /// reload.
+    /// </summary>
+    private void RefreshHfState()
+    {
+        var gateway = _host?.HfGateway;
+
+        HfIsLive = gateway?.IsRunning == true;
+        HfState = gateway?.State ?? "Off";
     }
 
     /// <summary>The live chat room, owned by the node host.</summary>
@@ -560,6 +578,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
     /// <summary>Short state word for the BBS application box.</summary>
     [ObservableProperty] private string _bbsStatus = "not configured";
+
+    /// <summary>One line saying what the HF gateway is doing, for the node panel.</summary>
+    [ObservableProperty] private string _hfState = "Off";
+
+    /// <summary>True when the HF gateway is answering, for the panel lamp.</summary>
+    [ObservableProperty] private bool _hfIsLive;
 
     /// <summary>
     /// One status word for an application alias. Something behind the alias

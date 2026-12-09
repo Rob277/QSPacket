@@ -301,6 +301,27 @@
                             </ItemsControl>
                         </StackPanel>
 
+                        <!-- the HF bearer, shown whether or not it is on: a node
+                             with ARDOP off reads "Off" rather than looking broken -->
+                        <Border Classes="card" Padding="9,7">
+                            <StackPanel Spacing="1">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                    <Ellipse Grid.Column="0"
+                                             Width="8" Height="8"
+                                             Fill="{Binding HfIsLive, Converter={StaticResource StateBrush}}"
+                                             VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1"
+                                               Text="Winlink HF (ARDOP)"
+                                               Foreground="{DynamicResource TextBrush}"
+                                               FontSize="11.5" FontWeight="SemiBold"
+                                               TextTrimming="CharacterEllipsis" />
+                                </Grid>
+                                <TextBlock Text="{Binding HfState}"
+                                           Foreground="{DynamicResource MutedBrush}"
+                                           FontSize="10.5" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
                         <!-- traffic footer -->
                         <Border Classes="card" Padding="9,7">
                             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">

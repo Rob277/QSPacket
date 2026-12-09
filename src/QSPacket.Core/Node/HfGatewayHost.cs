@@ -40,6 +40,13 @@ public sealed class HfGatewayHost : IAsyncDisposable
     /// <summary>True when the HF gateway is running.</summary>
     public bool IsRunning => _ardop is not null;
 
+    /// <summary>
+    /// One line saying what the HF gateway is doing, for the window. It starts
+    /// "Off", because a node with ARDOP switched off has not failed: it is
+    /// simply not on the air on HF.
+    /// </summary>
+    public string State { get; private set; } = "Off";
+
     /// <summary>Something the operator should see.</summary>
     public event EventHandler<NodeHostLogEventArgs>? Logged;
 
@@ -62,6 +69,7 @@ public sealed class HfGatewayHost : IAsyncDisposable
 
         if (callsign.Length == 0)
         {
+            State = "Failed: ARDOPCALL is empty.";
             Log(DiagnosticSeverity.Error,
                 "ARDOP is enabled but ARDOPCALL is empty, so the HF gateway will not start.");
             return;
@@ -79,6 +87,7 @@ public sealed class HfGatewayHost : IAsyncDisposable
             {
                 if (_options.StartSoundcard is null)
                 {
+                    State = "Failed: the internal modem needs this program's soundcard.";
                     Log(DiagnosticSeverity.Error,
                         "The internal ARDOP modem needs this program's soundcard access, " +
                         "which the host that owns this node does not provide. " +
@@ -91,6 +100,7 @@ public sealed class HfGatewayHost : IAsyncDisposable
                 if (station is null)
                 {
                     // The owner has already said why, in its own words.
+                    State = "Failed: the soundcard could not be opened.";
                     return;
                 }
 
@@ -111,6 +121,8 @@ public sealed class HfGatewayHost : IAsyncDisposable
             await ardop.StartAsync().ConfigureAwait(false);
             _ardop = ardop;
             _soundcard = station;
+
+            State = $"Running: {callsign} on {host}:{commandPort}";
 
             // HFCALL needs a mailbox to exchange: the forwarding service is
             // that mailbox, so a node without a BBS has nothing to call with.
@@ -137,6 +149,8 @@ public sealed class HfGatewayHost : IAsyncDisposable
             _ardop = null;
             _soundcard = null;
 
+            State = $"Failed: {ex.Message}";
+
             Log(DiagnosticSeverity.Error,
                 $"ARDOP HF gateway could not start: {ex.Message}");
         }
@@ -162,6 +176,8 @@ public sealed class HfGatewayHost : IAsyncDisposable
         _soundcard = null;
 
         if (commands is not null) commands.Ardop = null;
+
+        State = "Off";
 
         Exception? failure = await ReleaseAsync(gateway, station).ConfigureAwait(false);
 

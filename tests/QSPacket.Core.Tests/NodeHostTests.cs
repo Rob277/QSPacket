@@ -1057,6 +1057,9 @@ public class NodeHostTests
             Assert.Contains(logs, line =>
                 line.Severity == DiagnosticSeverity.Error &&
                 line.Message.Contains("ARDOP HF gateway could not start"));
+
+            // The screen says why, so the panel is not left claiming it runs.
+            Assert.StartsWith("Failed:", host.HfGateway.State);
         }
         finally
         {
@@ -1286,6 +1289,71 @@ public class NodeHostTests
         finally
         {
             DeleteDir(dir);
+        }
+    }
+
+    /// <summary>
+    /// The window shows the HF gateway's state, so the state has to be true:
+    /// "Off" when the switch is off, "Running" with its address when it
+    /// answers, and "Failed" with the reason when it cannot start.
+    /// </summary>
+    [Fact]
+    public async Task The_hf_gateway_state_says_what_it_is_doing()
+    {
+        string dir = TempDir("hfstate");
+
+        try
+        {
+            await using var modem = new FakeLoopbackModem();
+            modem.Start();
+
+            var config = ArdopConfig(external: true);
+            config.ArdopCommandPort = modem.CommandPort;
+            config.ArdopDataPort = modem.DataPort;
+
+            var options = new NodeHostOptions
+            {
+                Mailbox = new MailboxHostOptions { DataDirectory = dir },
+            };
+
+            await using var host = new NodeHost(new NodeRuntime(), () => config, options);
+
+            await host.StartAsync();
+
+            Assert.Equal(
+                $"Running: GB7TST-10 on 127.0.0.1:{modem.CommandPort}",
+                host.HfGateway!.State);
+            Assert.True(host.HfGateway.IsRunning);
+        }
+        finally
+        {
+            DeleteDir(dir);
+        }
+
+        // With the switch off the gateway never starts, and says so rather
+        // than looking like a fault.
+        string offDir = TempDir("hfstateoff");
+
+        try
+        {
+            var off = ArdopConfig(external: true);
+            off.ArdopEnabled = false;
+
+            var options = new NodeHostOptions
+            {
+                Mailbox = new MailboxHostOptions { DataDirectory = offDir },
+            };
+
+            await using var host = new NodeHost(new NodeRuntime(), () => off, options);
+
+            await host.StartAsync();
+
+            Assert.False(host.HfGateway!.IsRunning);
+            Assert.Equal("Off", host.HfGateway.State);
+        }
+        finally
+        {
+            DeleteDir(offDir);
         }
     }
 
