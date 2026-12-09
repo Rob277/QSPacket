@@ -7,10 +7,10 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `aaf512c`.
-- **Tests:** 1123 Core, 328 App, all passing.
-- **Next chunk:** 18 (tabs). Milestone M5.
-- **State:** M1-M4 done; M5: chunk 17 done.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `a302531`.
+- **Tests:** 1123 Core, 351 App, all passing.
+- **Next chunk:** 19 (shell). Milestone M5.
+- **State:** M1-M4 done; M5: chunks 17 and 18 done.
 
 To resume in a new session:
 
@@ -83,6 +83,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | 15 | Trace filters (port, direction, call, type, PID, search), frame decoder with hex toggle, text and pcap (link type 236) export | `9db9f46` |
 | 16 | Table sort, call search, count line, empty sentences, row actions, cache-only licence tooltip, MHeard sort keys, copy/CSV export, station view | `7478317` |
 | 17 | Console: Ctrl+R history search, Ctrl+F find with an honest count, pause with a new-line count, right-click station/port, typing-target line | `aaf512c` |
+| 18 | Tab colour by state with a word for screen readers, close with a confirm for a live session, header naming call, application, port and state | `a302531` |
 
 ---
 
@@ -228,7 +229,7 @@ What is in, and where it lives:
 - A pause-scroll toggle.
 - Say plainly whether typing goes to the local console or a station tab.
 
-### Chunk 18. Tabs [S]
+### Chunk 18. Tabs [S] — done
 - Tab header colour by connection state.
 - Close button on session tabs, with a confirm for a live session.
 - A header inside a session tab: remote call and application.
