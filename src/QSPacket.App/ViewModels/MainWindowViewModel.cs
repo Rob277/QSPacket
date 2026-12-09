@@ -1156,6 +1156,67 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// Opens the mailbox window, or says why it cannot open: a node with no BBS
     /// has nothing to show, and an empty window would look like empty mail.
     /// </summary>
+    /// <summary>Where the node keeps its files: beside the configuration.</summary>
+    public string DataDirectory => Path.GetDirectoryName(ConfigPath) ?? ".";
+
+    /// <summary>
+    /// Writes the configuration, the mailbox and the licence cache to one zip,
+    /// so a broken node can be put back the way it was.
+    /// </summary>
+    /// <returns>The names of the files that went in, or null when it failed.</returns>
+    public IReadOnlyList<string>? BackUpData(string destination)
+    {
+        try
+        {
+            var files = NodeBackup.Create(DataDirectory, destination);
+
+            AppendLine(ConsoleLineKind.Info, files.Count == 0
+                ? "Backup: there is nothing to save yet."
+                : $"Backup: {files.Count} file(s) written to {destination}.");
+
+            return files;
+        }
+        catch (Exception ex)
+        {
+            AppendLine(ConsoleLineKind.Error, $"Could not write the backup: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Puts the files in a backup back where they came from, then reads the
+    /// configuration again so the ports and applications match the files.
+    /// </summary>
+    /// <returns>The names of the files that were put back, or null on failure.</returns>
+    public async Task<IReadOnlyList<string>?> RestoreDataAsync(string source)
+    {
+        try
+        {
+            var files = NodeBackup.Restore(DataDirectory, source);
+
+            if (files.Count == 0)
+            {
+                AppendLine(ConsoleLineKind.Warning,
+                    "That file holds none of the node's own files, so nothing was restored.");
+                return files;
+            }
+
+            AppendLine(ConsoleLineKind.Info,
+                $"Restored {files.Count} file(s) from {source}: {string.Join(", ", files)}.");
+
+            // The node now reads the restored files, so a port or an application
+            // that the backup brought back starts without a second action.
+            await ReloadConfigAsync();
+
+            return files;
+        }
+        catch (Exception ex)
+        {
+            AppendLine(ConsoleLineKind.Error, $"Could not restore the backup: {ex.Message}");
+            return null;
+        }
+    }
+
     [RelayCommand]
     private void ShowMailbox()
     {

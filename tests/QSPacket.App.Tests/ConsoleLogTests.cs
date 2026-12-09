@@ -51,10 +51,6 @@ public class ConsoleLogTests
     }
 
     /// <summary>
-    /// A log is sent to other people. The Winlink password must not go with it,
-    /// even when a console line repeats it.
-    /// </summary>
-    /// <summary>
     /// The diagnostics file is made to be sent to someone else. It must carry
     /// the detail that helps and none of the secret.
     /// </summary>
@@ -83,6 +79,10 @@ public class ConsoleLogTests
         }
     }
 
+    /// <summary>
+    /// A log is sent to other people. The Winlink password must not go with it,
+    /// even when a console line repeats it.
+    /// </summary>
     [Fact]
     public async Task TheLogNeverHoldsTheWinlinkPassword()
     {

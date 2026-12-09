@@ -59,6 +59,10 @@
             <MenuItem Header="_View">
                 <MenuItem Header="Save Console _Log…" Click="OnSaveConsoleClick"
                           ToolTip.Tip="Write the whole console to a text file" />
+                <MenuItem Header="Back Up _Node Data…" Click="OnBackUpDataClick"
+                          ToolTip.Tip="Write the configuration, the mailbox and the licence cache to one zip" />
+                <MenuItem Header="_Restore Node Data…" Click="OnRestoreDataClick"
+                          ToolTip.Tip="Put the files in a backup back, then reload the configuration" />
                 <MenuItem Header="Mail_box…" Command="{Binding ShowMailboxCommand}"
                           ToolTip.Tip="Read, write and kill messages in the mailbox" />
                 <Separator />

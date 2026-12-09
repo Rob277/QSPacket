@@ -441,6 +441,70 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>Writes the node's own files to one zip the sysop chooses.</summary>
+    private async void OnBackUpDataClick(object? sender, RoutedEventArgs e)
+    {
+        if (ViewModel is not { } vm) return;
+
+        try
+        {
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Back up node data",
+                SuggestedFileName = $"qspacket-backup-{DateTime.Now:yyyyMMdd-HHmm}.zip",
+                DefaultExtension = "zip",
+                FileTypeChoices =
+                [
+                    new FilePickerFileType("Zip archives") { Patterns = ["*.zip"] },
+                ],
+            });
+
+            if (file?.TryGetLocalPath() is not { } path) return;
+
+            vm.BackUpData(path);
+        }
+        catch (Exception ex)
+        {
+            vm.AppendLine(ConsoleLineKind.Error, $"Could not open the file picker: {ex.Message}");
+        }
+    }
+
+    /// <summary>Puts a backup back and tells the sysop to reload the configuration.</summary>
+    private async void OnRestoreDataClick(object? sender, RoutedEventArgs e)
+    {
+        if (ViewModel is not { } vm) return;
+
+        try
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Restore node data",
+                AllowMultiple = false,
+                FileTypeFilter =
+                [
+                    new FilePickerFileType("Zip archives") { Patterns = ["*.zip"] },
+                ],
+            });
+
+            if (files.Count == 0 || files[0].TryGetLocalPath() is not { } path) return;
+
+            bool confirmed = await ConfirmDialog.ShowAsync(
+                this,
+                "Restore this backup?",
+                "The configuration, the mailbox and the licence cache are replaced by the " +
+                "files in the backup. The node stops first, and anything not in the backup is lost.",
+                "Restore");
+
+            if (!confirmed) return;
+
+            await vm.RestoreDataAsync(path);
+        }
+        catch (Exception ex)
+        {
+            vm.AppendLine(ConsoleLineKind.Error, $"Could not restore the backup: {ex.Message}");
+        }
+    }
+
     /// <summary>
     /// Keeps the console scrolled to the newest line. Scrolling is deferred to
     /// the UI thread's next pass, because the item has to be laid out before
