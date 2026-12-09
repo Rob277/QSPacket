@@ -15,8 +15,21 @@ concurrency:
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
+    # Both platforms, because a packet node is built on both and a P/Invoke or a
+    # path that works on Windows can still break Linux.
+    name: ${{ matrix.os }}
+    strategy:
+      # One red job must not hide the other platform's result.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+
+    env:
+      # The build is a Release build; the tests read the same artefacts.
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
 
     steps:
       - uses: actions/checkout@v4
@@ -29,6 +42,7 @@ jobs:
 
       # Avalonia's headless platform still resolves fonts through fontconfig.
       - name: Install headless UI dependencies
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libfontconfig1
@@ -37,29 +51,89 @@ jobs:
         run: dotnet restore QSPacket.sln
 
       - name: Build
+        id: build
         run: dotnet build QSPacket.sln -c Release --no-restore --nologo
 
+      # The output is kept in a log as well as on the console, so the summary
+      # step can quote real counts instead of saying "see the log".
       - name: Test core
-        run: >
-          dotnet test tests/QSPacket.Core.Tests/QSPacket.Core.Tests.csproj
-          -c Release --no-build --nologo
-          --blame-hang-timeout 10m
-          --logger "trx;LogFileName=core.trx"
-          --results-directory TestResults
+        shell: bash
+        run: |
+          set -o pipefail
+          dotnet test tests/QSPacket.Core.Tests/QSPacket.Core.Tests.csproj \
+            -c Release --no-build --nologo \
+            --blame-hang-timeout 10m \
+            --logger "trx;LogFileName=core.trx" \
+            --results-directory TestResults 2>&1 | tee core-test.log
 
       - name: Test app
-        run: >
-          dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj
-          -c Release --no-build --nologo
-          --blame-hang-timeout 10m
-          --logger "trx;LogFileName=app.trx"
-          --results-directory TestResults
+        shell: bash
+        run: |
+          set -o pipefail
+          dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj \
+            -c Release --no-build --nologo \
+            --blame-hang-timeout 10m \
+            --logger "trx;LogFileName=app.trx" \
+            --results-directory TestResults 2>&1 | tee app-test.log
+
+      # A published build is what a sysop actually runs, and a build that tests
+      # green can still publish without its native model files. The binary has
+      # to answer --version with no display before that counts.
+      - name: Publish smoke test
+        shell: bash
+        run: |
+          set -o pipefail -u
+          case "$RUNNER_OS" in
+            Windows) rid=win-x64; exe=QSPacket.exe ;;
+            *)       rid=linux-x64; exe=QSPacket ;;
+          esac
+          out="publish/$rid"
+          dotnet publish src/QSPacket.App/QSPacket.App.csproj \
+            -c Release -r "$rid" --self-contained false -o "$out" --nologo
+          test -f "$out/$exe"
+          version=$("$out/$exe" --version)
+          echo "Published $exe reports version: $version"
+          test -n "$version"
 
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: test-results
+          name: test-results-${{ matrix.os }}
           # The whole folder, so a hang that leaves a dump comes with the results.
           path: TestResults
           if-no-files-found: ignore
+
+      - name: Upload test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs-${{ matrix.os }}
+          path: |
+            core-test.log
+            app-test.log
+          if-no-files-found: ignore
+
+      - name: Job summary
+        if: always()
+        shell: bash
+        run: |
+          quote() {
+            if [ -f "$1" ]; then
+              grep -Eo 'Failed:[[:space:]]*[0-9]+,[[:space:]]*Passed:[[:space:]]*[0-9]+' "$1" | tail -1 || true
+            fi
+          }
+          core=$(quote core-test.log)
+          app=$(quote app-test.log)
+          {
+            echo "### CI: \`${{ matrix.os }}\`"
+            echo ""
+            echo "| Check | Result |"
+            echo "| --- | --- |"
+            echo "| Build | ${{ steps.build.outcome || 'see job' }} |"
+            echo "| Core tests | ${core:-not run} |"
+            echo "| App tests | ${app:-not run} |"
+            echo "| Publish (\`${{ runner.os }}\`) | ${{ job.status }} |"
+            echo ""
+            echo "Job status: **${{ job.status }}**"
+          } >> "$GITHUB_STEP_SUMMARY"

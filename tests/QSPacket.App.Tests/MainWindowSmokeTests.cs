@@ -1,0 +1,84 @@
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using QSPacket.App.ViewModels;
+using QSPacket.App.Views;
+using QSPacket.Core.Node;
+using Xunit;
+
+namespace QSPacket.App.Tests;
+
+/// <summary>
+/// The main window, built and shown for real, once.
+/// <para>
+/// The other app tests drive view models, which cannot catch a style, a
+/// template or a compiled binding that only fails when the visual tree is
+/// built. This one starts the real window with a real view model, lets the
+/// dispatcher run, and checks the parts a sysop would miss first: the console,
+/// the tile column and the status chips.
+/// </para>
+/// <para>
+/// It shares the exclusive Avalonia collection, because the headless platform
+/// is global to the process and a second session while this one lives gives a
+/// cross-thread ownership error that only appears in a full run.
+/// </para>
+/// </summary>
+[Collection(AvaloniaUiCollection.Name)]
+public sealed class MainWindowSmokeTests
+{
+    private static async Task RunUi(Func<Task> body)
+    {
+        using var session = HeadlessUnitTestSession.StartNew(typeof(TestAppBuilder));
+        await session.Dispatch(body, CancellationToken.None);
+    }
+
+    [Fact]
+    public Task The_main_window_builds_shows_and_ticks() => RunUi(async () =>
+    {
+        var vm = new MainWindowViewModel();
+        var window = new MainWindow { DataContext = vm };
+
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        await Task.Delay(50);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.True(window.IsVisible, "the window has to be on screen to lay out");
+
+        // The console list exists and follows its subject: append a line and
+        // the list must hold it, which proves the binding, not just the markup.
+        var console = window.FindControl<ListBox>("ConsoleOutput");
+        Assert.NotNull(console);
+
+        int before = vm.Console.Lines.Count;
+        vm.Console.Append(ConsoleLineKind.Info, "smoke test line");
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(before + 1, vm.Console.Lines.Count);
+        Assert.Equal(vm.Console.Lines.Count, console!.ItemCount);
+
+        // The tile column: each bar is a statTile button, and there is one for
+        // every table plus the dashboard.
+        int tiles = window.GetVisualDescendants()
+            .OfType<Button>()
+            .Count(button => button.Classes.Contains("statTile"));
+        Assert.True(tiles >= 7, $"expected the tile bars, found {tiles}");
+
+        // The status bar was composed and has its chips.
+        Assert.NotNull(vm.StatusBar);
+        Assert.NotNull(vm.StatusBar.PortsChip);
+        Assert.NotNull(vm.StatusBar.SessionsChip);
+        Assert.NotNull(vm.StatusBar.MailChip);
+
+        // A tick with nothing running must not throw: the timers are live in
+        // this window and this is the cheapest way to notice a broken tick.
+        Dispatcher.UIThread.RunJobs();
+        await Task.Delay(1200);
+        Dispatcher.UIThread.RunJobs();
+
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(window.IsVisible);
+    });
+}
