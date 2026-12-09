@@ -12,6 +12,8 @@ public sealed class PortManager : IAsyncDisposable
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly string? _direWolfPath;
 
+    private readonly Dictionary<int, int> _restarts = [];
+
     private bool _disposed;
 
     public PortManager(NodeRuntime runtime, Func<PortConfig, IPortTransport>? transportFactory = null)
@@ -289,12 +291,30 @@ public sealed class PortManager : IAsyncDisposable
     /// Called by a managed port when its transport faults. Marks the port down
     /// and schedules a retry when the failure looks recoverable.
     /// </summary>
+    /// <summary>
+    /// How many times a port has been reopened after a fault since the node
+    /// started. A sysop needs this: a modem that restarts once a day is a
+    /// nuisance, and one that restarts every minute is a fault to chase.
+    /// </summary>
+    public int RestartCount(int portNum) =>
+        _restarts.TryGetValue(portNum, out int count) ? count : 0;
+
     internal void OnTransportFaulted(int portNum, string reason, bool retryable)
     {
-        Fail(portNum, reason);
+        if (retryable)
+        {
+            // The count is part of the reason, so it reaches the port row and
+            // the console line without a second message.
+            int restarts = RestartCount(portNum) + 1;
+            _restarts[portNum] = restarts;
 
-        if (retryable && !_disposed)
-            _ = RetryLaterAsync(portNum);
+            Fail(portNum, $"{reason} (restart {restarts})");
+
+            if (!_disposed) _ = RetryLaterAsync(portNum);
+            return;
+        }
+
+        Fail(portNum, reason);
     }
 
     private async Task RetryLaterAsync(int portNum)
@@ -479,6 +499,17 @@ public sealed class PortManager : IAsyncDisposable
                     _owner.RecordReceived(Config.PortNum, frame.Length);
                     FanOut(frame);
                     _owner.RaiseFrameReceived(Config.PortNum, frame);
+                }
+
+                // A KISS socket that closes ends the stream without an
+                // exception. Silence from here would leave the node deaf and
+                // silent about it, so the port is reported and retried, which
+                // starts the modem again.
+                if (!cancellationToken.IsCancellationRequested)
+                {
+                    CompleteSubscriptions();
+                    _owner.OnTransportFaulted(
+                        Config.PortNum, "The modem link closed", retryable: true);
                 }
             }
             catch (OperationCanceledException)
