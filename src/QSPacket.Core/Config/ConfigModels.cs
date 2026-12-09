@@ -226,6 +226,16 @@ public sealed class ForwardPeerConfig
     public override string ToString() => $"FORWARD {Callsign}" + (ForwardPersonalMail ? " (personal)" : " (bulletins only)");
 }
 
+/// <summary>One bulletin area's own expiry number, in days.</summary>
+public sealed class AreaExpiryConfig
+{
+    public string Area { get; set; } = "";
+
+    public int Days { get; set; }
+
+    public override string ToString() => $"AREAEXPIRY {Area} {Days}";
+}
+
 /// <summary>Radio band classification for access policy.</summary>
 public enum PortBand
 {
@@ -585,6 +595,21 @@ public sealed class QspacketConfig
     /// FORWARDINTERVAL in the file.
     /// </summary>
     public int ForwardIntervalMinutes { get; set; }
+
+    /// <summary>
+    /// How many days a message is kept before expiry removes it. Zero, the
+    /// default, means expiry is off: nothing is deleted until a sysop sets a
+    /// number and confirms a run from the mailbox window. Set as MAILEXPIRY.
+    /// </summary>
+    public int MailExpiryDays { get; set; }
+
+    /// <summary>
+    /// Per-area expiry overrides for bulletins, as AREAEXPIRY=GENERAL,30|LOCAL,90.
+    /// A pipe separates the parts because a semicolon starts a comment in the file.
+    /// An area named here uses its own number; every other message uses
+    /// <see cref="MailExpiryDays"/>.
+    /// </summary>
+    public List<AreaExpiryConfig> AreaExpiries { get; set; } = [];
 
     /// <summary>
     /// Path to the Dire Wolf executable for soundcard modem support. When

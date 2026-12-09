@@ -408,6 +408,54 @@ public sealed class BbsStore
     // ---------------------------------------------------------------- upkeep
 
     /// <summary>
+    /// Removes exactly the messages named. An expiry run builds its plan first
+    /// and hands it here, so what goes is what the sysop saw counted, not a
+    /// fresh decision made while the file is being written.
+    /// </summary>
+    /// <returns>How many were removed.</returns>
+    public async Task<int> RemoveMessagesAsync(
+        IEnumerable<int> numbers, CancellationToken cancellationToken = default)
+    {
+        var set = numbers.ToHashSet();
+        if (set.Count == 0) return 0;
+
+        int removed;
+        lock (_gate) removed = _messages.RemoveAll(m => set.Contains(m.Number));
+
+        if (removed > 0) await SaveAsync(cancellationToken).ConfigureAwait(false);
+        return removed;
+    }
+
+    /// <summary>
+    /// Renames a bulletin area on every bulletin in it. A rename rather than a
+    /// delete and a re-post: the messages keep their numbers, dates and read
+    /// marks, so a reader who saw the old area name does not see them as new.
+    /// </summary>
+    /// <returns>How many bulletins were changed.</returns>
+    public async Task<int> RenameAreaAsync(
+        string from, string to, CancellationToken cancellationToken = default)
+    {
+        to = to.Trim().ToUpperInvariant();
+        if (to.Length == 0) return 0;
+
+        int changed = 0;
+        lock (_gate)
+        {
+            foreach (var message in _messages)
+            {
+                if (message.Killed || message.Type != B2MessageType.Bulletin || message.To.Count == 0) continue;
+                if (!string.Equals(message.To[0], from, StringComparison.OrdinalIgnoreCase)) continue;
+
+                message.To[0] = to;
+                changed++;
+            }
+        }
+
+        if (changed > 0) await SaveAsync(cancellationToken).ConfigureAwait(false);
+        return changed;
+    }
+
+    /// <summary>
     /// Removes messages that are finished with: killed, older than the hold
     /// time, and not a bulletin that is still unread.
     /// </summary>

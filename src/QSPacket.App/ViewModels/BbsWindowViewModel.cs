@@ -7,8 +7,9 @@ using QSPacket.Core.Bbs;
 namespace QSPacket.App.ViewModels;
 
 /// <summary>
-/// The mailbox window: read what the board holds, kill a message, and write a
-/// new one, without knowing the command line.
+/// The mailbox window: read what the board holds, find one message among many,
+/// kill a message, write a new one, and decide how long mail is kept — without
+/// knowing the command line.
 /// <para>
 /// This is the sysop's view, so it shows private mail addressed to other
 /// stations as well as bulletins. It edits the same store the BBS command and
@@ -19,16 +20,30 @@ public sealed partial class BbsWindowViewModel : ObservableObject
 {
     private readonly BbsStore _store;
     private readonly string _boardCall;
+    private readonly Func<MailHousekeepingSettings, Task>? _saveSettings;
+    private readonly Func<string, bool>? _isPeerHeld;
+    // Two counts, because the line above the list names both: what matches the
+    // search and what the mailbox holds in total.
+    private int _matched;
+    private int _total;
 
-    public BbsWindowViewModel(BbsStore store, string boardCall)
+    public BbsWindowViewModel(
+        BbsStore store,
+        string boardCall,
+        MailHousekeepingSettings? settings = null,
+        Func<MailHousekeepingSettings, Task>? saveSettings = null,
+        Func<string, bool>? isPeerHeld = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _boardCall = boardCall.Trim().ToUpperInvariant();
+        Settings = settings ?? new MailHousekeepingSettings();
+        _saveSettings = saveSettings;
+        _isPeerHeld = isPeerHeld;
 
         Refresh();
     }
 
-    /// <summary>One row per message, newest first.</summary>
+    /// <summary>One row per message that matches the search, newest first.</summary>
     public ObservableCollection<BbsMessageRow> Messages { get; } = [];
 
     [ObservableProperty] private BbsMessageRow? _selectedMessage;
@@ -48,6 +63,306 @@ public sealed partial class BbsWindowViewModel : ObservableObject
     /// <summary>The board's own callsign, so the window says whose mail this is.</summary>
     public string BoardCall => _boardCall;
 
+    // -------------------------------------------------------------- the search
+
+    [ObservableProperty] private string _searchCall = "";
+    [ObservableProperty] private string _searchSubject = "";
+    [ObservableProperty] private string _searchText = "";
+
+    partial void OnSearchCallChanged(string value) => Refresh();
+    partial void OnSearchSubjectChanged(string value) => Refresh();
+    partial void OnSearchTextChanged(string value) => Refresh();
+
+    public MailQuery Query => new() { Call = SearchCall, Subject = SearchSubject, Text = SearchText };
+
+    /// <summary>"showing 12 of 340", so a hidden message is never a surprise.</summary>
+    public string CountText => MailSearch.CountLine(_matched, _total);
+
+    public string EmptyText => MailSearch.EmptySentence(Query, _boardCall);
+
+    public bool HasMessages => Messages.Count > 0;
+
+    [RelayCommand]
+    public void ClearSearch()
+    {
+        SearchCall = "";
+        SearchSubject = "";
+        SearchText = "";
+    }
+
+    // ---------------------------------------------------------- housekeeping
+
+    public MailHousekeepingSettings Settings { get; }
+
+    /// <summary>Asks the window before something irreversible. Null refuses.</summary>
+    public Func<ConfirmRequest, Task<bool>>? ConfirmAsync { get; set; }
+
+    [ObservableProperty] private bool _isHousekeepingOpen;
+
+    /// <summary>The node-wide number as typed, so a half-typed value is not applied.</summary>
+    [ObservableProperty] private string _expiryDaysText = "";
+
+    [ObservableProperty] private string _planText = "";
+
+    [ObservableProperty] private string _settingsError = "";
+
+    public bool HasSettingsError => SettingsError.Length > 0;
+
+    partial void OnSettingsErrorChanged(string value) => OnPropertyChanged(nameof(HasSettingsError));
+
+    public ObservableCollection<AreaExpiryRow> Areas { get; } = [];
+
+    [ObservableProperty] private AreaExpiryRow? _selectedArea;
+
+    [ObservableProperty] private string _renameTo = "";
+
+    [RelayCommand]
+    public void ToggleHousekeeping()
+    {
+        IsHousekeepingOpen = !IsHousekeepingOpen;
+        if (IsHousekeepingOpen) RefreshPlan();
+    }
+
+    /// <summary>Rebuilds what expiry would do. It changes nothing in the store.</summary>
+    [RelayCommand]
+    public void RefreshPlan()
+    {
+        ExpiryDaysText = Settings.Days.ToString();
+        SettingsError = "";
+
+        ExpiryPlan plan = BuildPlan();
+        PlanText = plan.Summary;
+
+        Areas.Clear();
+
+        var counts = _store.VisibleToSysop()
+            .Where(m => m.Type == B2MessageType.Bulletin && m.Area.Length > 0)
+            .GroupBy(m => m.Area.ToUpperInvariant())
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+
+        var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string area in _store.Areas) names.Add(area);
+        foreach (string area in Settings.AreaDays.Keys) names.Add(area);
+
+        foreach (string area in names)
+        {
+            Areas.Add(new AreaExpiryRow
+            {
+                Area = area,
+                Count = counts.GetValueOrDefault(area),
+                Days = Settings.AreaDays.TryGetValue(area, out int days) ? days : 0,
+                DaysInput = (Settings.AreaDays.TryGetValue(area, out int input) ? input : 0).ToString(),
+            });
+        }
+
+        SelectedArea = Areas.FirstOrDefault(a => a.Count > 0) ?? Areas.FirstOrDefault();
+    }
+
+    /// <summary>Saves the node-wide number. Zero means off, which is the default.</summary>
+    [RelayCommand]
+    public async Task ApplyDaysAsync()
+    {
+        if (!int.TryParse(ExpiryDaysText.Trim(), out int days))
+        {
+            SettingsError = "Days must be a whole number. Use 0 for off.";
+            return;
+        }
+
+        var (ok, error) = MailHousekeeping.ValidateDays(days);
+        if (!ok)
+        {
+            SettingsError = error!;
+            return;
+        }
+
+        Settings.Days = days;
+        SettingsError = "";
+        await SaveSettingsAsync();
+        RefreshPlan();
+
+        Status = days == 0
+            ? "Expiry is off. Nothing will be removed."
+            : $"Mail older than {days} day(s) may be removed, after a confirmation.";
+    }
+
+    /// <summary>Sets or clears one area's own number.</summary>
+    [RelayCommand]
+    public async Task ApplyAreaDaysAsync(AreaExpiryRow? row)
+    {
+        row ??= SelectedArea;
+        if (row is null) return;
+
+        if (!int.TryParse(row.DaysInput.Trim(), out int days))
+        {
+            SettingsError = "Days must be a whole number. 0 follows the node number.";
+            return;
+        }
+
+        var (ok, error) = MailHousekeeping.ValidateDays(days);
+        if (!ok)
+        {
+            SettingsError = error!;
+            return;
+        }
+
+        Settings.SetAreaDays(row.Area, days);
+        SettingsError = "";
+        await SaveSettingsAsync();
+        RefreshPlan();
+
+        Status = days == 0
+            ? $"{row.Area} follows the node number."
+            : $"{row.Area} is kept for {days} day(s).";
+    }
+
+    /// <summary>
+    /// Renames an area on its bulletins. A rename, not a delete and re-post, so
+    /// the numbers and read marks stay.
+    /// </summary>
+    [RelayCommand]
+    public async Task RenameAreaAsync()
+    {
+        if (SelectedArea is not { } row)
+        {
+            Status = "Choose an area first.";
+            return;
+        }
+
+        string to = RenameTo.Trim().ToUpperInvariant();
+
+        var (ok, error) = MailHousekeeping.ValidateAreaName(to);
+        if (!ok)
+        {
+            SettingsError = error!;
+            return;
+        }
+
+        if (Areas.Any(a => !a.Area.Equals(row.Area, StringComparison.OrdinalIgnoreCase) &&
+                           a.Area.Equals(to, StringComparison.OrdinalIgnoreCase)))
+        {
+            SettingsError = $"{to} already exists.";
+            return;
+        }
+
+        int changed = await _store.RenameAreaAsync(row.Area, to);
+
+        int days = Settings.AreaDays.TryGetValue(row.Area, out int kept) ? kept : 0;
+        Settings.SetAreaDays(row.Area, 0);
+        if (days > 0) Settings.SetAreaDays(to, days);
+
+        await SaveSettingsAsync();
+        SettingsError = "";
+        RenameTo = "";
+        Refresh();
+        RefreshPlan();
+
+        // After the refresh, which resets the line above the list.
+        Status = changed == 0
+            ? $"No bulletin carried the name {row.Area}."
+            : $"{changed} bulletin(s) moved from {row.Area} to {to}.";
+    }
+
+    /// <summary>
+    /// Removes an area's own number. A non-empty area is refused with a count,
+    /// never cascaded: deleting a whole area's bulletins is not a side effect.
+    /// </summary>
+    [RelayCommand]
+    public async Task RemoveAreaAsync()
+    {
+        if (SelectedArea is not { } row)
+        {
+            Status = "Choose an area first.";
+            return;
+        }
+
+        if (row.Count > 0)
+        {
+            SettingsError = $"{row.Area} still holds {row.Count} bulletin(s). Kill them first, or rename the area.";
+            return;
+        }
+
+        Settings.SetAreaDays(row.Area, 0);
+        await SaveSettingsAsync();
+        SettingsError = "";
+        Status = $"{row.Area} removed from the list.";
+        RefreshPlan();
+    }
+
+    /// <summary>
+    /// Deletes exactly what the plan counted, and only after the sysop agrees to
+    /// the number. With no confirm seam, or no plan, nothing is deleted.
+    /// </summary>
+    [RelayCommand]
+    public async Task ExpireNowAsync()
+    {
+        ExpiryPlan plan = BuildPlan();
+
+        if (plan.IsOff)
+        {
+            Status = "Expiry is off. Set a number of days first.";
+            return;
+        }
+
+        if (plan.Expire.Count == 0)
+        {
+            Status = "Nothing to remove.";
+            RefreshPlan();
+            return;
+        }
+
+        if (ConfirmAsync is null)
+        {
+            Status = $"Nothing removed: {plan.Expire.Count} message(s) would go, and the window did not ask.";
+            return;
+        }
+
+        bool agreed = await ConfirmAsync(new ConfirmRequest
+        {
+            Title = "Remove old mail?",
+            Message = plan.ConfirmQuestion,
+            ConfirmLabel = "Delete",
+        });
+
+        if (!agreed)
+        {
+            Status = "Nothing removed.";
+            return;
+        }
+
+        int removed = await _store.RemoveMessagesAsync(plan.Expire.Select(m => m.Number));
+
+        Refresh();
+        RefreshPlan();
+
+        // After the refresh, which resets the line above the list.
+        Status = $"Removed {removed} message(s).";
+    }
+
+    private ExpiryPlan BuildPlan() =>
+        MailHousekeeping.Plan(
+            _store.VisibleToSysop(),
+            DateTimeOffset.Now,
+            message => Settings.DaysFor(message.Type == B2MessageType.Bulletin ? message.Area : ""),
+            message => _isPeerHeld is not null && PeerOf(message) is { Length: > 0 } peer && _isPeerHeld(peer),
+            // A bulletin has no peer to be held; it is judged by its area's
+            // days, so it is only spared here when the seam is absent.
+            message => _isPeerHeld is not null
+                && message.Type != B2MessageType.Bulletin
+                && PeerOf(message).Length == 0);
+
+    /// <summary>The station this message still belongs to, or empty for a bulletin.</summary>
+    private static string PeerOf(BbsMessage message) =>
+        message.Type == B2MessageType.Bulletin
+            ? ""
+            : message.To.FirstOrDefault()?.Trim() ?? "";
+
+    private async Task SaveSettingsAsync()
+    {
+        if (_saveSettings is not null) await _saveSettings(Settings.Copy());
+    }
+
+    // --------------------------------------------------------------- the list
+
     partial void OnSelectedMessageChanged(BbsMessageRow? value)
     {
         if (value is null)
@@ -56,8 +371,7 @@ public sealed partial class BbsWindowViewModel : ObservableObject
             return;
         }
 
-        BbsMessage? message = _store.Find(value.Number);
-        Body = message?.Body.Replace("\r\n", "\n").Replace('\r', '\n') ?? "";
+        Body = _store.Find(value.Number)?.Body.Replace("\r\n", "\n").Replace('\r', '\n') ?? "";
     }
 
     /// <summary>Reads the store again, so a message that arrived on air shows up.</summary>
@@ -65,19 +379,30 @@ public sealed partial class BbsWindowViewModel : ObservableObject
     public void Refresh()
     {
         int? keep = SelectedMessage?.Number;
+        MailQuery query = Query;
+
+        var all = _store.VisibleToSysop();
+        var matching = all.Where(m => MailSearch.Matches(m, query)).ToList();
+
+        _matched = matching.Count;
+        _total = all.Count;
 
         Messages.Clear();
 
-        foreach (var message in _store.VisibleToSysop())
+        foreach (var message in matching)
             Messages.Add(BbsMessageRow.Create(message));
 
         SelectedMessage = keep is { } number
             ? Messages.FirstOrDefault(row => row.Number == number)
             : Messages.FirstOrDefault();
 
-        Status = Messages.Count == 0
-            ? $"No messages held at {_boardCall}."
-            : $"{Messages.Count} message(s) at {_boardCall}.";
+        OnPropertyChanged(nameof(CountText));
+        OnPropertyChanged(nameof(EmptyText));
+        OnPropertyChanged(nameof(HasMessages));
+
+        Status = query.IsEmpty
+            ? (all.Count == 0 ? $"No messages held at {_boardCall}." : $"{all.Count} message(s) at {_boardCall}.")
+            : $"{matching.Count} of {all.Count} message(s) match.";
     }
 
     /// <summary>Kills the message that is open, as KH does at the prompt.</summary>
@@ -180,4 +505,25 @@ public sealed class BbsMessageRow
         Subject = message.Subject,
         Date = message.Date,
     };
+}
+
+/// <summary>One bulletin area in the housekeeping list.</summary>
+public sealed partial class AreaExpiryRow : ObservableObject
+{
+    public required string Area { get; init; }
+
+    /// <summary>Bulletins held in this area right now.</summary>
+    public required int Count { get; init; }
+
+    /// <summary>This area's own number, or 0 to follow the node number.</summary>
+    [ObservableProperty] private int _days;
+
+    /// <summary>What the sysop typed for this area; 0 follows the node number.</summary>
+    [ObservableProperty] private string _daysInput = "0";
+
+    public string DaysText => Days.ToString();
+
+    public string Summary => Count == 0 ? $"{Area}  (empty)" : $"{Area}  ({Count})";
+
+    partial void OnDaysChanged(int value) => OnPropertyChanged(nameof(DaysText));
 }

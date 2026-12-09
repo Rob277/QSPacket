@@ -27,6 +27,14 @@ public sealed partial class MainWindowViewModel
     /// </summary>
     public IForwardingControls ForwardingControls() => new LiveForwardingControls(this);
 
+    /// <summary>
+    /// Whether forwarding has this peer held, asked by the mailbox so expiry
+    /// leaves that peer's mail alone. False when the node is not running, which
+    /// the mailbox reads together with the other sparing rules.
+    /// </summary>
+    public bool IsForwardPeerHeld(string callsign) =>
+        _host?.ForwardState?.For(callsign).Held ?? false;
+
     private ForwardPeerConfig? PeerFor(string callsign) =>
         Config.ForwardPeers.FirstOrDefault(p =>
             string.Equals(p.Callsign, callsign, StringComparison.OrdinalIgnoreCase));

@@ -302,6 +302,58 @@ public sealed class ConfigParser
                 }
             },
 
+            // How long mail is kept. Zero keeps everything: deleting a message
+            // is the one irreversible thing here, so it is off until asked for.
+            ["MAILEXPIRY"] = (c, v, line) =>
+            {
+                if (int.TryParse(v, out int days) && days is >= 0 and <= Bbs.MailHousekeeping.MaxDays)
+                {
+                    c.MailExpiryDays = days;
+                }
+                else
+                {
+                    c.Diagnostics.Add(new ConfigDiagnostic(
+                        DiagnosticSeverity.Warning,
+                        $"Invalid MAILEXPIRY: {v}. Use days between 0 (off) and {Bbs.MailHousekeeping.MaxDays}.",
+                        line, v));
+                }
+            },
+
+            // Per-area expiry for bulletins: AREAEXPIRY=GENERAL,30|LOCAL,90.
+            // A pipe, not a semicolon: a semicolon starts a comment in this file.
+            // One line rather than one per area, so a config diff can show a
+            // change to the whole set in one place.
+            ["AREAEXPIRY"] = (c, v, line) =>
+            {
+                foreach (string part in v.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    int comma = part.LastIndexOf(',');
+                    string name = comma > 0 ? part[..comma].Trim().ToUpperInvariant() : "";
+                    string number = comma > 0 ? part[(comma + 1)..].Trim() : "";
+
+                    var (nameOk, nameError) = Bbs.MailHousekeeping.ValidateAreaName(name);
+                    if (!nameOk || !int.TryParse(number, out int days) ||
+                        !Bbs.MailHousekeeping.ValidateDays(days).Ok || days == 0)
+                    {
+                        c.Diagnostics.Add(new ConfigDiagnostic(
+                            DiagnosticSeverity.Warning,
+                            $"Invalid AREAEXPIRY part '{part}'. Use AREA,DAYS with days 1 to {Bbs.MailHousekeeping.MaxDays}." +
+                            (nameError is null ? "" : " " + nameError),
+                            line, part));
+                        continue;
+                    }
+
+                    if (c.AreaExpiries.Any(a => string.Equals(a.Area, name, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        c.Diagnostics.Add(new ConfigDiagnostic(
+                            DiagnosticSeverity.Warning, $"AREAEXPIRY {name} is listed twice; the first is used.", line, part));
+                        continue;
+                    }
+
+                    c.AreaExpiries.Add(new AreaExpiryConfig { Area = name, Days = days });
+                }
+            },
+
             // The settings the Setup screens have always offered. Without a
             // directive the screen accepts a change, Save writes nothing, and
             // the next start brings the old value back.
@@ -961,6 +1013,12 @@ public sealed class ConfigParser
         sb.Append($"CMSPORT={config.CmsPort}").Append(nl);
         sb.Append($"CMSPOLL={config.CmsPollMinutes}").Append(nl);
         sb.Append($"FORWARDINTERVAL={config.ForwardIntervalMinutes}").Append(nl);
+        sb.Append($"MAILEXPIRY={config.MailExpiryDays}").Append(nl);
+        if (config.AreaExpiries.Count > 0)
+        {
+            sb.Append("AREAEXPIRY=").Append(string.Join("|",
+                    config.AreaExpiries.Select(a => $"{a.Area},{a.Days}"))).Append(nl);
+        }
         if (config.RmsTelnetPort > 0)
         {
             sb.Append($"RMSTELNETPORT={config.RmsTelnetPort}").Append(nl);
@@ -1180,6 +1238,9 @@ public sealed class ConfigParser
         Consider("CMSPORT", config.CmsPort.ToString(CultureInfo.InvariantCulture), "8772");
         Consider("CMSPOLL", config.CmsPollMinutes.ToString(CultureInfo.InvariantCulture), "0");
         Consider("FORWARDINTERVAL", config.ForwardIntervalMinutes.ToString(CultureInfo.InvariantCulture), "0");
+        Consider("MAILEXPIRY", config.MailExpiryDays.ToString(CultureInfo.InvariantCulture), "0");
+        Consider("AREAEXPIRY",
+            string.Join("|", config.AreaExpiries.Select(a => $"{a.Area},{a.Days}")), "");
         ConsiderBool("DXCLUSTER", config.DxClusterEnabled);
         ConsiderBool("NODEMAP", config.NodeMapEnabled);
         ConsiderBool("SNMP", config.SnmpEnabled);
@@ -1345,6 +1406,8 @@ public sealed class ConfigParser
         "CMSPORT" => c.CmsPort.ToString(CultureInfo.InvariantCulture),
         "CMSPOLL" => c.CmsPollMinutes.ToString(CultureInfo.InvariantCulture),
         "FORWARDINTERVAL" => c.ForwardIntervalMinutes.ToString(CultureInfo.InvariantCulture),
+        "MAILEXPIRY" => c.MailExpiryDays.ToString(CultureInfo.InvariantCulture),
+        "AREAEXPIRY" => string.Join("|", c.AreaExpiries.Select(a => $"{a.Area},{a.Days}")),
         "RMSTELNETPORT" => c.RmsTelnetPort.ToString(CultureInfo.InvariantCulture),
         "RMSTELNETBIND" => c.RmsTelnetBind,
         "RMSTELNETPASSWORD" => c.RmsTelnetPassword,
@@ -1687,6 +1750,23 @@ public sealed class ConfigParser
                     $"Port {port.PortNum} ({port.Id}) is TYPE={port.Type} but has no UDPPORT. " +
                     "AXUDP listens on and dials the same UDP port at each end; 10093 is the usual one.",
                     0, null));
+            }
+        }
+
+        if (config.MailExpiryDays is < 0 or > Bbs.MailHousekeeping.MaxDays)
+        {
+            config.Diagnostics.Add(new ConfigDiagnostic(
+                DiagnosticSeverity.Error,
+                $"MAILEXPIRY must be between 0 (off) and {Bbs.MailHousekeeping.MaxDays} days."));
+        }
+
+        foreach (var area in config.AreaExpiries)
+        {
+            if (area.Days is <= 0 or > Bbs.MailHousekeeping.MaxDays)
+            {
+                config.Diagnostics.Add(new ConfigDiagnostic(
+                    DiagnosticSeverity.Error,
+                    $"AREAEXPIRY {area.Area}: days must be 1 to {Bbs.MailHousekeeping.MaxDays}."));
             }
         }
 

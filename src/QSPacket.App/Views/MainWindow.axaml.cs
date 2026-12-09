@@ -6,6 +6,8 @@ using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using QSPacket.App.ViewModels;
+using QSPacket.Core.Bbs;
+using QSPacket.Core.Config;
 using QSPacket.Core.ConsoleTools;
 
 namespace QSPacket.App.Views;
@@ -841,7 +843,26 @@ public partial class MainWindow : Window
                 .FirstOrDefault(a => a.Alias.Equals("BBS", StringComparison.OrdinalIgnoreCase))
                 ?.Callsign ?? vm.Config.NodeCall;
 
-            _bbs = new BbsWindow { DataContext = new BbsWindowViewModel(store, boardCall) };
+            // Expiry numbers are settings, so they come from the config and go
+            // back through the same save path Setup uses. The mailbox only
+            // decides what the sysop sees; the file stays the truth.
+            var housekeeping = new MailHousekeepingSettings { Days = vm.Config.MailExpiryDays };
+            foreach (var area in vm.Config.AreaExpiries)
+                housekeeping.SetAreaDays(area.Area, area.Days);
+
+            var mailbox = new BbsWindowViewModel(store, boardCall, housekeeping, async updated =>
+            {
+                vm.Config.MailExpiryDays = updated.Days;
+                vm.Config.AreaExpiries = updated.AreaDays
+                    .OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
+                    .Select(pair => new AreaExpiryConfig { Area = pair.Key, Days = pair.Value })
+                    .ToList();
+                await vm.SaveConfigAsync();
+            }, isPeerHeld: vm.IsForwardPeerHeld);
+
+            _bbs = new BbsWindow { DataContext = mailbox };
+            mailbox.ConfirmAsync = request =>
+                ConfirmDialog.ShowAsync(_bbs, request.Title, request.Message, request.ConfirmLabel);
             _bbs.Closed += (_, _) => _bbs = null;
             _bbs.Show(this);
         }

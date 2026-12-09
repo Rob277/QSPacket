@@ -16,7 +16,7 @@
                 BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="0,1,0,0"
                 Padding="12,8">
-            <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
                 <TextBlock Grid.Column="0"
                            Text="{Binding Status}"
                            Foreground="{DynamicResource MutedBrush}"
@@ -34,6 +34,10 @@
                         AutomationProperties.Name="Write a new message"
                         Command="{Binding StartComposeCommand}" MinWidth="88" Margin="6,0,0,0"
                         Classes="accent" />
+                <Button Grid.Column="4" Content="Housekeeping…"
+                        AutomationProperties.Name="How long mail is kept"
+                        Command="{Binding ToggleHousekeepingCommand}" MinWidth="110" Margin="6,0,0,0"
+                        ToolTip.Tip="Expiry and the bulletin areas. Nothing is deleted until you confirm it" />
             </Grid>
         </Border>
 
@@ -47,10 +51,40 @@
                             BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="0,0,0,1"
                             Padding="10,6">
-                        <TextBlock Text="{Binding BoardCall, StringFormat='Mail held at {0}'}"
-                                   Foreground="{DynamicResource MutedBrush}"
-                                   FontSize="11.5" FontWeight="SemiBold" />
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="{Binding BoardCall, StringFormat='Mail held at {0}'}"
+                                       Foreground="{DynamicResource MutedBrush}"
+                                       FontSize="11.5" FontWeight="SemiBold" />
+                            <TextBlock Grid.Column="1" Text="{Binding CountText}"
+                                       Foreground="{DynamicResource MutedBrush}"
+                                       FontSize="11" />
+                        </Grid>
                     </Border>
+
+                    <!-- Three boxes rather than one: who, what about, and the
+                         sentence I half remember are different questions. -->
+                    <StackPanel DockPanel.Dock="Top" Margin="8,6,8,0" Spacing="4">
+                        <TextBox Text="{Binding SearchCall, Mode=TwoWay}"
+                                 AutomationProperties.Name="Search by callsign"
+                                 PlaceholderText="Call sign" FontSize="11.5" />
+                        <TextBox Text="{Binding SearchSubject, Mode=TwoWay}"
+                                 AutomationProperties.Name="Search by subject"
+                                 PlaceholderText="Subject" FontSize="11.5" />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                            <TextBox Text="{Binding SearchText, Mode=TwoWay}"
+                                     AutomationProperties.Name="Search the message text"
+                                     PlaceholderText="Text in the message" FontSize="11.5" />
+                            <Button Grid.Column="1" Content="Clear"
+                                    Command="{Binding ClearSearchCommand}" MinWidth="60" FontSize="11" />
+                        </Grid>
+                    </StackPanel>
+
+                    <TextBlock DockPanel.Dock="Top"
+                               Text="{Binding EmptyText}"
+                               IsVisible="{Binding !HasMessages}"
+                               Foreground="{DynamicResource MutedBrush}"
+                               FontSize="11.5" TextWrapping="Wrap"
+                               Margin="10,8" />
 
                     <ListBox ItemsSource="{Binding Messages}"
                              SelectedItem="{Binding SelectedMessage}"
@@ -115,6 +149,80 @@
                             <Button Content="Cancel"
                                     Command="{Binding CancelComposeCommand}"
                                     HorizontalAlignment="Left" MinWidth="80" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Housekeeping: what expiry would do, and the numbers behind it.
+                         The plan is shown before any button can delete, because that
+                         is the only action here that cannot be undone. -->
+                    <Border DockPanel.Dock="Top"
+                            IsVisible="{Binding IsHousekeepingOpen}"
+                            Background="{DynamicResource InsetBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="0,0,0,1"
+                            Padding="10,8">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="How long mail is kept" FontSize="12" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextBrush}" />
+                            <TextBlock Text="{Binding PlanText}" FontSize="11.5"
+                                       Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+
+                            <Grid ColumnDefinitions="Auto,60,Auto,Auto" ColumnSpacing="6">
+                                <TextBlock Text="Days (0 = off)" VerticalAlignment="Center" FontSize="11.5"
+                                           Foreground="{DynamicResource MutedBrush}" />
+                                <TextBox Grid.Column="1" Text="{Binding ExpiryDaysText, Mode=TwoWay}"
+                                         AutomationProperties.Name="Days a message is kept"
+                                         FontSize="11.5" />
+                                <Button Grid.Column="2" Content="Save"
+                                        Command="{Binding ApplyDaysCommand}" MinWidth="70" FontSize="11" />
+                                <Button Grid.Column="3" Content="Remove now…"
+                                        Command="{Binding ExpireNowCommand}" MinWidth="110" FontSize="11"
+                                        ToolTip.Tip="Deletes exactly what the line above counts, after you confirm the number" />
+                            </Grid>
+
+                            <TextBlock Text="{Binding SettingsError}"
+                                       IsVisible="{Binding HasSettingsError}"
+                                       Foreground="{DynamicResource WarnBrush}"
+                                       FontSize="11" TextWrapping="Wrap" />
+
+                            <TextBlock Text="Bulletin areas" FontSize="11.5"
+                                       Foreground="{DynamicResource MutedBrush}" />
+
+                            <ListBox ItemsSource="{Binding Areas}"
+                                     SelectedItem="{Binding SelectedArea}"
+                                     Height="110" FontSize="11.5"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:AreaExpiryRow">
+                                        <TextBlock Text="{Binding Summary}" FontSize="11.5" />
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+
+                            <Grid ColumnDefinitions="Auto,60,Auto,Auto,*,Auto,80,Auto"
+                                  ColumnSpacing="6">
+                                <TextBlock Text="Area days" VerticalAlignment="Center" FontSize="11.5"
+                                           Foreground="{DynamicResource MutedBrush}" />
+                                <TextBox Grid.Column="1" Text="{Binding SelectedArea.DaysInput, Mode=TwoWay}"
+                                         AutomationProperties.Name="Days for this area"
+                                         FontSize="11.5" />
+                                <Button Grid.Column="2" Content="Save area"
+                                        Command="{Binding ApplyAreaDaysCommand}" MinWidth="86" FontSize="11" />
+                                <Button Grid.Column="3" Content="Remove area"
+                                        Command="{Binding RemoveAreaCommand}" MinWidth="100" FontSize="11"
+                                        ToolTip.Tip="Never removes a bulletin: an area with mail is refused" />
+                                <TextBlock Grid.Column="5" Text="Rename to" VerticalAlignment="Center" FontSize="11.5"
+                                           Foreground="{DynamicResource MutedBrush}" />
+                                <TextBox Grid.Column="6" Text="{Binding RenameTo, Mode=TwoWay}"
+                                         AutomationProperties.Name="New area name"
+                                         FontSize="11.5" />
+                                <Button Grid.Column="7" Content="Rename"
+                                        Command="{Binding RenameAreaCommand}" MinWidth="80" FontSize="11" />
+                            </Grid>
+
+                            <TextBlock Text="Expiry is off until a number of days is set. Unread personal mail, mail still owed to a peer, and mail under a held peer are never removed."
+                                       FontSize="10.5" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource MutedBrush}" />
                         </StackPanel>
                     </Border>
 
