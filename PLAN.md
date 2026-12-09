@@ -7,10 +7,10 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `29f97bc`.
-- **Tests:** 1393 Core, 431 App, all passing.
-- **Next chunk:** 30 (split MainWindowViewModel). Milestone M8.
-- **State:** M1-M7 done. M8 starts at chunk 30.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `4f8a489`.
+- **Tests:** 1393 Core, 439 App, all passing.
+- **Next chunk:** 31. Milestone M8.
+- **State:** M1-M7 done; M8: chunk 30 done.
 
 To resume in a new session:
 
@@ -307,8 +307,10 @@ What is in, and where it lives:
 
 ## M8 — Code health
 
-### Chunk 30. Split `MainWindowViewModel` [L]
-- Dashboard, console, tables and status bar view models, with a thin shell.
+### Chunk 30. Split `MainWindowViewModel` [L] — done, with a follow-up
+- Done in three green commits: the status bar, then the console, then the dashboard, notices and table glue. New subjects: `StatusBarViewModel`, `ConsoleViewModel`, `DashboardFeed` plus `DashboardViewModel`, `NoticesViewModel`, and the table index and switch in `NodeStateViewModel`.
+- `MainWindowViewModel.cs` is still about 2129 lines. What is left is node start and stop, the event wiring, the command path and assistant, the terminal tabs, the shell and palette, and the separate forwarding, statistics, topology, map and users partials. A further split of the command path and the terminal tabs is the next natural pass; it is not needed for correctness.
+- Pass-throughs kept on purpose: `Lines`, `CommandInput`, `OutputText` and `TypingTarget`, because about a dozen tests and the command path read them through the window.
 - No behaviour change. Tests stay green.
 
 ### Chunk 31. Split `NodeCommandServer` [L]
@@ -355,6 +357,10 @@ TNC, modem or network loss; persistence after a restart.
 ---
 
 ## Noted during the work, for a later look
+
+- Chunk 30 left `MainWindowViewModel` at about 2129 lines. The four subjects asked for are out; the
+  command path and the terminal tabs are the next pass if the shell is to get thinner. No behaviour
+  change is needed for that. (Chunk 30.)
 
 - The web status page has no Setup fields, and it is not in the Setup search or the Ctrl+K
   palette; a sysop must edit `WEBPORT`, `WEBBIND` and `WEBTOKEN` in the file. Add them to
