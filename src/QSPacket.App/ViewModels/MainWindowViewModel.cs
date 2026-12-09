@@ -57,6 +57,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     public MainWindowViewModel()
     {
         State = new NodeStateViewModel(_runtime);
+        State.SetVisibleTable(SelectedTableIndex);
         State.AppStatusProvider = ApplicationStatus;
         Monitor = new TrafficMonitorViewModel(PortIdFor);
 
@@ -270,6 +271,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
     /// <summary>Selected real node-table tab, shared with the desktop view.</summary>
     [ObservableProperty] private int _selectedTableIndex;
+
+    /// <summary>
+    /// Keeps the table toolbar pointed at the table the tiles just chose. The
+    /// index lives here because the tiles are bound to it, but the toolbar and
+    /// the rows belong to the state view model.
+    /// </summary>
+    partial void OnSelectedTableIndexChanged(int value) => State?.SetVisibleTable(value);
 
     /// <summary>True once the config has been read and ports have been started.</summary>
     [ObservableProperty] private bool _isRunning;
@@ -1696,6 +1704,22 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         AppendLine(ConsoleLineKind.Info,
             $"Configuration saved to {ConfigPath}" +
             (copy is null ? "" : $"; the previous file is kept as {Path.GetFileName(copy)}"));
+    }
+
+    /// <summary>
+    /// Opens the connect bar with a call already in it, from a table row. It
+    /// does not dial: the same button that the sysop presses after typing the
+    /// call still does that, so no frame leaves the machine by surprise.
+    /// </summary>
+    public void OpenConnectFor(string call)
+    {
+        OpenConnect();
+
+        if (!IsConnectBarOpen) return;
+
+        ConnectCall = call.Trim().ToUpperInvariant();
+        AppendLine(ConsoleLineKind.Info,
+            $"Connect bar opened for {ConnectCall}. Press Connect to dial.");
     }
 
     // ---------------------------------------------------------------- terminals

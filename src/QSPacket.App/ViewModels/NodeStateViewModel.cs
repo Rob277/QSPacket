@@ -70,6 +70,212 @@ public sealed partial class NodeStateViewModel : ObservableObject
     [RelayCommand]
     private void ShowPortTraffic(int portNum) => ShowTrafficForPort?.Invoke(portNum);
 
+    // ----------------------------------------------------------- table actions
+
+    /// <summary>
+    /// Set by the window: one licence lookup, run only when the sysop asks for
+    /// it. Never used per row: a lookup can reach the network in the mode that
+    /// permits it, and hovering a table must not.
+    /// </summary>
+    public Func<string, Task<QSPacket.Core.Licensing.LicenseRecord?>>? LookupLicenceAsync { get; set; }
+
+    /// <summary>
+    /// Set by the window: open a session to a call over the same path the
+    /// console's C command takes. Never called from a test.
+    /// </summary>
+    public Func<string, Task>? ConnectToCallAsync { get; set; }
+
+    /// <summary>Set by the window: the mail to and from a call, one line each.</summary>
+    public Func<string, IReadOnlyList<string>>? MailForCall { get; set; }
+
+    /// <summary>
+    /// Set by the window: the licence hint for a row, from the local cache only.
+    /// A hover must not start a lookup, so the answer can be "not looked up".
+    /// </summary>
+    public Func<string, string>? LicenceHintFor { get; set; }
+
+    private string Hint(string call) => LicenceHintFor?.Invoke(call) ?? "";
+
+    // Rows are rebuilt on every refresh, so the hint follows a cache that fills
+    // in later without any extra notification.
+    private NodeRow Hinted(NodeRow r) => r with { LicenceHint = Hint(r.Callsign) };
+    private RouteRow Hinted(RouteRow r) => r with { LicenceHint = Hint(r.DestinationCall) };
+    private MheardRow Hinted(MheardRow r) => r with { LicenceHint = Hint(r.Call) };
+    private LinkRow Hinted(LinkRow r) => r with { LicenceHint = Hint(r.RemoteCall) };
+    private UserRow Hinted(UserRow r) => r with { LicenceHint = Hint(r.Call) };
+
+    /// <summary>Set by the window: start a message to a call, without sending it.</summary>
+    public Action<string>? ComposeMailFor { get; set; }
+
+    /// <summary>Set by the window: put text on the clipboard.</summary>
+    public Action<string>? CopyText { get; set; }
+
+    /// <summary>Set by the window: ask for a path to write a table to.</summary>
+    public Func<string, string, Task<string?>>? RequestSavePathAsync { get; set; }
+
+    [RelayCommand]
+    private void SortTable(string? column)
+    {
+        if (column is { Length: > 0 }) VisibleTable?.SortBy(column);
+    }
+
+    [RelayCommand]
+    private void ClearTableSearch() => VisibleTable?.ClearSearch();
+
+    [RelayCommand]
+    private void CopySelectedRow()
+    {
+        if (VisibleTable is not { HasSelection: true } table)
+        {
+            TableNotice = "Select a row first.";
+            return;
+        }
+
+        CopyText?.Invoke(table.SelectedText());
+        TableNotice = $"Copied {table.SelectedCall}.";
+    }
+
+    [RelayCommand]
+    private async Task ExportVisibleRowsAsync()
+    {
+        if (VisibleTable is not { } table) return;
+
+        if (table.IsEmpty)
+        {
+            TableNotice = "There is nothing to export.";
+            return;
+        }
+
+        if (RequestSavePathAsync is null) return;
+
+        string? path = await RequestSavePathAsync(
+            $"{table.Name.ToLowerInvariant()}-{DateTime.Now:yyyyMMdd-HHmm}.csv",
+            $"{table.Name} as CSV");
+        if (path is null) return;
+
+        await File.WriteAllTextAsync(path, table.ToText());
+        TableNotice = $"Saved {table.CountText} row(s) to {path}";
+    }
+
+    [RelayCommand]
+    private async Task ConnectToSelectedAsync()
+    {
+        string call = VisibleTable?.SelectedCall ?? "";
+
+        if (call.Length == 0)
+        {
+            TableNotice = "Select a station first.";
+            return;
+        }
+
+        if (ConnectToCallAsync is null)
+        {
+            TableNotice = "No ports are running, so there is nothing to connect over.";
+            return;
+        }
+
+        TableNotice = $"Connecting to {call}...";
+        await ConnectToCallAsync(call);
+    }
+
+    [RelayCommand]
+    private void ComposeToSelected()
+    {
+        string call = VisibleTable?.SelectedCall ?? "";
+
+        if (call.Length == 0)
+        {
+            TableNotice = "Select a station first.";
+            return;
+        }
+
+        if (ComposeMailFor is null)
+        {
+            TableNotice = "The mailbox window is not open, so no message can be started.";
+            return;
+        }
+
+        ComposeMailFor(call);
+    }
+
+    [ObservableProperty] private StationPanelViewModel? _stationPanel;
+
+    [RelayCommand]
+    private async Task OpenStationAsync()
+    {
+        string call = VisibleTable?.SelectedCall ?? "";
+
+        if (call.Length == 0)
+        {
+            TableNotice = "Select a station first.";
+            return;
+        }
+
+        // The panel opens at once with what the node already knows, so the
+        // table feels responsive; the licence line fills in when it arrives.
+        StationPanel = BuildStationPanel(call, "Licence not looked up yet.");
+
+        if (LookupLicenceAsync is null) return;
+
+        QSPacket.Core.Licensing.LicenseRecord? record;
+        try
+        {
+            record = await LookupLicenceAsync(call);
+        }
+        catch (Exception ex)
+        {
+            record = null;
+            TableNotice = $"Licence lookup failed: {ex.Message}";
+        }
+
+        // A second station may have been chosen while the first was in flight.
+        if (!string.Equals(StationPanel?.Call, call, StringComparison.OrdinalIgnoreCase)) return;
+
+        string line = record is null
+            ? $"No licence record for {call} in the local database."
+            : $"Licence: {DescribeLicence(record)}";
+
+        StationPanel = BuildStationPanel(call, line);
+    }
+
+    /// <summary>The licence in the words a sysop uses, with the class first.</summary>
+    public static string DescribeLicence(QSPacket.Core.Licensing.LicenseRecord record)
+    {
+        var parts = new List<string>();
+
+        if (record.Class != QSPacket.Core.Licensing.LicenseClass.Unknown)
+            parts.Add(record.Class.ToString());
+
+        if (!string.IsNullOrWhiteSpace(record.FirstName)) parts.Add(record.FirstName);
+
+        if (record.IsClub) parts.Add("club");
+
+        parts.Add(record.Status.ToString());
+
+        return string.Join(", ", parts);
+    }
+
+    /// <summary>
+    /// Gathers one station's story from what the node already holds. Nothing is
+    /// fetched or measured here: an empty answer means it really is empty.
+    /// </summary>
+    private StationPanelViewModel BuildStationPanel(string call, string licenceLine)
+    {
+        // The lines and their empty sentences come from Core's StationViews, so
+        // the panel says the same thing as a keyboard lookup would.
+        IReadOnlyList<string> mail = MailForCall?.Invoke(call) ?? [];
+
+        var view = QSPacket.Core.Tables.StationViews.Build(
+            call, _runtime.Mheard.Entries, _runtime.RoutingTable.AllRoutes, mail);
+
+        var panel = new StationPanelViewModel(call, licenceLine, view.Heard, view.Routes, view.Mail)
+        {
+            OnClose = () => StationPanel = null,
+        };
+
+        return panel;
+    }
+
     public NodeStateViewModel(NodeRuntime runtime, PortManager? ports = null)
     {
         _runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
@@ -106,6 +312,128 @@ public sealed partial class NodeStateViewModel : ObservableObject
     }
 
     // ------------------------------------------------------------- collections
+
+    // --------------------------------------------------------------- tables
+
+    /// <summary>
+    /// The five tables' views. Each holds the sysop's search and sort, so a
+    /// refresh from the node does not undo either.
+    /// </summary>
+    public TableViewModel<NodeRow> NodeTable { get; } = new(
+        "Nodes",
+        "No nodes are known yet. NET/ROM learns them as neighbours are heard.",
+        n => $"{n.Callsign} {n.Alias}",
+        n => n.Callsign,
+        n => n.Callsign,
+        ["Call", "Alias", "Qual", "Routes"],
+        n => [n.Callsign, n.Alias, n.Quality.ToString(), n.RouteCount.ToString()],
+        new Dictionary<string, Func<NodeRow, IComparable?>>
+        {
+            ["Call"] = n => n.Callsign,
+            ["Alias"] = n => n.Alias,
+            ["Qual"] = n => n.Quality,
+            ["Routes"] = n => n.RouteCount,
+        });
+
+    public TableViewModel<RouteRow> RouteTable { get; } = new(
+        "Routes",
+        "No routes are known yet. A route appears when a neighbour broadcasts one.",
+        r => $"{r.DestinationCall} {r.DestinationAlias} {r.NeighbourCall} {r.PortId}",
+        r => $"{r.DestinationCall}|{r.NeighbourCall}|{r.Port}",
+        r => r.DestinationCall,
+        ["Dest", "Via", "Qual", "Port", "Age"],
+        r => [r.DestinationCall, r.NeighbourCall, r.Quality.ToString(),
+              r.Port.ToString(), r.Obsolescence.ToString()],
+        new Dictionary<string, Func<RouteRow, IComparable?>>
+        {
+            ["Dest"] = r => r.DestinationCall,
+            ["Via"] = r => r.NeighbourCall,
+            ["Qual"] = r => r.Quality,
+            ["Age"] = r => r.Obsolescence,
+        });
+
+    public TableViewModel<LinkRow> LinkTable { get; } = new(
+        "Links",
+        "No stations are connected.",
+        l => $"{l.RemoteCall} {l.LocalCall} {l.State} {l.PortId}",
+        l => $"{l.RemoteCall}|{l.Port}",
+        l => l.RemoteCall,
+        ["Remote", "Port", "State", "Out"],
+        l => [l.RemoteCall, l.Port.ToString(), l.State, l.Outstanding.ToString()],
+        new Dictionary<string, Func<LinkRow, IComparable?>>
+        {
+            ["Remote"] = l => l.RemoteCall,
+            ["State"] = l => l.State,
+            ["Out"] = l => l.Outstanding,
+        });
+
+    /// <summary>
+    /// Heard, sortable by recency, signal and age. Recency is the time first,
+    /// because "who did I hear last?" is the question this table answers most.
+    /// </summary>
+    public TableViewModel<MheardRow> MheardTable { get; } = new(
+        "Heard",
+        "Nothing has been heard yet. Stations appear here as frames arrive.",
+        m => $"{m.Call} {m.PortId}",
+        m => $"{m.Call}|{m.Port}",
+        m => m.Call,
+        ["Call", "Port", "Heard", "Frames", "Signal"],
+        m => [m.Call, m.Port.ToString(), m.LastHeard, m.FrameCount.ToString(), m.Signal],
+        new Dictionary<string, Func<MheardRow, IComparable?>>
+        {
+            ["Call"] = m => m.Call,
+            ["Heard"] = m => m.LastHeard,
+            ["Frames"] = m => m.FrameCount,
+            ["Signal"] = m => m.SignalLevelDbm,
+        });
+
+    public TableViewModel<UserRow> UserTable { get; } = new(
+        "Users",
+        "Nobody is using an application.",
+        u => $"{u.Call} {u.Mode} {u.Role}",
+        u => u.Call,
+        u => u.Call,
+        ["Call", "Port", "Mode", "Role", "Since"],
+        u => [u.Call, u.Port.ToString(), u.Mode, u.Role, u.ConnectedAt],
+        new Dictionary<string, Func<UserRow, IComparable?>>
+        {
+            ["Call"] = u => u.Call,
+            ["Mode"] = u => u.Mode,
+            ["Role"] = u => u.Role,
+            ["Since"] = u => u.ConnectedAt,
+        });
+
+    private IRowTable? _visibleTable;
+
+    /// <summary>The table under the toolbar. Set when a tile is chosen.</summary>
+    public IRowTable? VisibleTable
+    {
+        get => _visibleTable;
+        private set
+        {
+            if (!SetProperty(ref _visibleTable, value)) return;
+            TableNotice = "";
+            OnPropertyChanged(nameof(HasVisibleTable));
+        }
+    }
+
+    public bool HasVisibleTable => VisibleTable is not null;
+
+    /// <summary>
+    /// Follows the tile strip. A table with no view is the traffic monitor, the
+    /// warnings list or the dashboard, and the toolbar hides itself for those.
+    /// </summary>
+    public void SetVisibleTable(int index) => VisibleTable = index switch
+    {
+        0 => NodeTable,
+        1 => RouteTable,
+        2 => LinkTable,
+        3 => MheardTable,
+        4 => UserTable,
+        _ => null,
+    };
+
+    [ObservableProperty] private string _tableNotice = "";
 
     public ObservableCollection<PortRow> Ports { get; } = [];
     public ObservableCollection<AppRow> Apps { get; } = [];
@@ -324,14 +652,22 @@ public sealed partial class NodeStateViewModel : ObservableObject
         Reconcile(Nodes, _runtime.RoutingTable.Nodes
             .OrderByDescending(n => n.Quality)
             .ThenBy(n => n.Callsign, StringComparer.OrdinalIgnoreCase)
-            .Select(NodeRow.From), n => n.Callsign);
+            .Select(NodeRow.From).Select(Hinted), n => n.Callsign);
         Reconcile(Routes, _runtime.RoutingTable.AllRoutes
             .OrderByDescending(r => r.Quality)
             .ThenBy(r => r.DestinationCall, StringComparer.OrdinalIgnoreCase)
-            .Select(RouteRow.From), r => $"{r.DestinationCall}|{r.NeighbourCall}|{r.Port}");
-        Reconcile(Mheard, _runtime.Mheard.Entries.Select(MheardRow.From), m => $"{m.Call}|{m.Port}");
-        Reconcile(Links, _runtime.Links.Select(LinkRow.From), l => $"{l.RemoteCall}|{l.Port}");
-        Reconcile(Users, _runtime.Users.Select(UserRow.From), u => u.Call);
+            .Select(RouteRow.From).Select(Hinted), r => $"{r.DestinationCall}|{r.NeighbourCall}|{r.Port}");
+        Reconcile(Mheard, _runtime.Mheard.Entries.Select(MheardRow.From).Select(Hinted), m => $"{m.Call}|{m.Port}");
+        Reconcile(Links, _runtime.Links.Select(LinkRow.From).Select(Hinted), l => $"{l.RemoteCall}|{l.Port}");
+        Reconcile(Users, _runtime.Users.Select(UserRow.From).Select(Hinted), u => u.Call);
+
+        // The visible rows follow the reconciled ones, keeping the sysop's
+        // search and sort across the refresh.
+        NodeTable.SetSource(Nodes);
+        RouteTable.SetSource(Routes);
+        LinkTable.SetSource(Links);
+        MheardTable.SetSource(Mheard);
+        UserTable.SetSource(Users);
 
         PortsUp = _runtime.Ports.Count(p => p.IsActive);
         PortsTotal = _runtime.Ports.Count;
@@ -656,6 +992,9 @@ public sealed record PortRow(
 public sealed record NodeRow(string Callsign, string Alias, int Quality, int RouteCount)
 {
     public static NodeRow From(NodeEntry n) => new(n.Callsign, n.Alias, n.Quality, n.Routes.Count);
+
+    /// <summary>The licence line for the row hint, from the local cache only.</summary>
+    public string LicenceHint { get; init; } = "";
 }
 
 public sealed record RouteRow(
@@ -666,6 +1005,9 @@ public sealed record RouteRow(
         r.DestinationCall, r.DestinationAlias, r.NeighbourCall,
         r.Quality, r.Port, r.PortId, r.ObsolescenceCount, r.IsFixed,
         r.LastHeard.LocalDateTime.ToString("HH:mm:ss"));
+
+    /// <summary>The licence line for the row hint, from the local cache only.</summary>
+    public string LicenceHint { get; init; } = "";
 }
 
 public sealed record AppRow(int ApplNum, string Alias, string Callsign, string Status, int Users)
@@ -698,7 +1040,16 @@ public sealed record MheardRow(
         m.LastHeard.LocalDateTime.ToString("HH:mm:ss"),
         m.FrameCount,
         // Unmeasured signal is shown as a dash, never as a number.
-        m.SignalLevelDbm is { } dbm ? $"{dbm:F0} dBm" : "—");
+        m.SignalLevelDbm is { } dbm ? $"{dbm:F0} dBm" : "—")
+    {
+        SignalLevelDbm = m.SignalLevelDbm,
+    };
+
+    /// <summary>The measured level, for sorting. Null when nothing measured it.</summary>
+    public double? SignalLevelDbm { get; init; }
+
+    /// <summary>The licence line for the row hint, from the local cache only.</summary>
+    public string LicenceHint { get; init; } = "";
 }
 
 public sealed record LinkRow(
@@ -708,6 +1059,9 @@ public sealed record LinkRow(
     public static LinkRow From(LinkStatus l) => new(
         l.RemoteCall, l.LocalCall, l.Port, l.PortId, l.State, l.Quality,
         l.FramesOutstanding, l.ConnectedAt.LocalDateTime.ToString("HH:mm:ss"));
+
+    /// <summary>The licence line for the row hint, from the local cache only.</summary>
+    public string LicenceHint { get; init; } = "";
 }
 
 public sealed record UserRow(string Call, int Port, string Mode, string Role, string ConnectedAt)
@@ -715,6 +1069,9 @@ public sealed record UserRow(string Call, int Port, string Mode, string Role, st
     public static UserRow From(UserSession u) => new(
         u.Call, u.Port, u.Mode, u.Role.ToString(),
         u.ConnectedAt.LocalDateTime.ToString("HH:mm:ss"));
+
+    /// <summary>The licence line for the row hint, from the local cache only.</summary>
+    public string LicenceHint { get; init; } = "";
 }
 
 public sealed record DiagnosticRow(string Severity, string Message, string Where)

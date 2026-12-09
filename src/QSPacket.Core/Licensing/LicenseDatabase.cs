@@ -54,6 +54,43 @@ public sealed class LicenseDatabase
     /// <summary>How many cached lookups are held.</summary>
     public int CacheCount => _cache.Count;
 
+    /// <summary>
+    /// A record the database already holds, with no lookup of any kind.
+    /// <para>
+    /// The table row hints read this. A pointer passing over a row must not
+    /// start a network request, so the answer here is only what is in memory or
+    /// on disk. False means "not looked up", not "not licensed": the caller
+    /// must say so in those words rather than implying a denial.
+    /// </para>
+    /// </summary>
+    public bool TryGetCached(string callsign, out LicenseRecord? record)
+    {
+        record = null;
+
+        string bare = Bare(callsign);
+        if (bare.Length == 0) return false;
+
+        if (Options.Overrides.TryGetValue(bare, out var overridden))
+        {
+            record = overridden;
+            return true;
+        }
+
+        if (_records.TryGetValue(bare, out var local))
+        {
+            record = local;
+            return true;
+        }
+
+        if (_cache.TryGetValue(bare, out var cached))
+        {
+            record = cached;
+            return true;
+        }
+
+        return false;
+    }
+
     /// <summary>When the local database was last built or loaded.</summary>
     public DateTimeOffset? DatabaseAsOf { get; private set; }
 

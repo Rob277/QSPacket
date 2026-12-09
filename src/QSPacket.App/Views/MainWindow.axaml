@@ -13,6 +13,16 @@
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource SurfaceBrush}">
 
+    <Window.Styles>
+        <!-- A station row carries the licence it already knows. Took the class
+             route so the traffic trace, whose rows are not stations, keeps no
+             empty tooltip. -->
+        <Style Selector="DataGrid.station DataGridRow">
+            <Setter Property="ToolTip.Tip" Value="{ReflectionBinding LicenceHint}" />
+            <Setter Property="ToolTip.ShowDelay" Value="600" />
+        </Style>
+    </Window.Styles>
+
     <Window.Resources>
         <conv:BoolToStateBrushConverter x:Key="StateBrush" />
         <conv:BoolToOpacityConverter x:Key="LampOpacity" />
@@ -802,9 +812,143 @@
                         </Button>
                     </Grid>
 
-                    <Grid>
-                        <dg:DataGrid ItemsSource="{Binding State.Nodes}" IsReadOnly="True"
+                    <!--  One toolbar above whichever table is open. The tables hold
+                          different rows, so it binds to the state's VisibleTable
+                          rather than to one of them, and hides itself for the
+                          traffic monitor, the warnings list and the dashboard.  -->
+                    <DockPanel>
+
+                        <Border DockPanel.Dock="Top"
+                                IsVisible="{Binding State.HasVisibleTable}"
+                                Margin="8,0,8,6" Padding="6,5"
+                                Background="{DynamicResource InsetBrush}"
+                                BorderBrush="{DynamicResource BorderBrush}"
+                                BorderThickness="1">
+                            <StackPanel Spacing="5">
+                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                                    <TextBox Grid.Column="0"
+                                             Text="{Binding State.VisibleTable.Search, Mode=TwoWay}"
+                                             PlaceholderText="Find a call, alias or port"
+                                             FontSize="11.5" MinHeight="26"
+                                             ToolTip.Tip="Narrow the rows to those that match" />
+                                    <Button Grid.Column="1" Content="Clear" FontSize="11" MinWidth="58"
+                                            Command="{Binding State.ClearTableSearchCommand}" />
+                                    <TextBlock Grid.Column="2"
+                                               Text="{Binding State.VisibleTable.CountText}"
+                                               Foreground="{DynamicResource MutedBrush}"
+                                               FontSize="11" VerticalAlignment="Center"
+                                               MinWidth="54" TextAlignment="Right" />
+                                </Grid>
+
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                    <TextBlock Grid.Column="0" Text="Sort"
+                                               Foreground="{DynamicResource MutedBrush}"
+                                               FontSize="11" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                        <ComboBox ItemsSource="{Binding State.VisibleTable.SortOptions}"
+                                                  SelectedItem="{Binding State.VisibleTable.SortColumn, Mode=TwoWay}"
+                                                  FontSize="11" MinWidth="96"
+                                                  ToolTip.Tip="Pick the column to sort by" />
+                                        <CheckBox Content="Descending"
+                                                  IsChecked="{Binding State.VisibleTable.SortDescending, Mode=TwoWay}"
+                                                  FontSize="11" VerticalAlignment="Center"
+                                                  ToolTip.Tip="Reverse the order, or click the heading again" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="2" Text="{Binding State.TableNotice}"
+                                               Foreground="{DynamicResource MutedBrush}"
+                                               FontSize="10.5" VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" MaxWidth="220" />
+                                </Grid>
+
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button Content="Station" FontSize="11" Margin="0,0,5,0"
+                                            Command="{Binding State.OpenStationCommand}"
+                                            ToolTip.Tip="Everything known about the selected call sign" />
+                                    <Button Content="Connect" FontSize="11" Margin="0,0,5,0"
+                                            Command="{Binding State.ConnectToSelectedCommand}"
+                                            ToolTip.Tip="Open a session the same way the console C command does" />
+                                    <Button Content="Send mail" FontSize="11" Margin="0,0,5,0"
+                                            Command="{Binding State.ComposeToSelectedCommand}"
+                                            ToolTip.Tip="Start a message to the selected station. Nothing is sent yet" />
+                                    <Button Content="Copy row" FontSize="11" Margin="0,0,5,0"
+                                            Command="{Binding State.CopySelectedRowCommand}"
+                                            ToolTip.Tip="Copy the selected row as text" />
+                                    <Button Content="Export rows" FontSize="11"
+                                            Command="{Binding State.ExportVisibleRowsCommand}"
+                                            ToolTip.Tip="Save every visible row as text" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!--  One station's story, over the table it was chosen from.  -->
+                        <Border DockPanel.Dock="Bottom"
+                                IsVisible="{Binding State.StationPanel, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                Margin="8,6,8,0" Padding="10,8"
+                                Background="{DynamicResource PanelBrush}"
+                                BorderBrush="{DynamicResource AccentBrush}"
+                                BorderThickness="1">
+                            <StackPanel Spacing="6" DataContext="{Binding State.StationPanel}">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel Grid.Column="0" Spacing="1">
+                                        <TextBlock Text="{Binding Call}" FontSize="14" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextBrush}" />
+                                        <TextBlock Text="{Binding Licence}" FontSize="11"
+                                                   TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource MutedBrush}" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="Close" FontSize="11" MinWidth="60"
+                                            Command="{Binding DismissCommand}"
+                                            VerticalAlignment="Top" />
+                                </Grid>
+
+                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
+                                    <StackPanel Grid.Column="0" Spacing="2">
+                                        <TextBlock Classes="sectionHeading" Text="HEARD" />
+                                        <ItemsControl ItemsSource="{Binding Heard}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding}" FontSize="11" TextWrapping="Wrap"
+                                                               Foreground="{DynamicResource TextBrush}" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="1" Spacing="2">
+                                        <TextBlock Classes="sectionHeading" Text="ROUTES" />
+                                        <ItemsControl ItemsSource="{Binding Routes}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding}" FontSize="11" TextWrapping="Wrap"
+                                                               Foreground="{DynamicResource TextBrush}" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="2" Spacing="2">
+                                        <TextBlock Classes="sectionHeading" Text="MAIL" />
+                                        <ItemsControl ItemsSource="{Binding Mail}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding}" FontSize="11"
+                                                               TextWrapping="Wrap"
+                                                               Foreground="{DynamicResource TextBrush}" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <Grid>
+                        <dg:DataGrid ItemsSource="{Binding State.NodeTable.Rows}" IsReadOnly="True"
+                                 Classes="station"
                                  CanUserResizeColumns="True"
+                                 CanUserSortColumns="False"
+                                 Sorting="OnTableSorting"
+                                 SelectedItem="{Binding State.NodeTable.Selected, Mode=TwoWay}"
                                  IsVisible="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=0}">
                             <dg:DataGrid.Columns>
                                 <dg:DataGridTextColumn Header="Call" Binding="{Binding Callsign}" Width="105" />
@@ -814,7 +958,10 @@
                             </dg:DataGrid.Columns>
                         </dg:DataGrid>
 
-                        <dg:DataGrid ItemsSource="{Binding State.Routes}" IsReadOnly="True"
+                        <dg:DataGrid ItemsSource="{Binding State.RouteTable.Rows}" IsReadOnly="True"
+                                 Classes="station"
+                                 CanUserSortColumns="False" Sorting="OnTableSorting"
+                                 SelectedItem="{Binding State.RouteTable.Selected, Mode=TwoWay}"
                                  IsVisible="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=1}">
                             <dg:DataGrid.Columns>
                                 <dg:DataGridTextColumn Header="Dest" Binding="{Binding DestinationCall}" Width="105" />
@@ -825,7 +972,10 @@
                             </dg:DataGrid.Columns>
                         </dg:DataGrid>
 
-                        <dg:DataGrid ItemsSource="{Binding State.Links}" IsReadOnly="True"
+                        <dg:DataGrid ItemsSource="{Binding State.LinkTable.Rows}" IsReadOnly="True"
+                                 Classes="station"
+                                 CanUserSortColumns="False" Sorting="OnTableSorting"
+                                 SelectedItem="{Binding State.LinkTable.Selected, Mode=TwoWay}"
                                  IsVisible="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=2}">
                             <dg:DataGrid.Columns>
                                 <dg:DataGridTextColumn Header="Remote" Binding="{Binding RemoteCall}" Width="105" />
@@ -835,7 +985,10 @@
                             </dg:DataGrid.Columns>
                         </dg:DataGrid>
 
-                        <dg:DataGrid ItemsSource="{Binding State.Mheard}" IsReadOnly="True"
+                        <dg:DataGrid ItemsSource="{Binding State.MheardTable.Rows}" IsReadOnly="True"
+                                 Classes="station"
+                                 CanUserSortColumns="False" Sorting="OnTableSorting"
+                                 SelectedItem="{Binding State.MheardTable.Selected, Mode=TwoWay}"
                                  IsVisible="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=3}">
                             <dg:DataGrid.Columns>
                                 <dg:DataGridTextColumn Header="Call" Binding="{Binding Call}" Width="105" />
@@ -846,7 +999,10 @@
                             </dg:DataGrid.Columns>
                         </dg:DataGrid>
 
-                        <dg:DataGrid ItemsSource="{Binding State.Users}" IsReadOnly="True"
+                        <dg:DataGrid ItemsSource="{Binding State.UserTable.Rows}" IsReadOnly="True"
+                                 Classes="station"
+                                 CanUserSortColumns="False" Sorting="OnTableSorting"
+                                 SelectedItem="{Binding State.UserTable.Selected, Mode=TwoWay}"
                                  IsVisible="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=4}">
                             <dg:DataGrid.Columns>
                                 <dg:DataGridTextColumn Header="Call" Binding="{Binding Call}" Width="105" />
@@ -1270,7 +1426,20 @@
                                 </ScrollViewer>
                             </Grid>
                         </DockPanel>
-                    </Grid>
+
+                        <!--  An empty table says why it is empty. Drawn over the
+                              grid rather than beside it, so it sits where the
+                              rows would be and the message cannot be mistaken
+                              for a row.  -->
+                        <TextBlock Text="{Binding State.VisibleTable.EmptyText}"
+                                   IsVisible="{Binding State.VisibleTable.IsEmpty}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Margin="18" MaxWidth="360" TextAlignment="Center"
+                                   TextWrapping="Wrap" FontSize="12"
+                                   Foreground="{DynamicResource GhostBrush}"
+                                   IsHitTestVisible="False" />
+                        </Grid>
+                    </DockPanel>
                 </DockPanel>
             </Border>
         </Grid>

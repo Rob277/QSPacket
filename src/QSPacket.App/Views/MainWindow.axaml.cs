@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
@@ -154,6 +155,126 @@ public partial class MainWindow : Window
         vm.Lines.CollectionChanged += (_, _) => ScrollConsoleToEnd();
 
         vm.Monitor.RequestSavePathAsync = PickMonitorSavePathAsync;
+
+        // The table toolbar's actions. Each one either opens something the
+        // sysop can see and cancel, or is read-only; none of them transmits.
+        vm.State.RequestSavePathAsync = PickTableSavePathAsync;
+        vm.State.CopyText = CopyText;
+        vm.State.ConnectToCallAsync = call =>
+        {
+            vm.OpenConnectFor(call);
+            return Task.CompletedTask;
+        };
+        vm.State.LookupLicenceAsync = call => LookupLicenceAsync(vm, call);
+        vm.State.ComposeMailFor = call => StartMailTo(vm, call);
+
+        // The row hint reads the cache and nothing else: passing the pointer
+        // over a table must never start a lookup.
+        vm.State.LicenceHintFor = call =>
+            QSPacket.Core.Tables.LicenseTooltip.From(
+                vm.Licenses is { } licences && licences.TryGetCached(call, out var record)
+                    ? record
+                    : null);
+
+        // The one-station panel's mail. Reading is not handling, so nothing
+        // here marks a message read or moves it.
+        vm.State.MailForCall = call =>
+            QSPacket.Core.Bbs.MailboxLines.ForCall(vm.BbsStore?.All ?? [], call);
+    }
+
+    /// <summary>
+    /// Sorts the visible table when a column heading is clicked. The grids do no
+    /// sorting of their own: a grid's sort is lost the next time the rows are
+    /// replaced, and on a live node that is every few seconds.
+    /// </summary>
+    private void OnTableSorting(object? sender, DataGridColumnEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel vm) return;
+
+        string? header = e.Column?.Header?.ToString();
+        if (string.IsNullOrEmpty(header)) return;
+
+        vm.State.SortTableCommand.Execute(header);
+        e.Handled = true;
+    }
+
+    private void CopyText(string text)
+    {
+        try
+        {
+            TopLevel.GetTopLevel(this)?.Clipboard?.SetTextAsync(text);
+        }
+        catch (Exception ex)
+        {
+            ViewModel?.AppendLine(ConsoleLineKind.Error, $"Could not copy: {ex.Message}");
+        }
+    }
+
+    /// <summary>Asks where to write a table. Null means cancelled.</summary>
+    private async Task<string?> PickTableSavePathAsync(string suggestedName, string what)
+    {
+        try
+        {
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = $"Save {what}",
+                SuggestedFileName = suggestedName,
+                FileTypeChoices =
+                [
+                    new FilePickerFileType("CSV files") { Patterns = ["*.csv"] },
+                ],
+            });
+
+            return file?.TryGetLocalPath();
+        }
+        catch (Exception ex)
+        {
+            ViewModel?.AppendLine(ConsoleLineKind.Error, $"Could not open the file picker: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// One licence lookup for the station panel. It is the only path here that
+    /// can reach the network, and only when the node's own settings allow it.
+    /// </summary>
+    private static async Task<QSPacket.Core.Licensing.LicenseRecord?> LookupLicenceAsync(
+        MainWindowViewModel vm, string call)
+    {
+        if (vm.Licenses is null)
+        {
+            vm.AppendLine(ConsoleLineKind.Warning, "No licence database is loaded.");
+            return null;
+        }
+
+        try
+        {
+            var result = await vm.Licenses.LookupAsync(call);
+
+            if (!result.Found)
+            {
+                vm.AppendLine(ConsoleLineKind.Info, $"No licence record for {call}.");
+                return null;
+            }
+
+            return result.Record;
+        }
+        catch (Exception ex)
+        {
+            vm.AppendLine(ConsoleLineKind.Error, $"Licence lookup failed: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>Opens the mailbox on a message to a call, and sends nothing.</summary>
+    private void StartMailTo(MainWindowViewModel vm, string call)
+    {
+        ShowMailbox(vm);
+
+        if (_bbs?.DataContext is not BbsWindowViewModel bbs) return;
+
+        bbs.StartCompose();
+        bbs.ComposeTo = call;
     }
 
     /// <summary>Asks where to write the monitor trace. Null means cancelled.</summary>
