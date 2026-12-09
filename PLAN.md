@@ -7,10 +7,10 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `349da2e`.
-- **Tests:** 1344 Core, 426 App, all passing.
-- **Next chunk:** 28 (statistics). Milestone M7.
-- **State:** M1-M6 done; M7: chunks 26 and 27 done.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `6ddb081`.
+- **Tests:** 1375 Core, 431 App, all passing.
+- **Next chunk:** 29 (web status page). Milestone M7.
+- **State:** M1-M6 done; M7: chunks 26, 27 and 28 done.
 
 To resume in a new session:
 
@@ -94,6 +94,8 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | 24 | User directory: search by call or note, profile with dates and visits, block with a reason, per-day limit enforced at login and send, hash untouched | `d872961` |
 | 25 | WP White Pages: listed users only, twelve a page, call lookup, no note or limit or block ever shown, off by default | `506d494` |
 | 26 | NET/ROM topology: local node, neighbours with their port, routes with next hop, quality, hops, INP3 or broadcast, expiry; filters and a change history | `2fb7bae` |
+| 27 | Map: Maidenhead plot with distance and bearing, labels and scale, kind filters, APRS positions kept for a day | `349da2e` |
+| 28 | Daily statistics in `stats.json` with `STATSRETENTION`, atomic and tolerant; messages and forwards counted where they happen; Statistics window | `6ddb081` |
 | 27 | Map: node and placed stations on a labelled grid, distance and bearing, kind filter, no-locator list; APRS positions now kept from gated packets | `349da2e` |
 
 ---
@@ -291,7 +293,7 @@ What is in, and where it lives:
 ### Chunk 27. Map [M] — done
 - Heard stations, neighbours and APRS positions, using the existing locator code.
 
-### Chunk 28. Statistics [M]
+### Chunk 28. Statistics [M] — done
 - A small bounded file, with a retention setting: frames per port per day, unique stations,
   connects and refusals, message volume, forwarding success, uptime.
 
@@ -351,6 +353,12 @@ TNC, modem or network loss; persistence after a restart.
 ---
 
 ## Noted during the work, for a later look
+
+- A refused (empty-subject) message is counted as not left; there is no separate read path to
+  test against, so the "a read does not count" case is covered by the untouched BBS tests.
+  (Chunk 28.)
+- Stations named per day are capped at 500; a bigger day counts only its first 500 names in the
+  distinct count. Fine for a home node, revisit for a busy one. (Chunk 28.)
 
 - Heard stations, neighbours and users carry no locator, so until APRS beacons arrive the map
   holds only the node. If stations should appear, something has to learn a locator from them;
