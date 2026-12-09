@@ -1,0 +1,129 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:QSPacket.App.ViewModels"
+        x:Class="QSPacket.App.Views.BbsWindow"
+        x:DataType="vm:BbsWindowViewModel"
+        Title="QSPacket Mailbox"
+        Width="900" Height="600"
+        MinWidth="700" MinHeight="460"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource SurfaceBrush}">
+
+    <DockPanel LastChildFill="True">
+
+        <Border DockPanel.Dock="Bottom"
+                Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="12,8">
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+                <TextBlock Grid.Column="0"
+                           Text="{Binding Status}"
+                           Foreground="{DynamicResource MutedBrush}"
+                           FontSize="11.5"
+                           VerticalAlignment="Center"
+                           TextWrapping="Wrap" />
+                <Button Grid.Column="1" Content="Refresh"
+                        Command="{Binding RefreshCommand}" MinWidth="88" Margin="6,0" />
+                <Button Grid.Column="2" Content="Kill"
+                        Command="{Binding KillSelectedCommand}" MinWidth="88" Margin="6,0"
+                        ToolTip.Tip="Remove the open message, as KH does at the node prompt" />
+                <Button Grid.Column="3" Content="Write…"
+                        Command="{Binding StartComposeCommand}" MinWidth="88" Margin="6,0,0,0"
+                        Classes="accent" />
+            </Grid>
+        </Border>
+
+        <Grid ColumnDefinitions="380,4,*" Margin="8">
+
+            <!-- the list: one row per message, newest first -->
+            <Border Grid.Column="0" Classes="panel">
+                <DockPanel>
+                    <Border DockPanel.Dock="Top"
+                            Background="{DynamicResource InsetBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="0,0,0,1"
+                            Padding="10,6">
+                        <TextBlock Text="{Binding BoardCall, StringFormat='Mail held at {0}'}"
+                                   Foreground="{DynamicResource MutedBrush}"
+                                   FontSize="11.5" FontWeight="SemiBold" />
+                    </Border>
+
+                    <ListBox ItemsSource="{Binding Messages}"
+                             SelectedItem="{Binding SelectedMessage}"
+                             Background="Transparent" Padding="4"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:BbsMessageRow">
+                                <StackPanel Spacing="1" Margin="0,2">
+                                    <TextBlock FontSize="11.5"
+                                               Foreground="{DynamicResource TextBrush}"
+                                               TextTrimming="CharacterEllipsis"
+                                               Text="{Binding Subject}" />
+                                    <TextBlock FontSize="10.5"
+                                               Foreground="{DynamicResource MutedBrush}"
+                                               TextTrimming="CharacterEllipsis">
+                                        <Run Text="{Binding Number, StringFormat='#{0}'}" />
+                                        <Run Text="{Binding Type}" />
+                                        <Run Text="{Binding From}" />
+                                        <Run Text="{Binding Date}" />
+                                    </TextBlock>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <GridSplitter Grid.Column="1" Background="Transparent" />
+
+            <!-- the reader, and the compose fields over it -->
+            <Border Grid.Column="2" Classes="panel">
+                <DockPanel>
+
+                    <Border DockPanel.Dock="Top"
+                            IsVisible="{Binding IsComposing}"
+                            Background="{DynamicResource InsetBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="0,0,0,1"
+                            Padding="10,8">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="Write a message"
+                                       FontSize="12" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextBrush}" />
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                <TextBlock Grid.Column="0" Text="To"
+                                           VerticalAlignment="Center"
+                                           Foreground="{DynamicResource MutedBrush}" FontSize="11.5" />
+                                <TextBox Grid.Column="1" Text="{Binding ComposeTo, Mode=TwoWay}"
+                                         PlaceholderText="GB7XYZ"
+                                         FontFamily="Cascadia Mono,Consolas,monospace" />
+                                <Button Grid.Column="2" Content="Send"
+                                        Command="{Binding SendCommand}" MinWidth="80"
+                                        Classes="accent" />
+                            </Grid>
+                            <TextBox Text="{Binding ComposeSubject, Mode=TwoWay}"
+                                     PlaceholderText="Subject" />
+                            <TextBox Text="{Binding ComposeBody, Mode=TwoWay}"
+                                     PlaceholderText="Message text"
+                                     AcceptsReturn="True" TextWrapping="Wrap"
+                                     Height="120"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto" />
+                            <Button Content="Cancel"
+                                    Command="{Binding CancelComposeCommand}"
+                                    HorizontalAlignment="Left" MinWidth="80" />
+                        </StackPanel>
+                    </Border>
+
+                    <ScrollViewer>
+                        <SelectableTextBlock Text="{Binding Body}"
+                                             FontFamily="Cascadia Mono,Consolas,monospace"
+                                             FontSize="12"
+                                             TextWrapping="Wrap"
+                                             Padding="10" />
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </DockPanel>
+</Window>

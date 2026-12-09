@@ -265,6 +265,9 @@ public partial class MainWindow : Window
             case "applications":
                 ShowApplications(vm);
                 break;
+            case "bbs":
+                ShowMailbox(vm);
+                break;
             case "about":
                 ShowAbout();
                 break;
@@ -344,6 +347,40 @@ public partial class MainWindow : Window
         {
             _applications = null;
             vm.AppendLine(ConsoleLineKind.Error, $"Could not open applications: {ex.Message}");
+        }
+    }
+
+    private BbsWindow? _bbs;
+
+    private void ShowMailbox(MainWindowViewModel vm)
+    {
+        // The window edits the running store, so the mailbox has to be up.
+        if (vm.BbsStore is not { } store)
+        {
+            vm.AppendLine(ConsoleLineKind.Warning, "The mailbox is not running, so there is no mail to show.");
+            return;
+        }
+
+        if (_bbs is { IsVisible: true })
+        {
+            _bbs.Activate();
+            return;
+        }
+
+        try
+        {
+            string boardCall = vm.Config.Applications
+                .FirstOrDefault(a => a.Alias.Equals("BBS", StringComparison.OrdinalIgnoreCase))
+                ?.Callsign ?? vm.Config.NodeCall;
+
+            _bbs = new BbsWindow { DataContext = new BbsWindowViewModel(store, boardCall) };
+            _bbs.Closed += (_, _) => _bbs = null;
+            _bbs.Show(this);
+        }
+        catch (Exception ex)
+        {
+            _bbs = null;
+            vm.AppendLine(ConsoleLineKind.Error, $"Could not open the mailbox: {ex.Message}");
         }
     }
 

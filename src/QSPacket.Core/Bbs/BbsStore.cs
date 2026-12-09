@@ -321,6 +321,23 @@ public sealed class BbsStore
                 !m.HasBeenForwardedTo(peer)).OrderBy(m => m.Number).ToList();
     }
 
+    /// <summary>
+    /// Every message the board holds, newest first, for the mailbox window a
+    /// sysop uses. This is the sysop's view, not a user's: it includes private
+    /// mail addressed to other stations, which is why it is only reachable
+    /// from the desktop program.
+    /// </summary>
+    public IReadOnlyList<BbsMessage> VisibleToSysop()
+    {
+        lock (_gate)
+        {
+            return _messages
+                .Where(m => !m.Killed)
+                .OrderByDescending(m => m.Number)
+                .ToList();
+        }
+    }
+
     /// <summary>Finds a message by its number.</summary>
     public BbsMessage? Find(int number)
     {

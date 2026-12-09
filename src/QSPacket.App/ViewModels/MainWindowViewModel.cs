@@ -574,6 +574,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// <summary>Short state word for the CHAT application box.</summary>
     [ObservableProperty] private string _chatStatus = "not configured";
 
+    /// <summary>
+    /// The running mailbox's store, or null when no BBS is running. The mailbox
+    /// window edits this one, so its view and the BBS command never disagree.
+    /// </summary>
+    public BbsStore? BbsStore => _host?.Mailbox?.Store;
+
     /// <summary>A one-line BBS status for the UI.</summary>
     [ObservableProperty] private string _bbsState = "No BBS is configured.";
 
@@ -1144,6 +1150,24 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Opens the mailbox window, or says why it cannot open: a node with no BBS
+    /// has nothing to show, and an empty window would look like empty mail.
+    /// </summary>
+    [RelayCommand]
+    private void ShowMailbox()
+    {
+        if (_host?.Mailbox?.Store is null)
+        {
+            AppendLine(ConsoleLineKind.Warning,
+                "The mailbox is not running, so there is no mail to show. " +
+                "Add a BBS application, then reload the configuration.");
+            return;
+        }
+
+        WindowRequested?.Invoke(this, "bbs");
     }
 
     [RelayCommand]

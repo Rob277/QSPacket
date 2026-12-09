@@ -59,6 +59,8 @@
             <MenuItem Header="_View">
                 <MenuItem Header="Save Console _Log…" Click="OnSaveConsoleClick"
                           ToolTip.Tip="Write the whole console to a text file" />
+                <MenuItem Header="Mail_box…" Command="{Binding ShowMailboxCommand}"
+                          ToolTip.Tip="Read, write and kill messages in the mailbox" />
                 <Separator />
                 <MenuItem Header="_Clear Console" Command="{Binding ClearConsoleCommand}" />
             </MenuItem>
