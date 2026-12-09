@@ -275,6 +275,30 @@ public sealed class ConfigParser
                 }
             },
 
+            // The settings the Setup screens have always offered. Without a
+            // directive the screen accepts a change, Save writes nothing, and
+            // the next start brings the old value back.
+            ["SYSOPPASSWORD"] = (c, v, _) => c.SysopPassword = v,
+
+            // One line in the file, however many lines the sysop typed. Backslash
+            // and newline are escaped, so a connect text keeps its blank lines.
+            ["CONNECTTEXT"] = (c, v, _) => c.ConnectText = UnescapeText(v),
+
+            ["IDLETIMEOUTMINUTES"] = (c, v, line) =>
+            {
+                if (int.TryParse(v, out int minutes) && minutes is >= 0 and <= 1440)
+                {
+                    c.IdleTimeoutMinutes = minutes;
+                }
+                else
+                {
+                    c.Diagnostics.Add(new ConfigDiagnostic(
+                        DiagnosticSeverity.Warning,
+                        $"Invalid IDLETIMEOUTMINUTES: {v}. Use minutes between 0 (no timeout) and 1440.",
+                        line, v));
+                }
+            },
+
             ["NETROMONHF"] = (c, v, _) => c.NetRomOnHfEnabled = ParseBool(v),
             ["INP3"] = (c, v, _) => c.Inp3Enabled = ParseBool(v),
             ["NODESINTERVAL"] = (c, v, line) =>
@@ -879,6 +903,11 @@ public sealed class ConfigParser
         sb.Append($"NODEALIAS={config.NodeAlias}").Append(nl);
         sb.Append($"LOCATOR={config.Locator}").Append(nl);
         sb.Append($"MAPCOMMENT={config.MapComment}").Append(nl);
+        sb.Append($"IDLETIMEOUTMINUTES={config.IdleTimeoutMinutes}").Append(nl);
+        if (config.SysopPassword.Length > 0)
+            sb.Append($"SYSOPPASSWORD={config.SysopPassword}").Append(nl);
+        if (config.ConnectText.Length > 0)
+            sb.Append($"CONNECTTEXT={EscapeText(config.ConnectText)}").Append(nl);
         sb.Append(nl);
 
         sb.Append("; --- Network bridges (all off by default: pure RF) ---").Append(nl);
@@ -1086,6 +1115,10 @@ public sealed class ConfigParser
         Consider("NODEALIAS", config.NodeAlias, "");
         Consider("LOCATOR", config.Locator, "");
         Consider("MAPCOMMENT", config.MapComment, "");
+        Consider("IDLETIMEOUTMINUTES",
+            config.IdleTimeoutMinutes.ToString(CultureInfo.InvariantCulture), "15");
+        Consider("SYSOPPASSWORD", config.SysopPassword, "");
+        Consider("CONNECTTEXT", EscapeText(config.ConnectText), "");
 
         ConsiderBool("APRSISGATE", config.AprsIsGateEnabled);
         ConsiderBool("WINLINKRMS", config.WinlinkRmsEnabled);
@@ -1199,12 +1232,55 @@ public sealed class ConfigParser
         return currentValue is null ? entry.RawText ?? "" : $"{entry.Key}={currentValue}";
     }
 
+    /// <summary>
+    /// Puts a text that may hold line breaks on one line. A backslash and a
+    /// newline become escapes, so the file stays one directive per line and the
+    /// text comes back exactly as it was typed.
+    /// </summary>
+    private static string EscapeText(string text) =>
+        text.Replace("\\", "\\\\")
+            .Replace("\r\n", "\n")
+            .Replace('\r', '\n')
+            .Replace("\n", "\\n");
+
+    /// <summary>
+    /// Reads the escaped form back. An unknown escape is taken as its own
+    /// character, so a hand-edited file with a lone backslash still loads.
+    /// </summary>
+    private static string UnescapeText(string text)
+    {
+        var sb = new StringBuilder(text.Length);
+
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (text[i] != '\\' || i + 1 == text.Length)
+            {
+                sb.Append(text[i]);
+                continue;
+            }
+
+            char next = text[++i];
+            sb.Append(next switch
+            {
+                'n' => '\n',
+                'r' => '\r',
+                '\\' => '\\',
+                _ => next,
+            });
+        }
+
+        return sb.ToString();
+    }
+
     private static string? GetGlobalValue(QspacketConfig c, string key) => key.ToUpperInvariant() switch
     {
         "NODECALL" => c.NodeCall,
         "NODEALIAS" => c.NodeAlias,
         "LOCATOR" => c.Locator,
         "MAPCOMMENT" => c.MapComment,
+        "IDLETIMEOUTMINUTES" => c.IdleTimeoutMinutes.ToString(CultureInfo.InvariantCulture),
+        "SYSOPPASSWORD" => c.SysopPassword,
+        "CONNECTTEXT" => EscapeText(c.ConnectText),
         "APRSISGATE" => Bool(c.AprsIsGateEnabled),
         "WINLINKRMS" => Bool(c.WinlinkRmsEnabled),
         "DXCLUSTER" => Bool(c.DxClusterEnabled),

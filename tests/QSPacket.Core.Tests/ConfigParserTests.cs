@@ -1475,4 +1475,94 @@ public class ConfigParserTests
         Assert.Contains(config.Diagnostics,
             d => d.Message.Contains("ARDOPCALL is empty"));
     }
+
+    // ------------------------------------------------- settings that must persist
+
+    /// <summary>
+    /// The Setup screens have always offered these three, but the parser had no
+    /// directive for them: a change was accepted, Save wrote nothing, and the
+    /// next start brought the old value back.
+    /// </summary>
+    [Fact]
+    public void TheNodeSettingsAreReadFromTheFile()
+    {
+        var config = _parser.Parse("""
+            NODECALL=GB7TST-7
+            SYSOPPASSWORD=letmein
+            CONNECTTEXT=Welcome to GB7TST\nMail is welcome after 22:00\n
+            IDLETIMEOUTMINUTES=30
+            """);
+
+        Assert.Equal("letmein", config.SysopPassword);
+        Assert.Equal("Welcome to GB7TST\nMail is welcome after 22:00\n", config.ConnectText);
+        Assert.Equal(30, config.IdleTimeoutMinutes);
+        Assert.DoesNotContain(config.AllDiagnostics, d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void TheNodeSettingsSurviveASaveAndReload()
+    {
+        var config = _parser.Parse("NODECALL=GB7TST-7\n");
+
+        config.SysopPassword = "a=b=c";
+        config.ConnectText = "First line\n\nThird line\\end";
+        config.IdleTimeoutMinutes = 45;
+
+        string saved = _parser.Serialize(config);
+
+        // One line each, so the file stays one directive per line.
+        Assert.Contains("SYSOPPASSWORD=a=b=c", saved);
+        Assert.Contains("CONNECTTEXT=First line\\n\\nThird line\\\\end", saved);
+        Assert.Contains("IDLETIMEOUTMINUTES=45", saved);
+
+        var reloaded = _parser.Parse(saved);
+
+        Assert.Equal("a=b=c", reloaded.SysopPassword);
+        Assert.Equal("First line\n\nThird line\\end", reloaded.ConnectText);
+        Assert.Equal(45, reloaded.IdleTimeoutMinutes);
+    }
+
+    [Fact]
+    public void AnEditedNodeSettingIsUpdatedWhereItStands()
+    {
+        var config = _parser.Parse("""
+            NODECALL=GB7TST-7
+            ; the operators' shared secret
+            SYSOPPASSWORD=old
+            IDLETIMEOUTMINUTES=15
+            """);
+
+        config.SysopPassword = "new";
+        config.IdleTimeoutMinutes = 20;
+
+        string saved = _parser.Serialize(config);
+
+        Assert.Contains("SYSOPPASSWORD=new", saved);
+        Assert.Contains("IDLETIMEOUTMINUTES=20", saved);
+
+        // The comment above it stays, and no second copy of the line appears.
+        Assert.Contains("; the operators' shared secret", saved);
+        Assert.Equal(1, saved.Split('\n').Count(l => l.StartsWith("SYSOPPASSWORD=", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void AnIdleTimeoutThatIsNotANumberIsReportedAndIgnored()
+    {
+        var config = _parser.Parse("NODECALL=GB7TST-7\nIDLETIMEOUTMINUTES=soon\n");
+
+        Assert.Equal(15, config.IdleTimeoutMinutes);
+        Assert.Contains(config.AllDiagnostics, d => d.Message.Contains("IDLETIMEOUTMINUTES"));
+    }
+
+    [Fact]
+    public void TheSysopPasswordIsHiddenInAnythingThatLeavesTheNode()
+    {
+        string text = "SYSOPPASSWORD=letmein\nCONNECTTEXT=hello\n";
+
+        string redacted = QSPacket.Core.Node.SecretRedaction.Redact(text);
+
+        Assert.DoesNotContain("letmein", redacted);
+        Assert.Contains("SYSOPPASSWORD=(hidden)", redacted);
+        Assert.Contains("CONNECTTEXT=hello", redacted);
+    }
 }

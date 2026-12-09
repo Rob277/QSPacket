@@ -6,7 +6,8 @@ namespace QSPacket.Core.Node;
 /// Removes secrets from text that leaves this computer: a log file a sysop
 /// sends you, or a diagnostics file.
 /// <para>
-/// The Winlink password and the RMS telnet password live in the configuration
+/// The Winlink password, the RMS telnet password and the sysop password live in
+/// the configuration
 /// because the gateway has to read them. Nothing else needs to see them, so
 /// anywhere the configuration or a console line is copied out, the value is
 /// replaced with a marker. The marker says a value was set, because "empty" and
@@ -27,6 +28,7 @@ public static partial class SecretRedaction
         "CMSPASSWORD",
         "RMSTELNETPASSWORD",
         "APRSISPASSCODE",
+        "SYSOPPASSWORD",
     ];
 
     /// <summary>
@@ -36,7 +38,7 @@ public static partial class SecretRedaction
     /// into the next line.
     /// </summary>
     [GeneratedRegex(
-        @"^[ \t]*(?<key>(?:CMSPASSWORD|RMSTELNETPASSWORD|APRSISPASSCODE)[ \t]*=[ \t]*)(?<value>[^\r\n]*)$",
+        @"^[ \t]*(?<key>(?:CMSPASSWORD|RMSTELNETPASSWORD|APRSISPASSCODE|SYSOPPASSWORD)[ \t]*=[ \t]*)(?<value>[^\r\n]*)$",
         RegexOptions.IgnoreCase | RegexOptions.Multiline)]
     private static partial Regex SecretLine();
 
@@ -45,7 +47,7 @@ public static partial class SecretRedaction
     /// value cannot be told from the words after it, so one word is removed.
     /// </summary>
     [GeneratedRegex(
-        @"\b(?<key>CMSPASSWORD|RMSTELNETPASSWORD|APRSISPASSCODE)=(?<value>[^\s,;]+)",
+        @"\b(?<key>CMSPASSWORD|RMSTELNETPASSWORD|APRSISPASSCODE|SYSOPPASSWORD)=(?<value>[^\s,;]+)",
         RegexOptions.IgnoreCase)]
     private static partial Regex SecretInline();
 
