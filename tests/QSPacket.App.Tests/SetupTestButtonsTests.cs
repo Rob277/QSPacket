@@ -181,6 +181,28 @@ public class SetupTestButtonsTests
         Assert.Contains("Could not open", row.TestResult);
     }
 
+    /// <summary>
+    /// The soundcard test must use the path in the box, not the one last
+    /// saved. Naming a binary that is not there fails at once and names the
+    /// path the test tried, so no process is started.
+    /// </summary>
+    [Fact]
+    public async Task Testing_a_soundcard_port_uses_the_Dire_Wolf_path_on_screen()
+    {
+        var setup = Setup(config => config.DireWolfPath = "direwolf");
+        setup.DireWolfPath = @"C:\nowhere\typed-direwolf.exe";
+
+        var row = PortEditRow.New(9);
+        row.Id = "HF";
+        row.Kind = PortKind.SoundCard;
+
+        await setup.TestPortCommand.ExecuteAsync(row);
+
+        Assert.Contains("Could not open", row.TestResult);
+        Assert.Contains(@"C:\nowhere\typed-direwolf.exe", row.TestResult);
+        Assert.False(row.IsTesting);
+    }
+
     [Fact]
     public void A_port_warning_appears_on_the_row_for_that_port()
     {

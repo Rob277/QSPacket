@@ -651,9 +651,14 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         row.IsTesting = true;
         row.TestResult = "Opening...";
 
+        // Test with the settings on screen, not the last saved ones, so the
+        // result belongs to the box the sysop is looking at. A blank box means
+        // the same default that Apply writes.
+        string direWolf = DireWolfPath.Trim().Length > 0 ? DireWolfPath.Trim() : "direwolf";
+
         try
         {
-            await using var transport = PortManager.CreateTransport(row.ToConfig(), _working.DireWolfPath);
+            await using var transport = PortManager.CreateTransport(row.ToConfig(), direWolf);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
 
             await transport.OpenAsync(timeout.Token);
@@ -666,7 +671,8 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            row.TestResult = $"Could not open: {ex.Message}";
+            string used = row.Kind == PortKind.SoundCard ? $" (Dire Wolf: {direWolf})" : "";
+            row.TestResult = $"Could not open{used}: {ex.Message}";
         }
         finally
         {
