@@ -7,10 +7,10 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `970dfab`.
-- **Tests:** 1047 Core, 292 App, all passing.
-- **Next chunk:** 15. Milestone M4.
-- **State:** M1, M2 and M3 done; M4: chunks 13 and 14 done.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `9db9f46`.
+- **Tests:** 1067 Core, 302 App, all passing.
+- **Next chunk:** 16 (tables). Milestone M4.
+- **State:** M1, M2 and M3 done; M4: chunks 13, 14 and 15 done.
 
 To resume in a new session:
 
@@ -79,6 +79,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | 12 | Four start presets; bpq32.cfg import with a diff and the unusable lines; config notes banner with a dismiss store | `f28f9d0` |
 | 13 | Dashboard: rolling-minute rates, tiles, fault list, capped activity list with a filter; bar in the tile column | `6045e7d`, `ec5bf18` |
 | 14 | Sessions strip; Details, Traffic and Restart per port; port diagnostics with "not known"; status chips for ports, sessions and mail | `970dfab` |
+| 15 | Trace filters (port, direction, call, type, PID, search), frame decoder with hex toggle, text and pcap (link type 236) export | `9db9f46` |
 
 ---
 
@@ -199,7 +200,7 @@ What is in, and where it lives:
   audio device, PTT errors, Dire Wolf exit code and last stderr.
 - Status bar chips: port state, session count, pending forwards, bridge states.
 
-### Chunk 15. Traffic monitor [M]
+### Chunk 15. Traffic monitor [M] — done
 - Filters: port, TX/RX, call, frame type, PID. Search.
 - Select a frame to see decoded fields: source, destination, via path, control, PID, full
   info field, hex toggle.
@@ -335,6 +336,16 @@ TNC, modem or network loss; persistence after a restart.
 ---
 
 ## Noted during the work, for a later look
+
+- `PortRestartTests.AClosedModemLinkIsReportedAndThePortIsReopened` failed once in a
+  full Core run (chunk 15) and passed alone and in the next full run. Timing under load,
+  like the DX cluster test. Watch it; fix the wait, not the assertion, if it returns.
+- `Ax25Frame.I` in the library takes N(R) before N(S), which is the reverse of the
+  obvious reading. The chunk 15 test records the order. Do not "fix" a call site without
+  checking the constructor again. (Chunk 15.)
+- The saved trace changed from one line per frame to a block per frame in chunk 15, so an
+  older saved trace reads differently. The pcap holds KISS-framed bytes with no FCS, which
+  a reader expecting the FCS must be told. (Chunk 15.)
 
 - There is no bridge service in this node, so the status bar has no bridge chip. Add one
   only when there is a bridge to report. (Chunk 14.)
