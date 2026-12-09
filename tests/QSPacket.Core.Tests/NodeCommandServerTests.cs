@@ -1513,4 +1513,32 @@ public class NodeCommandServerTests : IAsyncDisposable
         runtime.RemoveUser(2, "W1ABC");
         Assert.Equal(0, runtime.Users.Count(u => string.Equals(u.Call, "W1ABC", StringComparison.OrdinalIgnoreCase)));
     }
+
+    /// <summary>
+    /// A station that guesses the sysop password gets a fixed number of tries,
+    /// then the callsign is locked. The right password must not work while the
+    /// lock is on, or the limit would stop nothing.
+    /// </summary>
+    [Fact]
+    public async Task RepeatedWrongPasswords_LockSysopSignIn()
+    {
+        _config.SysopPassword = "letmein";
+
+        await ConnectStationAsync();
+
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            await SendAsync("PASSWORD", settleMs: 3000);
+            string reply = await SendAsync("wrong" + attempt, settleMs: 3000);
+            Assert.Contains("Incorrect password", reply);
+        }
+
+        string locked = await SendAsync("PASSWORD", settleMs: 3000);
+        Assert.Contains("locked", locked);
+
+        // Even the right password is refused while the callsign is locked.
+        await SendAsync("letmein", settleMs: 3000);
+        Assert.DoesNotContain(_runtime.Users, u => u.Role == UserRole.Sysop);
+    }
+
 }

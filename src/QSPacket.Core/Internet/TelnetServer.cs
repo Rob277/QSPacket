@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using QSPacket.Core.Node;
 
 namespace QSPacket.Core.Internet;
 
@@ -62,6 +63,13 @@ public sealed class TelnetServer : IAsyncDisposable
     /// <summary>Sessions allowed at once. A node console serves few.</summary>
     public const int DefaultMaximumSessions = 4;
 
+    /// <summary>
+    /// New connections allowed from one address in a minute. A caller that
+    /// reconnects in a loop is a flood or a guess, and either way the node stops
+    /// answering that address for the rest of the minute.
+    /// </summary>
+    public const int DefaultMaximumConnectsPerMinute = 10;
+
     /// <summary>How long a caller may go without typing anything.</summary>
     public static readonly TimeSpan DefaultIdleTimeout = TimeSpan.FromMinutes(15);
 
@@ -70,6 +78,7 @@ public sealed class TelnetServer : IAsyncDisposable
     private readonly int _requestedPort;
     private readonly int _maximumSessions;
     private readonly TimeSpan _idleTimeout;
+    private readonly AdmissionWindow _admissions;
     private readonly Action<string>? _log;
 
     private readonly CancellationTokenSource _cts = new();
@@ -84,6 +93,7 @@ public sealed class TelnetServer : IAsyncDisposable
     /// <param name="port">Port, or 0 for an ephemeral one (tests).</param>
     /// <param name="maximumSessions">Sessions allowed at once.</param>
     /// <param name="idleTimeout">How long a caller may stay silent.</param>
+    /// <param name="maximumConnectsPerMinute">Connections allowed per address per minute.</param>
     /// <param name="log">Where to report what the listener is doing.</param>
     public TelnetServer(
         ITelnetConsole console,
@@ -91,6 +101,7 @@ public sealed class TelnetServer : IAsyncDisposable
         int port,
         int maximumSessions = DefaultMaximumSessions,
         TimeSpan? idleTimeout = null,
+        int maximumConnectsPerMinute = DefaultMaximumConnectsPerMinute,
         Action<string>? log = null)
     {
         _console = console ?? throw new ArgumentNullException(nameof(console));
@@ -108,6 +119,12 @@ public sealed class TelnetServer : IAsyncDisposable
 
         if (_idleTimeout <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(idleTimeout));
+
+        _admissions = new AdmissionWindow(
+            maximumConnectsPerMinute >= 1
+                ? maximumConnectsPerMinute
+                : throw new ArgumentOutOfRangeException(nameof(maximumConnectsPerMinute)),
+            TimeSpan.FromMinutes(1));
 
         _log = log;
     }
@@ -152,6 +169,18 @@ public sealed class TelnetServer : IAsyncDisposable
                 return;
             }
 
+            // One address may open a few connections a minute and no more: a
+            // caller that reconnects in a loop is either broken or guessing.
+            string origin = client.Client.RemoteEndPoint is IPEndPoint endpoint
+                ? endpoint.Address.ToString()
+                : "unknown";
+
+            bool admitted = _admissions.TryAdmit(origin, DateTimeOffset.UtcNow);
+
+            if (!admitted)
+                _log?.Invoke($"Telnet console refused {origin}: more than " +
+                    $"{_admissions.Maximum} connections in a minute");
+
             // A closed session must free its slot at once, not when the task is
             // next looked at, or a busy console could refuse a caller forever.
             bool room;
@@ -161,20 +190,22 @@ public sealed class TelnetServer : IAsyncDisposable
                 room = _sessions.Count < _maximumSessions;
             }
 
-            Task session = room ? ServeAsync(client, cancellationToken) : RefuseAsync(client);
+            Task session = !admitted
+                ? RefuseAsync(client, "Busy: too many connections. Try again shortly.\r\n")
+                : room ? ServeAsync(client, cancellationToken) : RefuseAsync(client);
 
             lock (_sessions) _sessions.Add(session);
         }
     }
 
-    private async Task RefuseAsync(TcpClient client)
+    private async Task RefuseAsync(TcpClient client, string message = "Busy: too many sessions.\r\n")
     {
         try
         {
             using (client)
             using (var stream = client.GetStream())
             using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2)))
-                await WriteAsync(stream, "Busy: too many sessions.\r\n", timeout.Token).ConfigureAwait(false);
+                await WriteAsync(stream, message, timeout.Token).ConfigureAwait(false);
         }
         catch (Exception ex) when (
             ex is IOException or SocketException or ObjectDisposedException or OperationCanceledException)

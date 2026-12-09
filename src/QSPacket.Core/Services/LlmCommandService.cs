@@ -25,6 +25,25 @@ public sealed partial class LlmCommandService
     private readonly Dictionary<string, PendingCommand> _pendingCommands = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _gate = new();
 
+    private AdmissionWindow _requests = new(8, TimeSpan.FromMinutes(1));
+
+    /// <summary>
+    /// Requests allowed per station in one minute. The assistant is a remote
+    /// service with a cost per call, and a caller can type faster than it
+    /// answers, so a flood is refused rather than queued.
+    /// </summary>
+    public int MaximumRequestsPerMinute
+    {
+        get => _requests.Maximum;
+        set => _requests = new AdmissionWindow(Math.Max(1, value), TimeSpan.FromMinutes(1));
+    }
+
+    /// <summary>
+    /// How long one request may take before it is abandoned. A model that has
+    /// stopped answering must not hold a station's session open.
+    /// </summary>
+    public TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(45);
+
     /// <summary>How many times to retry on malformed JSON before giving up.</summary>
     private const int MaxRetries = 2;
 
@@ -74,6 +93,11 @@ public sealed partial class LlmCommandService
         string? stationId = null,
         CancellationToken cancellationToken = default)
     {
+        if (!_requests.TryAdmit(stationId ?? "desktop", DateTimeOffset.UtcNow))
+            return ErrorResult(
+                $"Too many requests. The assistant answers at most {MaximumRequestsPerMinute} " +
+                "question(s) a minute. Wait a minute and ask again.");
+
         // ------------------------------------------------------------
         // Concierge fast paths.
         //
@@ -151,7 +175,18 @@ public sealed partial class LlmCommandService
 
             try
             {
-                llmResponse = await _llm.AskAsync(messages, tools, cancellationToken).ConfigureAwait(false);
+                // One request, one deadline: a stalled model must not hold the
+                // caller's session until they hang up.
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(RequestTimeout);
+
+                llmResponse = await _llm.AskAsync(messages, tools, timeout.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                return ErrorResult(
+                    $"The assistant did not answer within {RequestTimeout.TotalSeconds:0} seconds. " +
+                    "Try again, or ask a shorter question.");
             }
             catch (Exception ex)
             {
@@ -322,6 +357,9 @@ public sealed partial class LlmCommandService
 
                 if (ContainsPasswordArgument(cmd))
                     return ErrorResult("The assistant cannot submit passwords. Enter PASSWORD directly, then enter the password at the prompt.");
+
+                if (!IsAllowedMutation(cmd))
+                    return ErrorResult(NotAllowedMessage(cmd));
 
                 // The tool schema declares 'command' only, so we build explanation
                 // from it. A model that sends extra fields uses them, otherwise
@@ -585,6 +623,28 @@ public sealed partial class LlmCommandService
                                     parts[0].Equals("PASS", StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>
+    /// What the assistant may ask the user to confirm: a connection, an
+    /// application, a sign-in, leaving. Everything else is a sysop's job at the
+    /// node prompt, where the operator sees exactly what is typed.
+    /// </summary>
+    internal static bool IsAllowedMutation(string command)
+    {
+        string text = command.Trim();
+        if (text.IndexOfAny(['\r', '\n', ';']) >= 0) return false;
+
+        var parts = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return false;
+
+        return parts[0].ToUpperInvariant() is "C" or "CONNECT" or "B" or "BBS" or "CHAT"
+            or "PASSWORD" or "PASS" or "BYE" or "Q" or "QUIT" or "EXIT";
+    }
+
+    private static string NotAllowedMessage(string command) =>
+        $"The assistant may not run {command.Trim().Split(' ')[0].ToUpperInvariant()}. " +
+        "It can show live data, connect, enter the BBS or chat, sign in with PASSWORD and leave. " +
+        "Settings and forwarding peers are changed by the sysop at the node prompt.";
+
     private static string ExtractStringArg(string arguments, string key)
     {
         try
@@ -640,6 +700,9 @@ public sealed partial class LlmCommandService
         if (ContainsPasswordArgument(command))
             return ErrorResult("The assistant cannot submit passwords. Enter PASSWORD directly, then enter the password at the prompt.");
         bool isMutation = parsed.RequiresConfirmation || !IsReadOnlyCommand(command);
+
+        if (isMutation && !IsAllowedMutation(command))
+            return ErrorResult(NotAllowedMessage(command));
 
         if (!isMutation)
         {
@@ -761,6 +824,8 @@ public sealed partial class LlmCommandService
         sb.AppendLine("- Never make up information about the node's state. Call run_command to get live data.");
         sb.AppendLine("- Never grant sysop privilege or transmit unsolicited messages.");
         sb.AppendLine("- You cannot connect to stations, transmit on RF, or change settings yourself.");
+        sb.AppendLine("- Confirmed actions are limited to C, B, CHAT, PASSWORD and BYE. Never propose a");
+        sb.AppendLine("  command that changes settings, forwarding peers, ports or services.");
         sb.AppendLine("- If the user asks something unclear, ask a short clarifying question.");
         sb.AppendLine("- When you run a command, summarise the output in friendly terms — don't just dump raw text.");
         sb.AppendLine("- Never say you opened, switched to or are showing a tab, window or screen.");

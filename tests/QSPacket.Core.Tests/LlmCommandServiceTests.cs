@@ -541,4 +541,66 @@ public sealed class LlmCommandServiceTests
 
         Assert.Equal(expected, result.Command);
     }   
+
+    [Fact]
+    public async Task TooManyRequests_AreRefusedBeforeTheModelRuns()
+    {
+        var llm = new StubLlm { NextResponse = AnswerTool("Fine.") };
+        var service = new LlmCommandService(llm, () => _config, _runtime, _ => null)
+        {
+            MaximumRequestsPerMinute = 2,
+        };
+
+        await service.ProcessAsync("ask one", "console");
+        await service.ProcessAsync("ask two", "console");
+        var third = await service.ProcessAsync("ask three", "console");
+
+        Assert.Contains("Too many requests", third.Explanation);
+    }
+
+    [Fact]
+    public async Task ASlowModel_TimesOutWithAClearAnswer()
+    {
+        var llm = new StubLlm
+        {
+            AskCallback = async (_, _, ct) =>
+            {
+                await Task.Delay(TimeSpan.FromSeconds(10), ct);
+                return AnswerTool("never");
+            },
+        };
+
+        var service = new LlmCommandService(llm, () => _config, _runtime, _ => null)
+        {
+            RequestTimeout = TimeSpan.FromMilliseconds(100),
+        };
+
+        var result = await service.ProcessAsync("how are you");
+
+        Assert.Contains("did not answer within", result.Explanation);
+    }
+
+    [Fact]
+    public async Task ACommandOutsideTheAllowlist_IsRefusedAndNotQueued()
+    {
+        var llm = new StubLlm { NextResponse = CommandWithConfirmTool("FWDADD GB7XYZ", "Adding a peer.") };
+        var service = new LlmCommandService(llm, () => _config, _runtime, _ => null);
+
+        var result = await service.ProcessAsync("add a forwarding peer for GB7XYZ", "console");
+
+        Assert.False(result.RequiresConfirmation);
+        Assert.Contains("may not run", result.Explanation);
+        Assert.Null(service.ConsumePending("console"));
+    }
+
+    [Fact]
+    public void TheAllowlist_KeepsConnectsAndLeavesOutSettings()
+    {
+        Assert.True(LlmCommandService.IsAllowedMutation("C GB7AAA"));
+        Assert.True(LlmCommandService.IsAllowedMutation("BBS"));
+        Assert.True(LlmCommandService.IsAllowedMutation("PASSWORD"));
+        Assert.False(LlmCommandService.IsAllowedMutation("FWDDROP GB7AAA"));
+        Assert.False(LlmCommandService.IsAllowedMutation("CHAT BYE; FWDDROP"));
+    }
+
 }

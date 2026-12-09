@@ -319,6 +319,13 @@ public sealed class MailboxHost : IAsyncDisposable
             Log(DiagnosticSeverity.Info,
                 $"RMS telnet P2P: {callsign} on {bind}:{_telnet.Port}" +
                 (config.RmsTelnetPassword.Length > 0 ? " (password required)" : ""));
+
+            string? exposure = ListenerExposure.Warning("Winlink telnet P2P", bind, _telnet.Port,
+                config.RmsTelnetPassword.Length > 0
+                    ? "A peer that knows the password can exchange mail without a radio."
+                    : "No password is set, so any peer that can reach it can exchange mail.");
+
+            if (exposure is not null) Log(DiagnosticSeverity.Warning, exposure);
         }
         catch (Exception ex) when (ex is SocketException or ArgumentException)
         {

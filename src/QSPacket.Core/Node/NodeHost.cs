@@ -912,6 +912,17 @@ public sealed class NodeHost : IAsyncDisposable
         _ => IPAddress.TryParse(text.Trim(), out var address) ? address : IPAddress.Loopback,
     };
 
+    /// <summary>
+    /// Says, at startup and in the health feed, which listeners are reachable
+    /// from outside this computer. A listener on loopback is the sysop's own
+    /// machine and needs no line.
+    /// </summary>
+    private void WarnIfExposed(string name, IPAddress bind, int port, string detail)
+    {
+        string? warning = ListenerExposure.Warning(name, bind, port, detail);
+        if (warning is not null) Log(DiagnosticSeverity.Warning, warning);
+    }
+
     private void StartTelnetConsole(NodeCommandServer commands)
     {
         QspacketConfig config = _config();
@@ -941,12 +952,9 @@ public sealed class NodeHost : IAsyncDisposable
             // A console caller is not licence-checked: there is no AX.25 port to
             // check against. On loopback that is the sysop's own machine; on any
             // other address it is an open door, and the log has to say so.
-            if (!bind.Equals(IPAddress.Loopback) && !bind.Equals(IPAddress.IPv6Loopback))
-            {
-                Log(DiagnosticSeverity.Warning,
-                    $"Telnet console is reachable from the network on {bind}: callers are not " +
-                    "licence-checked and can read the node's tables. Only sysop commands need PASSWORD.");
-            }
+            WarnIfExposed("Telnet console", bind, _telnetConsole.Port,
+                "Callers are not licence-checked and can read the node's tables. " +
+                "Only sysop commands need PASSWORD.");
         }
         catch (Exception ex) when (ex is SocketException or ArgumentException)
         {
@@ -1083,6 +1091,10 @@ public sealed class NodeHost : IAsyncDisposable
 
             Log(DiagnosticSeverity.Info,
                 $"SNMP agent on {bind}:{_snmp.Port}, read-only, community protected.");
+
+            WarnIfExposed("SNMP agent", bind, _snmp.Port,
+                "It is read-only, but anyone who can reach it and knows the community can read " +
+                "the node's counters and identity.");
         }
         catch (Exception ex) when (ex is SocketException or ArgumentException)
         {

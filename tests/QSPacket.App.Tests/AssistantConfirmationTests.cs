@@ -125,7 +125,9 @@ public class AssistantConfirmationTests
                     new LlmToolCall
                     {
                         Name = "run_command_with_confirmation",
-                        Arguments = """{"command":"PORT 1 STOP","explanation":"Stop port 1."}""",
+                        // A command the assistant may propose: the bar is what
+                        // this test checks, and settings changes are not its to run.
+                        Arguments = """{"command":"C GB7AAA","explanation":"Connect to GB7AAA."}""",
                     },
                 ],
             },
@@ -142,14 +144,14 @@ public class AssistantConfirmationTests
         await vm.SendCommandCoreAsync();
 
         Assert.True(vm.HasPendingAction);
-        Assert.Equal("PORT 1 STOP", vm.PendingAction);
+        Assert.Equal("C GB7AAA", vm.PendingAction);
 
         await vm.ConfirmPendingActionCommand.ExecuteAsync(null);
 
-        Assert.Equal("PORT 1 STOP", ran);
+        Assert.Equal("C GB7AAA", ran);
         Assert.False(vm.HasPendingAction);
         Assert.Null(vm.Commands.PendingCommand);
-        Assert.Contains(vm.Lines, line => line.Text.Contains("Port 1 stopped."));
+        Assert.Contains(vm.Lines, line => line.Text.Contains("Connect to GB7AAA."));
         Assert.DoesNotContain(vm.Lines, line => line.Text.Contains("Nothing to confirm"));
     }
 

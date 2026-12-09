@@ -263,4 +263,38 @@ public sealed class TelnetServerTests : IDisposable
             public void Detach() => Detached = true;
         }
     }
+
+    /// <summary>
+    /// One address must not open connections in a loop. The third connection in
+    /// the same minute is refused, and the refusal says what happened.
+    /// </summary>
+    [Fact]
+    public async Task TooManyConnectionsFromOneAddress_AreRefused()
+    {
+        _server = new TelnetServer(
+            _console, IPAddress.Loopback, 0, maximumSessions: 4,
+            idleTimeout: TimeSpan.FromSeconds(30), maximumConnectsPerMinute: 2);
+
+        _server.Start();
+        await Task.Yield();
+
+        var first = await ConnectAsync(_server);
+        using var firstStream = first.GetStream();
+        await ReadUntilAsync(firstStream, "Callsign :");
+
+        var second = await ConnectAsync(_server);
+        using var secondStream = second.GetStream();
+        await ReadUntilAsync(secondStream, "Callsign :");
+
+        using var third = await ConnectAsync(_server);
+        using var thirdStream = third.GetStream();
+
+        string refusal = await ReadUntilAsync(thirdStream, "too many connections");
+
+        Assert.Contains("too many connections", refusal);
+
+        first.Dispose();
+        second.Dispose();
+    }
+
 }

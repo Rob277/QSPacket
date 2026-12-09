@@ -98,6 +98,13 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
 
     private readonly object _gate = new();
 
+    /// <summary>
+    /// Counts wrong sysop passwords per callsign. Five failures in ten minutes
+    /// lock that callsign for fifteen: a telnet console can guess faster than a
+    /// person types, and a sysop who mistypes twice loses nothing.
+    /// </summary>
+    private readonly LoginThrottle _passwords = new();
+
     public NodeCommandServer(
         NodeRuntime runtime,
         SessionManager sessions,
@@ -2016,6 +2023,13 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
 
     private void BeginPassword(StationContext context)
     {
+        if (_passwords.IsLocked(context.Callsign, DateTimeOffset.UtcNow, out TimeSpan lockedFor))
+        {
+            Send(context, LockedMessage(lockedFor));
+            SendPrompt(context);
+            return;
+        }
+
         if (_config().SysopPassword.Length == 0)
         {
             Send(context, "No sysop password is set on this node.");
@@ -2036,11 +2050,21 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
     {
         context.Mode = StationMode.Node;
 
+        // The lock is checked before the secret is compared: while a callsign is
+        // locked, even the right password must not open the door.
+        if (_passwords.IsLocked(context.Callsign, DateTimeOffset.UtcNow, out TimeSpan lockedFor))
+        {
+            Send(context, LockedMessage(lockedFor));
+            SendPrompt(context);
+            return;
+        }
+
         string expected = _config().SysopPassword;
 
         if (expected.Length > 0 && supplied == expected)
         {
             context.IsSysop = true;
+            _passwords.RecordSuccess(context.Callsign);
             _runtime.GrantSysop(context.PortNum, context.Callsign);
 
             Send(context, "You are now recognised as sysop.");
@@ -2055,7 +2079,13 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
         {
             context.IsSysop = false;
 
+            _passwords.RecordFailure(context.Callsign, DateTimeOffset.UtcNow);
+
             Send(context, "Incorrect password.");
+
+            if (_passwords.IsLocked(context.Callsign, DateTimeOffset.UtcNow, out TimeSpan justLockedFor))
+                Send(context, LockedMessage(justLockedFor));
+
             Logged?.Invoke(this, new ServerLogEventArgs
             {
                 Callsign = context.Callsign,
@@ -2066,6 +2096,14 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
 
         SendPrompt(context);
     }
+
+    /// <summary>
+    /// Says how long a locked callsign must wait, in whole minutes so the answer
+    /// does not change between one line and the next.
+    /// </summary>
+    private static string LockedMessage(TimeSpan lockedFor) =>
+        "Too many wrong passwords. Sysop sign-in is locked for this callsign. " +
+        $"Try again in {Math.Max(1, Math.Ceiling(lockedFor.TotalMinutes)):0} minute(s).";
 
     private void SendSysopStatus(StationContext context)
     {
