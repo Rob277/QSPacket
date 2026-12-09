@@ -7,10 +7,10 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `5612e40`.
-- **Tests:** 926 Core, 200 App, all passing.
-- **Next chunk:** 1. Milestone M1.
-- **State:** no chunk below has started.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `97b44af`.
+- **Tests:** 938 Core, 203 App, all passing.
+- **Next chunk:** 4. Milestone M2.
+- **State:** M1 done; M2 to M10 not started.
 
 To resume in a new session:
 
@@ -48,7 +48,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 
 | Done | Milestone | Chunks |
 |---|---|---|
-| [ ] | M1 Correctness | 1–3 |
+| [x] | M1 Correctness | 1–3 |
 | [ ] | M2 Safety and reliability | 4–7 |
 | [ ] | M3 Themes and Setup | 8–12 |
 | [ ] | M4 Visibility | 13–16 |
@@ -73,9 +73,19 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 
 ---
 
+## Done so far
+
+| Chunk | What landed | Commit |
+|---|---|---|
+| 1 | `SYSOPPASSWORD`, `CONNECTTEXT` (escaped one line) and `IDLETIMEOUTMINUTES` now parse, save and reload; the sysop password is redacted from logs and diagnostics | `303f4c6` |
+| 2 | A returning BBS visit is saved on entry; a corrupt `bbs-users.json` is copied aside and reported, not replaced | `dd6ccc2` |
+| 3 | Runtime event feed in the host, capped at 200; Warnings view switches between config warnings and runtime events | `97b44af` |
+
+---
+
 ## M1 — Correctness (do this first)
 
-### Chunk 1. Settings that survive a restart [S]
+### Chunk 1. Settings that survive a restart [S] — done
 Three settings show in Setup but never reach the file: `SysopPassword`, `ConnectText`,
 `IdleTimeoutMinutes`.
 - Add a directive name, a parser handler, `GetGlobalValue`, `AppendNewGlobals` and the
@@ -84,7 +94,7 @@ Three settings show in Setup but never reach the file: `SysopPassword`, `Connect
 - Tests: parse, edit in place, append when missing, preserve unknown lines, Setup → Save →
   Reload.
 
-### Chunk 2. BBS bookkeeping [S]
+### Chunk 2. BBS bookkeeping [S] — done
 - Save the user store when a returning caller enters (`BbsService.Enter`), not only on a
   profile change.
 - A corrupt `bbs-users.json` must be kept, copied aside, and reported, like the message
@@ -92,7 +102,7 @@ Three settings show in Setup but never reach the file: `SysopPassword`, `Connect
 - Tests: visit count and last-seen survive a reload; a corrupt file is reported and left
   on disk.
 
-### Chunk 3. Runtime health feed [M]
+### Chunk 3. Runtime health feed [M] — done
 - A `RuntimeEvent` record: time, severity, category, source, message, and an optional
   port, call or peer.
 - The node writes port faults, forwarding results, service stops and restarts to it.
