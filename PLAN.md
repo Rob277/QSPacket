@@ -7,10 +7,10 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `a302531`.
-- **Tests:** 1123 Core, 351 App, all passing.
-- **Next chunk:** 19 (shell). Milestone M5.
-- **State:** M1-M4 done; M5: chunks 17 and 18 done.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `66346c3`.
+- **Tests:** 1139 Core, 363 App, all passing.
+- **Next chunk:** 20 (log and notices). Milestone M5.
+- **State:** M1-M4 done; M5: chunks 17, 18 and 19 done.
 
 To resume in a new session:
 
@@ -84,6 +84,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | 16 | Table sort, call search, count line, empty sentences, row actions, cache-only licence tooltip, MHeard sort keys, copy/CSV export, station view | `7478317` |
 | 17 | Console: Ctrl+R history search, Ctrl+F find with an honest count, pause with a new-line count, right-click station/port, typing-target line | `aaf512c` |
 | 18 | Tab colour by state with a word for screen readers, close with a confirm for a live session, header naming call, application, port and state | `a302531` |
+| 19 | Collapsible panels, remembered and clamped widths in `shell.json`, Ctrl+K palette over screens and HELP commands, text scale | `66346c3` |
 
 ---
 
@@ -234,7 +235,7 @@ What is in, and where it lives:
 - Close button on session tabs, with a confirm for a live session.
 - A header inside a session tab: remote call and application.
 
-### Chunk 19. Shell [M]
+### Chunk 19. Shell [M] — done
 - Collapsible left and right panels, remembered widths, focus-console mode.
 - Ctrl+K command palette covering screens and node commands.
 - A text-scale setting.
@@ -340,6 +341,14 @@ TNC, modem or network loss; persistence after a restart.
 ---
 
 ## Noted during the work, for a later look
+
+- The text-size setting scales the whole window content through a
+  `LayoutTransformControl`, so spacing and tiles grow with the text. A true text-only
+  scale would mean a size resource per style. Say what it does in the README, and revisit
+  if a sysop wants bigger text with the same layout. (Chunk 19.)
+- The shell layout lives in `shell.json` beside the config, next to `theme.json` and
+  `qspacket.notes.json`. Three small files beside one config is tolerable; fold them into
+  one settings file if a fourth appears. (Chunk 19.)
 
 - The console right-click menu lists the tokens of the line but is not anchored to the
   word under the pointer. A token-precise click needs the text-layout hit test. (Chunk 17.)
