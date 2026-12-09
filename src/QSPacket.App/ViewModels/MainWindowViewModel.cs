@@ -407,6 +407,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// ports, NET/ROM and beacons are run by <see cref="NodeHost"/>, so the
     /// same node can run without a window.
     /// </summary>
+    /// <summary>
+    /// Waits for a task on a pool thread. The command server and the assistant
+    /// ask for their answers synchronously, and a caller that waited on the UI
+    /// thread would stall it for the length of a lookup.
+    /// </summary>
+    private static T Blocking<T>(Func<Task<T>> work) => Task.Run(work).GetAwaiter().GetResult();
+
+    /// <summary>Waits for a task that has no result on a pool thread.</summary>
+    private static void Blocking(Func<Task> work) => Task.Run(work).GetAwaiter().GetResult();
+
     private async Task StartPortsAsync()
     {
         _host = new NodeHost(_runtime, () => Config, new NodeHostOptions
@@ -420,15 +430,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             // reload instead of vanishing at the next restart.
             SaveConfig = SaveConfigAsync,
             InfoText = ReadInfoPage,
-            LicenseLookup = call => _licenses?.LookupAsync(call).GetAwaiter().GetResult(),
+            // The command server's handlers are synchronous, so these calls
+            // have to block. They run on the pool, away from the UI thread, so
+            // a slow database or network lookup cannot freeze the window and
+            // there is no context for a deadlock to form on.
+            LicenseLookup = call =>
+                _licenses is null ? null : Blocking(() => _licenses.LookupAsync(call)),
             AccessCheck = (call, port) =>
                 _licenses is null
                     ? AccessDecision.Allow("No licence database is loaded.")
-                    : new AccessPolicy(_licenses).CheckAsync(call, port).GetAwaiter().GetResult(),
+                    : Blocking(() => new AccessPolicy(_licenses).CheckAsync(call, port)),
             // The assistant is built by the host. It runs commands through
             // this processor, and tells this window when it starts or stops
             // so the console has the same service the RF prompt has.
-            AssistantExecute = cmd => _commands.ExecuteAsync(cmd).GetAwaiter().GetResult(),
+            AssistantExecute = cmd => Blocking(() => _commands.ExecuteAsync(cmd)),
             AssistantChanged = service => _commands.Llm = service,
             AssistantDataDirectory = Path.GetDirectoryName(ConfigPath) ?? ".",
 
@@ -563,6 +578,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
         HfIsLive = gateway?.IsRunning == true;
         HfState = gateway?.State ?? "Off";
+
+        // The RMS box follows the gateway, not the alias. An alias that answers
+        // while the gateway is switched off is a promise the node cannot keep.
+        RmsStatus = gateway is null
+            ? "not running"
+            : gateway.IsRunning ? "running" : "stopped";
     }
 
     /// <summary>The live chat room, owned by the node host.</summary>
@@ -592,6 +613,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// <summary>True when the HF gateway is answering, for the panel lamp.</summary>
     [ObservableProperty] private bool _hfIsLive;
 
+    /// <summary>What the Winlink gateway is doing, for the RMS application lamp.</summary>
+    [ObservableProperty] private string _rmsStatus = "not running";
+
     /// <summary>
     /// One status word for an application alias. Something behind the alias
     /// (the BBS) reports its own state; everything else says how stations reach
@@ -601,6 +625,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     {
         if (string.Equals(alias, "BBS", StringComparison.OrdinalIgnoreCase)) return BbsStatus;
         if (string.Equals(alias, "CHAT", StringComparison.OrdinalIgnoreCase)) return ChatStatus;
+        if (string.Equals(alias, "RMS", StringComparison.OrdinalIgnoreCase)) return RmsStatus;
 
         var application = Config.Applications.FirstOrDefault(a =>
             a.Alias.Equals(alias, StringComparison.OrdinalIgnoreCase));
