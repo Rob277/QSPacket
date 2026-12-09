@@ -7,10 +7,10 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `4f8a489`.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `80ea826`.
 - **Tests:** 1393 Core, 439 App, all passing.
-- **Next chunk:** 31. Milestone M8.
-- **State:** M1-M7 done; M8: chunk 30 done.
+- **Next chunk:** 32 (split ConfigParser). Milestone M8.
+- **State:** M1-M7 done; M8: chunks 30 and 31 done.
 
 To resume in a new session:
 
@@ -98,6 +98,8 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | 27 | Map: Maidenhead plot with distance and bearing, labels and scale, kind filters, APRS positions kept for a day | `349da2e` |
 | 28 | Daily statistics in `stats.json` with `STATSRETENTION`, atomic and tolerant; messages and forwards counted where they happen; Statistics window | `6ddb081` |
 | 29 | Web status page, off by default, loopback only, token required beyond it, escaped counts only, GET and HEAD only | `29f97bc` |
+| 30 | Window view model split into status bar, console, dashboard, notices and table glue | `f2fdcdd`, `3be857d`, `4f8a489` |
+| 31 | Command server split into one partial per group, dispatcher and HELP untouched | `80ea826` |
 | 27 | Map: node and placed stations on a labelled grid, distance and bearing, kind filter, no-locator list; APRS positions now kept from gated packets | `349da2e` |
 
 ---
@@ -313,8 +315,10 @@ What is in, and where it lives:
 - Pass-throughs kept on purpose: `Lines`, `CommandInput`, `OutputText` and `TypingTarget`, because about a dozen tests and the command path read them through the window.
 - No behaviour change. Tests stay green.
 
-### Chunk 31. Split `NodeCommandServer` [L]
-- One class per command group, following `NodeCommandServer.Apps.cs`.
+### Chunk 31. Split `NodeCommandServer` [L] — done
+- Done as partial files beside the existing Apps partial: forwarding 342, tables 282, chat 282, BBS 193, assistant 182, connect 145, privilege 108. The main file went from 2708 to 1325 lines and keeps the dispatch switch with its 27 cases, the HELP text and the shared plumbing.
+- The move was made by method span with a throwaway script, then checked by a build and the full test counts, because a hand move of this size loses comments.
+- `NodeCommandServer.Apps.cs` is still the largest at 694 lines; the chunk did not ask for it.
 
 ### Chunk 32. Split `ConfigParser` [M]
 - By directive area, with the round-trip tests kept green.
