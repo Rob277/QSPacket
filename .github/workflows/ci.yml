@@ -76,6 +76,17 @@ jobs:
             --logger "trx;LogFileName=app.trx" \
             --results-directory TestResults 2>&1 | tee app-test.log
 
+      # The job log needs admin rights to read, but an error annotation and the
+      # step summary do not. When a test step fails this names every failed
+      # test with its first message line, so a red run can be acted on from a
+      # phone.
+      - name: Report failing tests
+        if: failure()
+        shell: bash
+        run: |
+          py=$(command -v python3 || command -v python)
+          "$py" scripts/ci/failing-tests.py TestResults/core.trx TestResults/app.trx
+
       # A published build is what a sysop actually runs, and a build that tests
       # green can still publish without its native model files. The binary has
       # to answer --version with no display before that counts.
@@ -136,4 +147,19 @@ jobs:
             echo "| Publish (\`${{ runner.os }}\`) | ${{ job.status }} |"
             echo ""
             echo "Job status: **${{ job.status }}**"
+
+            # The full log is private to admins, so the last lines that explain
+            # a red step go in the summary where anyone can read them.
+            for log in core-test.log app-test.log; do
+              if [ -f "$log" ] && grep -qE 'Failed!|error [A-Z]+[0-9]+' "$log"; then
+                echo ""
+                echo "<details><summary>Tail of ${log}</summary>"
+                echo ""
+                echo '```'
+                tail -40 "$log" | sed -e 's/|/\\|/g'
+                echo '```'
+                echo ""
+                echo '</details>'
+              fi
+            done
           } >> "$GITHUB_STEP_SUMMARY"
