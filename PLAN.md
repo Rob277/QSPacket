@@ -7,10 +7,10 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `b84ddac`.
-- **Tests:** 978 Core, 203 App, all passing.
-- **Next chunk:** 8. Milestone M3 (themes and Setup).
-- **State:** M1 and M2 done; M3 to M10 not started.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `e905306`.
+- **Tests:** 978 Core, 219 App, all passing.
+- **Next chunk:** 9. Milestone M3 (themes and Setup).
+- **State:** M1 and M2 done; M3 chunk 8 done, chunks 9-12 to do.
 
 To resume in a new session:
 
@@ -50,7 +50,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 |---|---|---|
 | [x] | M1 Correctness | 1–3 |
 | [x] | M2 Safety and reliability | 4–7 |
-| [ ] | M3 Themes and Setup | 8–12 |
+| [ ] | M3 Themes and Setup | 8 done, 9–12 next |
 | [ ] | M4 Visibility | 13–16 |
 | [ ] | M5 Console and shell | 17–20 |
 | [ ] | M6 Mail and forwarding | 21–25 |
@@ -72,6 +72,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | 5 | Mailbox password (`PW`), stored as a PBKDF2-SHA256 hash, never echoed or logged, left out of backups; the node password now makes the caller a BBS sysop too | `27a325a` |
 | 6 | ARDOP reconnects bounded at ten attempts with a restart count and a named reason; HF reads "offline"; safe mode after an unclean stop, cleared by a reload | `dd7a3e5` |
 | 7 | A timed copy of the config before every save, ten kept; Reload shows the changed lines and can be cancelled; one port's block exported to a file and imported back | `b84ddac` |
+| 8 | Ghost and disabled shades lifted to 3:1 or better; disabled text style; palette also sets the colour resources; contrast test over the four presets | `e905306` |
 
 ---
 
@@ -134,7 +135,7 @@ Three settings show in Setup but never reach the file: `SysopPassword`, `Connect
 
 ## M3 — Themes and Setup
 
-### Chunk 8. Theme coverage [M]
+### Chunk 8. Theme coverage [M] — done
 - Move the last hard-coded colours into resources (18 in `NodeTheme.axaml`, plus a few in
   `MainWindow.axaml`). Check every surface on all four presets.
 - A contrast pass on warning, muted and disabled text.
