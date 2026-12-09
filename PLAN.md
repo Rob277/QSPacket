@@ -7,10 +7,10 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `ec5bf18`.
-- **Tests:** 1016 Core, 282 App, all passing.
-- **Next chunk:** 14 (ports and sessions). Milestone M4.
-- **State:** M1, M2 and M3 done; M4: chunk 13 done, chunk 14 next.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `970dfab`.
+- **Tests:** 1047 Core, 292 App, all passing.
+- **Next chunk:** 15. Milestone M4.
+- **State:** M1, M2 and M3 done; M4: chunks 13 and 14 done.
 
 To resume in a new session:
 
@@ -78,6 +78,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | 11 | Inline Setup checks (call, locator, port collisions, Dire Wolf, missing port/community), PTT confirm, pre-save summary of changes and restarts | `3eae4b9` |
 | 12 | Four start presets; bpq32.cfg import with a diff and the unusable lines; config notes banner with a dismiss store | `f28f9d0` |
 | 13 | Dashboard: rolling-minute rates, tiles, fault list, capped activity list with a filter; bar in the tile column | `6045e7d`, `ec5bf18` |
+| 14 | Sessions strip; Details, Traffic and Restart per port; port diagnostics with "not known"; status chips for ports, sessions and mail | `970dfab` |
 
 ---
 
@@ -191,7 +192,7 @@ What is in, and where it lives:
   saying the same thing twice. Activity times sort by `HH:mm:ss`, so an event from
   before midnight can sort above one after it.
 
-### Chunk 14. Ports and sessions [M]
+### Chunk 14. Ports and sessions [M] — done
 - A sessions strip: call, application, port, duration.
 - Port rows become actionable: restart, last error, open the traffic filter.
 - Port diagnostics: down reason, last TX/RX, rates over a window, KISS/TCP/serial state,
@@ -334,6 +335,20 @@ TNC, modem or network loss; persistence after a restart.
 ---
 
 ## Noted during the work, for a later look
+
+- There is no bridge service in this node, so the status bar has no bridge chip. Add one
+  only when there is a bridge to report. (Chunk 14.)
+- A manual port Restart calls `PortManager.ClosePortAsync` then `OpenPortAsync` directly,
+  so it can race a port that is already in an automatic restart after a fault. Look at
+  the manager for a single entry point when port faults get attention. (Chunk 14.)
+- The UI test for the new markup was removed: a second headless Avalonia session cannot
+  start while another test class holds one, so it passed alone and failed in the suite.
+  The bindings are compiled, so a bad path would not build. Revisit when the test host
+  can be shared. (Chunk 14.)
+- At a 1214x818 window the right-hand column runs past the right edge: the Call bar and
+  the Traffic monitor label were already clipped before chunk 14, and the SESSIONS box
+  now sits there too. Fix the column width or the window minimum later. Seen on screen.
+  (Chunk 14.)
 
 - A bpq32.cfg import writes the config as soon as its preview is confirmed; it does not
   wait for Apply. The dialog says unsaved edits are discarded, but the two paths differ
