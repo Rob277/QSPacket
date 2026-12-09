@@ -101,6 +101,12 @@ public sealed class MailboxHost : IAsyncDisposable
             var users = new BbsUserStore(Path.Combine(_options.DataDirectory, "bbs-users.json"));
             await users.LoadAsync().ConfigureAwait(false);
 
+            // A list that could not be read is a fault the sysop must see: the
+            // profiles are not missing, they are unreadable, and the next save
+            // writes a new file beside the copy that was kept.
+            if (users.LoadError is { } userListFault)
+                Log(DiagnosticSeverity.Warning, userListFault);
+
             // The configured partners, read afresh: a peer added while the node
             // runs must be seen by routing and by the listings alike.
             Func<IReadOnlyList<string>> neighbours =

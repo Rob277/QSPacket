@@ -44,6 +44,13 @@ public sealed class BbsUserStore
 
     public BbsUserStore(string path) => _path = path;
 
+    /// <summary>
+    /// Why the list could not be read, or null when it was read or was simply
+    /// not there. A file that cannot be read is not the same as a new board: a
+    /// later save writes a fresh list, so the sysop has to be told.
+    /// </summary>
+    public string? LoadError { get; private set; }
+
     public int Count
     {
         get { lock (_gate) return _users.Count; }
@@ -74,7 +81,22 @@ public sealed class BbsUserStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            // Start with an empty list rather than refusing to open the BBS.
+            // Start with an empty list rather than refusing to open the BBS, but
+            // keep the old file: the next save replaces it with a list of one
+            // caller, and without a copy the profiles are gone for good.
+            LoadError = $"The BBS user list at '{_path}' could not be read: {ex.Message}.";
+
+            try
+            {
+                string copy = _path + ".corrupt-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss");
+                File.Copy(_path, copy, overwrite: true);
+                LoadError += $" It was copied to '{Path.GetFileName(copy)}'.";
+            }
+            catch (Exception copyError) when (copyError is IOException or UnauthorizedAccessException)
+            {
+                LoadError += " It could not be copied aside (" + copyError.Message +
+                             "), so move it yourself before a new list is written.";
+            }
         }
 
         return Task.CompletedTask;

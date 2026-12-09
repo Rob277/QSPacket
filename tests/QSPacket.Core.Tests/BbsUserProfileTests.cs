@@ -244,4 +244,65 @@ public sealed class BbsUserProfileTests
         Assert.Contains("Home BBS", shown);
         Assert.Contains("(not set)", shown);
     }
+
+    /// <summary>
+    /// A returning caller's visit is written when they enter, not only when they
+    /// change a profile field. The count is what a sysop uses to see who uses
+    /// the board.
+    /// </summary>
+    [Fact]
+    public void AReturningVisitIsWrittenToTheUserFile()
+    {
+        var (bbs, _, folder) = Open();
+        var user = User("M0ABC");
+
+        _ = bbs.Enter(user).ToList();
+        bbs.Handle("Rob", user);
+        bbs.Handle("", user);
+        bbs.Handle("", user);
+        bbs.Handle("", user);
+
+        // A second board reading the same file stands in for the next visit.
+        var users = new BbsUserStore(Path.Combine(folder, "bbs-users.json"));
+        users.LoadAsync().GetAwaiter().GetResult();
+
+        var store = new BbsStore(Path.Combine(folder, "bbs-messages.json"), "GB7TST-1");
+        store.LoadAsync().GetAwaiter().GetResult();
+
+        var again = new BbsService(store, "GB7TST-1", "BBS", users: users);
+        _ = again.Enter(user).ToList();
+
+        // Read the file without entering, so only what was saved can be there.
+        var onDisk = new BbsUserStore(Path.Combine(folder, "bbs-users.json"));
+        onDisk.LoadAsync().GetAwaiter().GetResult();
+
+        Assert.Equal(2, onDisk.Find("M0ABC")!.Visits);
+    }
+
+    /// <summary>
+    /// A user file that cannot be read must be kept and reported. Replacing it
+    /// with an empty list would lose every profile on the board.
+    /// </summary>
+    [Fact]
+    public void ACorruptUserFileIsReportedAndKept()
+    {
+        string folder = Path.Combine(
+            Path.GetTempPath(), "qspacket-bbsuser-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+
+        string path = Path.Combine(folder, "bbs-users.json");
+        File.WriteAllText(path, "{ this is not json }");
+
+        var users = new BbsUserStore(path);
+        users.LoadAsync().GetAwaiter().GetResult();
+
+        Assert.NotNull(users.LoadError);
+        Assert.Contains("could not be read", users.LoadError!);
+
+        // The file is untouched, and a copy of it exists beside it.
+        Assert.Equal("{ this is not json }", File.ReadAllText(path));
+        Assert.NotEmpty(Directory.GetFiles(folder, "bbs-users.json.corrupt-*"));
+
+        try { Directory.Delete(folder, recursive: true); } catch { /* best effort */ }
+    }
 }

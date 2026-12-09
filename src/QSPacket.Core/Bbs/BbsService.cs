@@ -99,6 +99,10 @@ public sealed class BbsService
                 yield return "";
                 yield break;
             }
+
+            // A return visit is data too. Without this the count only moves when
+            // the caller happens to change a profile field.
+            _users.Save();
         }
 
         yield return $"{user.Call} last connected — you have {unread} new message(s).";

@@ -1548,4 +1548,47 @@ public class NodeHostTests
     {
         public ValueTask DisposeAsync() => ValueTask.FromException(fault);
     }
+
+    /// <summary>
+    /// A user list that cannot be read must not stop the mailbox, and must not
+    /// pass in silence either: the sysop sees a warning and the BBS still runs.
+    /// </summary>
+    [Fact]
+    public async Task A_corrupt_user_list_is_reported_and_the_bbs_still_starts()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "qspacket-badusers-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "bbs-users.json"), "{ this is not json }");
+
+            var config = Config(InternalPort());
+            config.Applications =
+            [
+                new ApplicationConfig { Callsign = "GB7TST-1", Alias = "BBS" },
+            ];
+
+            var runtime = new NodeRuntime();
+            var logs = new List<NodeHostLogEventArgs>();
+            var options = new NodeHostOptions
+            {
+                Mailbox = new MailboxHostOptions { DataDirectory = dir },
+            };
+
+            await using var host = new NodeHost(runtime, () => config, options);
+            host.Logged += (_, e) => logs.Add(e);
+
+            await host.StartAsync();
+
+            Assert.NotNull(host.Mailbox!.Bbs);
+            Assert.Contains(logs, line =>
+                line.Severity == DiagnosticSeverity.Warning &&
+                line.Message.Contains("user list"));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
 }
