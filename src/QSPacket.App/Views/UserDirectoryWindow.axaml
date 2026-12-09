@@ -127,6 +127,12 @@
                         <Separator />
 
                         <StackPanel Spacing="4">
+                            <!-- Opt-in by design: a station that never asked must not
+                                 appear in a directory any caller can read. -->
+                            <CheckBox IsChecked="{Binding EditListed}" Content="List in the White Pages" />
+                            <TextBlock Text="Only listed users appear on air, and only a call sign, name, home BBS and the month last seen. A blocked station is never listed."
+                                       FontSize="11" Foreground="{DynamicResource MutedBrush}"
+                                       TextWrapping="Wrap" Margin="0,0,0,4" />
                             <CheckBox IsChecked="{Binding EditBlocked}" Content="Block this call sign" />
                             <TextBox Text="{Binding EditBlockReason}" PlaceholderText="Why (shown on the record)"
                                      IsEnabled="{Binding EditBlocked}" />

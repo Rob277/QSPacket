@@ -199,4 +199,23 @@ public sealed class UserDirectoryViewModelTests
         Assert.Contains("No callers yet", vm.Notice);
         Assert.Equal("showing 0 of 0 user(s)", vm.CountLine);
     }
+
+    [Fact]
+    public async Task ListingIsOffByDefaultAndIsSavedWhenTheSysopTicksIt()
+    {
+        var (vm, users, folder) = Open();
+
+        vm.Selected = vm.Entries.First(e => e.Call == "M0ABC");
+
+        Assert.False(vm.Record!.Listed);
+
+        vm.EditListed = true;
+        await vm.SaveAsync();
+
+        Assert.True(Reload(folder).Find("M0ABC")!.Listed);
+        Assert.Contains("listed in the White Pages", vm.Notice);
+
+        var entry = Assert.Single(WhitePages.Entries(users.All()));
+        Assert.Equal("M0ABC", entry.Call);
+    }
 }

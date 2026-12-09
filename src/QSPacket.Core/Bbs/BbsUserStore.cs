@@ -41,6 +41,13 @@ public sealed class BbsUserRecord
     /// </summary>
     public string Note { get; set; } = "";
 
+    /// <summary>
+    /// True when this user may appear in the White Pages a caller can read on
+    /// air. Off by default: appearing in a directory is the user's choice, and a
+    /// station that never asked must not be published.
+    /// </summary>
+    public bool Listed { get; set; }
+
     /// <summary>A blocked caller is refused at the mailbox door, not inside it.</summary>
     public bool Blocked { get; set; }
 

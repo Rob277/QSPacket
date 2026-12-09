@@ -46,6 +46,12 @@ public sealed partial class UserDirectoryViewModel : ObservableObject
     [ObservableProperty] private string _editPerDay = "0";
     [ObservableProperty] private string _editMaxHeld = "0";
     [ObservableProperty] private bool _editBlocked;
+
+    /// <summary>
+    /// Whether this user appears in the White Pages a caller can read on air.
+    /// Off unless the sysop says so: being in a directory is the user's choice.
+    /// </summary>
+    [ObservableProperty] private bool _editListed;
     [ObservableProperty] private string _editBlockReason = "";
     [ObservableProperty] private string _editProblem = "";
 
@@ -87,6 +93,7 @@ public sealed partial class UserDirectoryViewModel : ObservableObject
             EditName = EditHomeBbs = EditNote = EditBlockReason = "";
             EditPerDay = EditMaxHeld = "0";
             EditBlocked = false;
+            EditListed = false;
             return;
         }
 
@@ -97,6 +104,7 @@ public sealed partial class UserDirectoryViewModel : ObservableObject
         EditMaxHeld = record.MaxHeld.ToString(System.Globalization.CultureInfo.InvariantCulture);
         EditBlocked = record.Blocked;
         EditBlockReason = record.BlockReason;
+        EditListed = record.Listed;
     }
 
     /// <summary>
@@ -148,13 +156,16 @@ public sealed partial class UserDirectoryViewModel : ObservableObject
         record.MaxHeld = maxHeld;
         record.Blocked = EditBlocked;
         record.BlockReason = EditBlocked ? EditBlockReason.Trim() : "";
+        record.Listed = EditListed;
 
         // The password hash is not in the edit fields, so a profile save cannot
         // clear or change it: the store writes what the record still holds.
         _users.Save();
 
         string call = record.Call;
-        Notice = EditBlocked && blocking ? $"{call} is blocked." : $"{call} saved.";
+        Notice = EditBlocked && blocking
+            ? $"{call} is blocked."
+            : EditListed ? $"{call} saved and listed in the White Pages." : $"{call} saved.";
         EditProblem = "";
         Reload();
         Selected = Entries.FirstOrDefault(e => e.Call == call);

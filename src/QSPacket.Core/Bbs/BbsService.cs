@@ -213,6 +213,7 @@ public sealed class BbsService
         yield return $"  Areas        {string.Join(", ", DefaultAreas)}";
         yield return "  K <n>        kill (delete) a message you sent";
         yield return "  A            list the areas in use";
+        yield return "  WP [n|call]  White Pages: who is listed here, or one call";
         yield return "  H            this help";
         yield return "  B            leave the BBS";
         yield return "";
@@ -384,6 +385,12 @@ public sealed class BbsService
 
             case "A" or "AREAS":
                 Areas(reply);
+                break;
+
+            // The White Pages: one page at a time, so a slow link is never flooded
+            // and a caller is never held in a P/N prompt they cannot leave.
+            case "WP" or "WHITE":
+                White(reply, parts);
                 break;
 
             case "H" or "HELP" or "?":
@@ -1036,6 +1043,39 @@ public sealed class BbsService
     }
 
     /// <summary>Shows the caller what the board holds about them.</summary>
+    /// <summary>
+    /// White Pages. Listing is opt-in, and a blocked user is never shown, so this
+    /// reads the user store through the one helper that enforces both rules.
+    /// </summary>
+    private void White(Reply reply, string[] parts)
+    {
+        IReadOnlyList<WhitePages.Entry> entries = _users is null
+            ? []
+            : WhitePages.Entries(_users.All());
+
+        string argument = parts.Length > 1 ? parts[1].Trim() : "";
+
+        if (argument.Length == 0)
+        {
+            foreach (string line in WhitePages.Page(entries, 1)) reply.Lines.Add(line);
+            return;
+        }
+
+        if (int.TryParse(argument, out int page))
+        {
+            if (page < 1)
+            {
+                reply.Lines.Add("WP 1 is the first page.");
+                return;
+            }
+
+            foreach (string line in WhitePages.Page(entries, page)) reply.Lines.Add(line);
+            return;
+        }
+
+        foreach (string line in WhitePages.Lookup(entries, argument)) reply.Lines.Add(line);
+    }
+
     private void ShowUser(Reply reply, UserSession user)
     {
         var record = _users?.Find(user.Call);
