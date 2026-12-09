@@ -7,10 +7,10 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `cfa027d`.
-- **Tests:** 1248 Core, 400 App, all passing.
-- **Next chunk:** 24 (user directory). Milestone M6.
-- **State:** M1-M5 done; M6: chunks 21, 22 and 23 done.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `d872961`.
+- **Tests:** 1263 Core, 411 App, all passing.
+- **Next chunk:** 25 (White Pages). Milestone M6.
+- **State:** M1-M5 done; M6: chunks 21, 22, 23 and 24 done.
 
 To resume in a new session:
 
@@ -90,6 +90,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | 21 | Forwarding window: per-peer queue, next attempt, why it waits, retry state, counts, transcript | `67bab78` |
 | 22 | Bounded backoff and a try limit with held mail, one session per peer, Forward now/Retry/Hold/Release/Priority, per-peer schedule editor | `87390e6` |
 | 23 | Mailbox search by call, subject and body; expiry off by default with a plan and a confirm; bulletin areas with their own days | `cfa027d` |
+| 24 | User directory: search by call or note, profile with dates and visits, block with a reason, per-day limit enforced at login and send, hash untouched | `d872961` |
 
 ---
 
@@ -268,7 +269,7 @@ What is in, and where it lives:
 - Search the mailbox by call, subject and text.
 - Message expiry, with a bulletin area manager.
 
-### Chunk 24. User directory [M]
+### Chunk 24. User directory [M] — done
 - Search, edit a profile, first and last seen, visits, notes, block or rate-limit, message
   limits. Per-user preferences.
 
@@ -346,6 +347,13 @@ TNC, modem or network loss; persistence after a restart.
 ---
 
 ## Noted during the work, for a later look
+
+- The user directory is in the File menu ("Show the user directory..."), not in View. Move it
+  when the menus settle. (Chunk 24.)
+- The window's `AskBeforeBlocking` question is wired but not tested end to end; only the view
+  model's confirm path is. The directory layout and the question were never seen. (Chunk 24.)
+- Older user records have no first/last seen date and read "not known" until the next visit.
+  (Chunk 24.)
 
 - Expiry spares almost all private mail on a node with no forwarding peers, because the
   `Forwarded` marker is the "forwarding finished" test. That is the safe reading, and it
