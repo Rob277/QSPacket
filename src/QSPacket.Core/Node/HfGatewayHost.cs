@@ -149,20 +149,54 @@ public sealed class HfGatewayHost : IAsyncDisposable
     /// </summary>
     public async Task StopAsync(NodeCommandServer? commands = null)
     {
-        if (_ardop is null) return;
+        if (_ardop is null && _soundcard is null)
+        {
+            if (commands is not null) commands.Ardop = null;
+            return;
+        }
 
-        ArdopGateway gateway = _ardop;
+        ArdopGateway? gateway = _ardop;
+        ISoundcardModem? station = _soundcard;
+
         _ardop = null;
+        _soundcard = null;
 
         if (commands is not null) commands.Ardop = null;
 
-        await gateway.DisposeAsync().ConfigureAwait(false);
+        Exception? failure = await ReleaseAsync(gateway, station).ConfigureAwait(false);
 
-        if (_soundcard is { } station)
+        if (failure is not null)
         {
-            _soundcard = null;
-            await station.DisposeAsync().ConfigureAwait(false);
+            Log(DiagnosticSeverity.Error,
+                $"The ARDOP HF gateway did not stop cleanly: {failure.Message}");
         }
+    }
+
+    /// <summary>
+    /// Releases the gateway and then the soundcard, and reports the first
+    /// fault instead of throwing. The soundcard is this program's own hardware,
+    /// so it is always given back: a stop that fails on the modem link must not
+    /// leave the devices held, or the next start finds them busy. The fault is
+    /// not hidden; the caller logs it.
+    /// </summary>
+    internal static async Task<Exception?> ReleaseAsync(
+        IAsyncDisposable? gateway, ISoundcardModem? station)
+    {
+        Exception? failure = null;
+
+        if (gateway is not null)
+        {
+            try { await gateway.DisposeAsync().ConfigureAwait(false); }
+            catch (Exception ex) { failure = ex; }
+        }
+
+        if (station is not null)
+        {
+            try { await station.DisposeAsync().ConfigureAwait(false); }
+            catch (Exception ex) { failure ??= ex; }
+        }
+
+        return failure;
     }
 
     public ValueTask DisposeAsync() => new(StopAsync());

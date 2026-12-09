@@ -1198,6 +1198,43 @@ public class NodeHostTests
         }
     }
 
+    /// <summary>
+    /// The soundcard station is released even when closing the ARDOP gateway
+    /// throws. The soundcard is this program's hardware, so a stop must give
+    /// it back: if it does not, the next start finds the devices held. The
+    /// fault is returned, not swallowed, so the caller can log it.
+    /// </summary>
+    [Fact]
+    public async Task The_station_is_released_even_when_the_gateway_throws_on_stop()
+    {
+        var station = new FakeSoundcardModem(commandPort: 1, dataPort: 2);
+        var fault = new InvalidOperationException("The modem link refused to close.");
+
+        Exception? reported = await HfGatewayHost.ReleaseAsync(
+            new ThrowingDisposable(fault), station);
+
+        Assert.True(station.Disposed);
+        Assert.Same(fault, reported);
+    }
+
+    /// <summary>
+    /// A station that also fails to release does not hide the gateway's fault,
+    /// and the gateway's fault does not stop the station being released. The
+    /// first fault is the one reported, so the operator reads the cause.
+    /// </summary>
+    [Fact]
+    public async Task A_fault_in_both_the_gateway_and_the_station_still_releases_the_station()
+    {
+        var station = new FakeSoundcardModem(commandPort: 1, dataPort: 2, throwOnDispose: true);
+        var fault = new InvalidOperationException("The modem link refused to close.");
+
+        Exception? reported = await HfGatewayHost.ReleaseAsync(
+            new ThrowingDisposable(fault), station);
+
+        Assert.True(station.Disposed);
+        Assert.Same(fault, reported);
+    }
+
     // --------------------------------------------------- forwarding stop waits
 
     /// <summary>
@@ -1418,7 +1455,8 @@ public class NodeHostTests
     /// loopback ports, so the gateway fails to reach it, and it records
     /// whether it was disposed. That is the release the failure path owes.
     /// </summary>
-    private sealed class FakeSoundcardModem(int commandPort, int dataPort) : ISoundcardModem
+    private sealed class FakeSoundcardModem(
+        int commandPort, int dataPort, bool throwOnDispose = false) : ISoundcardModem
     {
         public int CommandPort => commandPort;
 
@@ -1429,7 +1467,17 @@ public class NodeHostTests
         public ValueTask DisposeAsync()
         {
             Disposed = true;
+
+            if (throwOnDispose)
+                throw new IOException("The soundcard was already released by another program.");
+
             return ValueTask.CompletedTask;
         }
+    }
+
+    /// <summary>A part whose release throws, as a modem link can when it is cut.</summary>
+    private sealed class ThrowingDisposable(Exception fault) : IAsyncDisposable
+    {
+        public ValueTask DisposeAsync() => ValueTask.FromException(fault);
     }
 }
