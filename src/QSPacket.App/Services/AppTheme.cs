@@ -44,6 +44,65 @@ public sealed class ThemePalette
         new("Warning", "WarnBrush", Warn),
     ];
 
+    /// <summary>
+    /// The shades the window needs but the sysop does not choose. They follow
+    /// the nine above, so changing the accent or the surface repaints cards,
+    /// insets, selected tabs and hairlines without nine more swatches to set.
+    /// </summary>
+    public IReadOnlyDictionary<string, Color> Derived()
+    {
+        Color surface = Parse(Surface, "#1B1D21");
+        Color panel = Parse(Panel, "#23262B");
+        Color border = Parse(Border, "#34383F");
+        Color text = Parse(Text, "#D8DBE0");
+        Color muted = Parse(Muted, "#8A9199");
+        Color accent = Parse(Accent, "#4FA3D1");
+
+        return new Dictionary<string, Color>
+        {
+            // A card sits on the surface and has to read as distinct from it.
+            ["CardBrush"] = Mix(surface, panel, 0.5),
+
+            // Fields and headers are recessed into the panel they belong to.
+            ["InsetBrush"] = Mix(surface, Colors.Black, 0.25),
+
+            // A selected tab is the surface tinted with the accent.
+            ["SelectedBrush"] = Mix(surface, accent, 0.35),
+            ["SelectedHoverBrush"] = Mix(surface, accent, 0.48),
+            ["ActiveTileBrush"] = Mix(panel, accent, 0.10),
+
+            ["HoverBrush"] = Mix(panel, text, 0.08),
+            ["LineBrush"] = Mix(surface, border, 0.55),
+            ["GhostBrush"] = Mix(surface, muted, 0.55),
+
+            // Text on an accent button has to stay readable whatever the
+            // accent is, so it takes the opposite of the accent's brightness.
+            ["AccentTextBrush"] = Luminance(accent) > 0.5
+                ? Mix(accent, Colors.Black, 0.85)
+                : Mix(accent, Colors.White, 0.85),
+        };
+    }
+
+    /// <summary>A colour from the file, or the shipped one when it cannot be read.</summary>
+    private static Color Parse(string hex, string fallback) =>
+        Color.TryParse(hex, out Color colour) ? colour : Color.Parse(fallback);
+
+    /// <summary><paramref name="to"/> mixed into <paramref name="from"/> by amount 0..1.</summary>
+    private static Color Mix(Color from, Color to, double amount)
+    {
+        static byte Channel(byte a, byte b, double t) =>
+            (byte)Math.Clamp(Math.Round(a + (b - a) * t), 0, 255);
+
+        return Color.FromRgb(
+            Channel(from.R, to.R, amount),
+            Channel(from.G, to.G, amount),
+            Channel(from.B, to.B, amount));
+    }
+
+    /// <summary>Perceived brightness, 0 for black and 1 for white.</summary>
+    private static double Luminance(Color colour) =>
+        (0.2126 * colour.R + 0.7152 * colour.G + 0.0722 * colour.B) / 255.0;
+
     /// <summary>Writes one colour by its resource key, e.g. AccentBrush.</summary>
     public void Set(string key, string hex)
     {
@@ -117,5 +176,10 @@ public static class AppTheme
             if (Color.TryParse(entry.Hex, out Color colour))
                 application.Resources[entry.Key] = new SolidColorBrush(colour);
         }
+
+        // The shades that follow the palette are rebuilt on every apply, so a
+        // colour the sysop changes reaches the cards and tab highlights too.
+        foreach (var (key, colour) in palette.Derived())
+            application.Resources[key] = new SolidColorBrush(colour);
     }
 }

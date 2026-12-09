@@ -26,6 +26,29 @@
         <SolidColorBrush x:Key="DownBrush" Color="{StaticResource DownColor}" />
         <SolidColorBrush x:Key="WarnBrush" Color="{StaticResource WarnColor}" />
 
+        <!-- Shades that follow the nine above. The defaults here are what the
+             shipped palette works out to; AppTheme rebuilds them from the
+             sysop's colours, so nothing below needs its own swatch. -->
+        <Color x:Key="CardColor">#1F2226</Color>
+        <Color x:Key="InsetColor">#141619</Color>
+        <Color x:Key="SelectedColor">#2D4C5F</Color>
+        <Color x:Key="SelectedHoverColor">#355F76</Color>
+        <Color x:Key="ActiveTileColor">#283038</Color>
+        <Color x:Key="HoverColor">#2B2F35</Color>
+        <Color x:Key="LineColor">#292C32</Color>
+        <Color x:Key="GhostColor">#5A6068</Color>
+        <Color x:Key="AccentTextColor">#0E1418</Color>
+
+        <SolidColorBrush x:Key="CardBrush" Color="{StaticResource CardColor}" />
+        <SolidColorBrush x:Key="InsetBrush" Color="{StaticResource InsetColor}" />
+        <SolidColorBrush x:Key="SelectedBrush" Color="{StaticResource SelectedColor}" />
+        <SolidColorBrush x:Key="SelectedHoverBrush" Color="{StaticResource SelectedHoverColor}" />
+        <SolidColorBrush x:Key="ActiveTileBrush" Color="{StaticResource ActiveTileColor}" />
+        <SolidColorBrush x:Key="HoverBrush" Color="{StaticResource HoverColor}" />
+        <SolidColorBrush x:Key="LineBrush" Color="{StaticResource LineColor}" />
+        <SolidColorBrush x:Key="GhostBrush" Color="{StaticResource GhostColor}" />
+        <SolidColorBrush x:Key="AccentTextBrush" Color="{StaticResource AccentTextColor}" />
+
         <!-- The theme draws a bar along the selected tab, filled from the system
              accent colour (which on some machines is a stray red line). Selected
              tabs are highlighted instead, so the bar is filled with nothing. -->
@@ -59,7 +82,7 @@
     </Style>
 
     <Style Selector="TextBlock.console.timestamp">
-        <Setter Property="Foreground" Value="#5A6068" />
+        <Setter Property="Foreground" Value="{DynamicResource GhostBrush}" />
     </Style>
 
     <!-- Quiet one-line explanations under a setting in the setup menu. -->
@@ -80,7 +103,7 @@
     </Style>
 
     <Style Selector="Border.card">
-        <Setter Property="Background" Value="#1B1D21" />
+        <Setter Property="Background" Value="{DynamicResource CardBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="6" />
@@ -96,44 +119,44 @@
          picked, and that has nothing to do with this window. -->
     <Style Selector="Button.accent">
         <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-        <Setter Property="Foreground" Value="#10202B" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
     </Style>
 
     <Style Selector="Button.accent /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-        <Setter Property="Foreground" Value="#10202B" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
     </Style>
 
     <Style Selector="Button.accent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-        <Setter Property="Foreground" Value="#10202B" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
     </Style>
 
     <Style Selector="Button.accent:pressed /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-        <Setter Property="Foreground" Value="#10202B" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
     </Style>
 
     <Style Selector="Button.tab">
         <Setter Property="FontSize" Value="11" />
         <Setter Property="Padding" Value="8,2" />
         <Setter Property="Margin" Value="0,0,4,0" />
-        <Setter Property="Background" Value="#22262B" />
+        <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="3" />
     </Style>
 
     <Style Selector="Button.tab.selected">
-        <Setter Property="Background" Value="#2E4A5C" />
+        <Setter Property="Background" Value="{DynamicResource SelectedBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     </Style>
 
     <Style Selector="Button.statTile">
-        <Setter Property="Background" Value="#1B1D21" />
+        <Setter Property="Background" Value="{DynamicResource CardBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="6" />
@@ -143,14 +166,14 @@
     </Style>
 
     <Style Selector="Button.statTile:pointerover /template/ ContentPresenter">
-        <Setter Property="Background" Value="#262A30" />
+        <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
     </Style>
 
     <!-- The open table's tile. Without a tab strip this is the only thing that
          says which table is on screen. -->
     <Style Selector="Button.statTile.active">
         <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-        <Setter Property="Background" Value="#232A31" />
+        <Setter Property="Background" Value="{DynamicResource ActiveTileBrush}" />
     </Style>
 
     <Style Selector="TextBlock.statValue">
@@ -166,7 +189,7 @@
 
     <Style Selector="TextBlock.statNote">
         <Setter Property="FontSize" Value="9.5" />
-        <Setter Property="Foreground" Value="#6A717A" />
+        <Setter Property="Foreground" Value="{DynamicResource GhostBrush}" />
     </Style>
 
     <Style Selector="Border.panel">
@@ -185,7 +208,7 @@
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="GridLinesVisibility" Value="Horizontal" />
-        <Setter Property="HorizontalGridLinesBrush" Value="#2A2E34" />
+        <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource LineBrush}" />
         <Setter Property="RowBackground" Value="Transparent" />
         <Setter Property="FontSize" Value="12" />
     </Style>
@@ -218,7 +241,7 @@
          under it. -->
     <Style Selector="TabItem:selected">
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Background" Value="#2E4A5C" />
+        <Setter Property="Background" Value="{DynamicResource SelectedBrush}" />
     </Style>
 
     <Style Selector="TabItem:selected /template/ Border#PART_LayoutRoot">
@@ -226,7 +249,7 @@
     </Style>
 
     <Style Selector="TabItem:selected:pointerover /template/ Border#PART_LayoutRoot">
-        <Setter Property="Background" Value="#36566B" />
+        <Setter Property="Background" Value="{DynamicResource SelectedHoverBrush}" />
     </Style>
 
 </Styles>

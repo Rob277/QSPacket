@@ -190,4 +190,87 @@ public class ThemeSettingsTests
 
         Assert.Equal("#FF0000", editor.Colors.Single(row => row.Key == "AccentBrush").Hex);
     }
+
+    /// <summary>
+    /// The shades the window needs but the Theme tab does not list. Every one
+    /// has to exist, or a style that asks for it draws nothing.
+    /// </summary>
+    [Fact]
+    public void EveryDerivedShadeExists()
+    {
+        var derived = ThemePalette.Default.Derived();
+
+        foreach (string key in new[]
+                 {
+                     "CardBrush", "InsetBrush", "SelectedBrush", "SelectedHoverBrush",
+                     "ActiveTileBrush", "HoverBrush", "LineBrush", "GhostBrush",
+                     "AccentTextBrush",
+                 })
+        {
+            Assert.True(derived.ContainsKey(key), $"{key} is missing");
+        }
+    }
+
+    /// <summary>
+    /// The whole point of deriving them: a change on the Theme tab has to reach
+    /// the parts of the window the tab does not name.
+    /// </summary>
+    [Fact]
+    public void ANewAccent_RepaintsTheSelectedTab()
+    {
+        var palette = ThemePalette.Default;
+        Color before = palette.Derived()["SelectedBrush"];
+
+        palette.Accent = "#D8A657";
+
+        Assert.NotEqual(before, palette.Derived()["SelectedBrush"]);
+    }
+
+    [Fact]
+    public void ANewSurface_RepaintsTheCardsAndInsets()
+    {
+        var palette = ThemePalette.Default;
+        var before = palette.Derived();
+
+        palette.Surface = "#101418";
+        var after = palette.Derived();
+
+        Assert.NotEqual(before["CardBrush"], after["CardBrush"]);
+        Assert.NotEqual(before["InsetBrush"], after["InsetBrush"]);
+        Assert.NotEqual(before["LineBrush"], after["LineBrush"]);
+    }
+
+    /// <summary>
+    /// Text on an accent button must not disappear into it, whatever accent the
+    /// sysop picks.
+    /// </summary>
+    [Fact]
+    public void TextOnAnAccentButton_TakesTheOppositeBrightness()
+    {
+        static double Brightness(Color colour) =>
+            (0.2126 * colour.R + 0.7152 * colour.G + 0.0722 * colour.B) / 255.0;
+
+        var light = ThemePalette.Default;
+        light.Accent = "#4FA3D1";
+        Assert.True(Brightness(light.Derived()["AccentTextBrush"]) < Brightness(Color.Parse("#4FA3D1")));
+
+        var dark = ThemePalette.Default;
+        dark.Accent = "#203040";
+        Assert.True(Brightness(dark.Derived()["AccentTextBrush"]) > Brightness(Color.Parse("#203040")));
+    }
+
+    /// <summary>
+    /// A palette file that cannot be parsed cannot leave a derived shade black:
+    /// each one falls back to the shipped value.
+    /// </summary>
+    [Fact]
+    public void AnUnreadableColour_StillGivesUsableShades()
+    {
+        var palette = new ThemePalette { Surface = "not a colour", Accent = "nope" };
+
+        var derived = palette.Derived();
+
+        Assert.Equal(ThemePalette.Default.Derived()["InsetBrush"], derived["InsetBrush"]);
+        Assert.Equal(ThemePalette.Default.Derived()["SelectedBrush"], derived["SelectedBrush"]);
+    }
 }
