@@ -58,6 +58,8 @@ The Setup Wizard (File → Setup Wizard) or Setup Menu (File → Setup) walks th
 
 Setup has a search box at the top. Type a label or a directive name (`TELNETPORT`) and choose the hit to open the tab it lives on. Advanced settings — tunnel links, routing timers, the HF modem, SNMP and the telnet console — stay hidden until **Show advanced settings** is ticked. The Network tab names the effective values, so a blank address or port never leaves the sysop guessing what the node will use.
 
+Setup checks the settings while they are typed and lists what is wrong at the top of the window: a call sign or locator that will not work, two listeners on one TCP or UDP port, a soundcard port whose Dire Wolf binary is not there, a telnet console with no port, SNMP with no community. The call sign and locator problems also appear under their fields. An error stops the save; a warning is shown and does not. Pressing Apply or OK then shows a summary first: the changed lines as the file names them (`NODECALL=W1XYZ-7`), and the services that restart. Cancel there leaves the running node alone. The PTT test asks before it keys the transmitter, because it puts a carrier on the air.
+
 1. **Station** — callsign, alias, locator
 2. **Ports** — add a port and choose the connection type:
    - **Serial** — KISS TNC on a serial port

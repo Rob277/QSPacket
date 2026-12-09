@@ -37,6 +37,7 @@ public partial class SetupMenuWindow : Window
         vm.Licenses.RequestPathAsync = ShowPathPickerAsync;
         vm.Licenses.ConfirmAsync = ShowConfirmationAsync;
         vm.Models.ConfirmAsync = ShowConfirmationAsync;
+        vm.ConfirmAsync = ShowConfirmationAsync;
         vm.RequestPathAsync = ShowPathPickerAsync;
     }
 

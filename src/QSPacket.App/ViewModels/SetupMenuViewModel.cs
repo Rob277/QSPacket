@@ -95,6 +95,13 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         RefreshValidation();
         RefreshEffectiveValues();
 
+        // Every field is checked as it is typed, so a problem is beside the box
+        // that caused it rather than at the bottom of a long window.
+        PropertyChanged += (_, _) =>
+        {
+            if (!_validating) RefreshValidation();
+        };
+
         Licenses = new LicenseSettingsViewModel(main);
         Models = new AssistantModelsViewModel(main.ConfigPath);
         Theme = new ThemeSettingsViewModel(main);
@@ -952,6 +959,26 @@ public sealed partial class SetupMenuViewModel : ObservableObject
             return;
         }
 
+        // Keying a transmitter is not a read-only test, so it is confirmed first
+        // and named for what it is: a carrier on the air, with no data on it.
+        if (ConfirmAsync is not null)
+        {
+            bool key = await ConfirmAsync(new ConfirmRequest
+            {
+                Title = "Key the transmitter?",
+                Message = $"This holds {row.PttMethod} on {row.PttPort.Trim()} for one second. " +
+                          "It puts a carrier on the air even though no data is sent. " +
+                          "Only do it on a clear frequency or a dummy load.",
+                ConfirmLabel = "Key it",
+            });
+
+            if (!key)
+            {
+                row.PttTestResult = "Cancelled. Nothing was keyed.";
+                return;
+            }
+        }
+
         row.IsTestingPtt = true;
         row.PttTestResult = $"Keying {row.PttMethod} on {row.PttPort.Trim()} for one second...";
 
@@ -972,21 +999,257 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         }
     }
 
+    // ----------------------------------------------------------- validation
+
+    /// <summary>What is wrong with the settings on screen, worst first.</summary>
+    public ObservableCollection<SetupNote> ValidationNotes { get; } = [];
+
+    public bool HasValidationNotes => ValidationNotes.Count > 0;
+
+    /// <summary>True when a problem would stop the node working, so saving is refused.</summary>
+    public bool HasValidationErrors => ValidationNotes.Any(note => note.Error);
+
+    /// <summary>Why the last Apply did or did not save.</summary>
+    [ObservableProperty] private string _saveMessage = "";
+
+    /// <summary>The line under the node callsign field; empty when it is usable.</summary>
+    [ObservableProperty] private string _nodeCallError = "";
+
+    /// <summary>The line under the locator field; empty when it is usable.</summary>
+    [ObservableProperty] private string _locatorError = "";
+
+    private bool _validating;
+
     /// <summary>
-    /// Copies the parser's per-port problems onto the rows, so a warning appears
-    /// in the editor for the port it belongs to instead of only in the console's
-    /// warnings table.
+    /// The settings on screen as the node would read them. Built from a copy and
+    /// put through the same serialise-and-parse round trip as the file, so the
+    /// defaults are the real ones and checking a field cannot change the node.
+    /// </summary>
+    private QspacketConfig PreviewConfig()
+    {
+        var parser = new ConfigParser();
+        var copy = parser.Parse(parser.Serialize(_main.Config));
+
+        ApplyToConfig(copy, includeLicenses: false);
+        return copy;
+    }
+
+    /// <summary>
+    /// The lines that differ between the running configuration and the settings
+    /// on screen, named as the file names them. Empty when nothing changed.
+    /// </summary>
+    public string DescribePendingChanges()
+    {
+        try
+        {
+            var parser = new ConfigParser();
+            string before = parser.Serialize(_main.Config);
+            string after = parser.Serialize(PreviewConfig());
+
+            return ConfigDiff.Describe(before, after);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return "";
+        }
+    }
+
+    /// <summary>What a save does behind the sysop's back: every service is rebuilt.</summary>
+    public static string RestartSentence =>
+        "Applying restarts the ports, NET/ROM and the beacons, the mailbox and the HF gateway, " +
+        "and the network services. Stations connected now will be disconnected.";
+
+    /// <summary>
+    /// Checks the settings on screen and lists what is wrong. Errors block a
+    /// save; warnings are things the node will survive but the sysop should see.
     /// </summary>
     private void RefreshValidation()
     {
-        foreach (var row in Ports)
-        {
-            var config = _working.Ports.FirstOrDefault(port => port.PortNum == row.PortNum);
+        if (_validating) return;
+        _validating = true;
 
-            row.Validation = config is null
-                ? ""
-                : string.Join(Environment.NewLine,
-                    config.Diagnostics.Select(diagnostic => diagnostic.Message));
+        try
+        {
+            QspacketConfig preview = PreviewConfig();
+
+            NodeCallError = CallProblem(preview.NodeCall);
+            LocatorError = LocatorProblem(preview.Locator);
+
+            var notes = new List<SetupNote>();
+
+            if (NodeCallError.Length > 0)
+                notes.Add(new SetupNote($"Node callsign: {NodeCallError}", Error: true));
+            else if (preview.NodeCall.Trim().Length == 0)
+                notes.Add(new SetupNote(
+                    "The node has no callsign, so it will not go on the air. Set one on the Station tab.",
+                    Error: false));
+
+            if (LocatorError.Length > 0)
+                notes.Add(new SetupNote($"Locator: {LocatorError}", Error: true));
+
+            foreach (var app in preview.Applications)
+            {
+                string problem = CallProblem(app.Callsign);
+
+                if (app.Callsign.Trim().Length > 0 && problem.Length > 0)
+                    notes.Add(new SetupNote($"{app.Alias} callsign: {problem}", Error: true));
+            }
+
+            if (preview.ArdopEnabled)
+            {
+                string call = CallProblem(preview.ArdopCallsign);
+                if (call.Length > 0)
+                    notes.Add(new SetupNote($"ARDOP callsign: {call}", Error: true));
+
+                string grid = LocatorProblem(preview.ArdopGrid);
+                if (preview.ArdopGrid.Trim().Length > 0 && grid.Length > 0)
+                    notes.Add(new SetupNote($"ARDOP locator: {grid}", Error: true));
+            }
+
+            notes.AddRange(ListenerCollisions(preview));
+
+            if (preview.TelnetEnabled && preview.TelnetPort == 0)
+                notes.Add(new SetupNote(
+                    "The telnet console is on but has no port, so no listener will open.", Error: false));
+
+            if (preview.SnmpEnabled && preview.SnmpCommunity.Trim().Length == 0)
+                notes.Add(new SetupNote(
+                    "SNMP is on with no community, so the agent will refuse every request.", Error: false));
+
+            if (preview.Ports.Any(port =>
+                    port.Type.Equals("SOUNDCARD", StringComparison.OrdinalIgnoreCase)) &&
+                DireWolfWarning.Length > 0)
+                notes.Add(new SetupNote($"Dire Wolf: {DireWolfWarning}", Error: true));
+
+            // The parser's own per-port problems, so one list holds everything.
+            foreach (var port in preview.Ports)
+                foreach (var diagnostic in port.Diagnostics)
+                    notes.Add(new SetupNote(
+                        $"Port {port.PortNum} ({port.Id}): {diagnostic.Message}",
+                        Error: diagnostic.Severity == DiagnosticSeverity.Error));
+
+            ValidationNotes.Clear();
+            foreach (var note in notes) ValidationNotes.Add(note);
+
+            // The port editor shows its own problems, as it always has.
+            foreach (var row in Ports)
+            {
+                var config = _working.Ports.FirstOrDefault(port => port.PortNum == row.PortNum);
+
+                row.Validation = config is null
+                    ? ""
+                    : string.Join(Environment.NewLine,
+                        config.Diagnostics.Select(diagnostic => diagnostic.Message));
+            }
+
+            OnPropertyChanged(nameof(HasValidationNotes));
+            OnPropertyChanged(nameof(HasValidationErrors));
+        }
+        finally
+        {
+            _validating = false;
+        }
+    }
+
+    /// <summary>
+    /// A callsign a station can actually use: letters and digits, and an SSID
+    /// from 0 to 15 after a dash. Empty answers empty, because a node with no
+    /// callsign is a first run rather than a malformed one.
+    /// </summary>
+    internal static string CallProblem(string call)
+    {
+        string text = call.Trim().ToUpperInvariant();
+        if (text.Length == 0) return "";
+
+        string[] parts = text.Split('-');
+
+        if (parts.Length > 2) return "use one callsign with an optional SSID, such as W1ABC-7.";
+        if (parts[0].Length is < 3 or > 9) return "a callsign has 3 to 9 letters and digits.";
+
+        if (!parts[0].All(char.IsAsciiLetterOrDigit)) return "a callsign uses letters and digits only.";
+        if (!parts[0].Any(char.IsAsciiLetter) || !parts[0].Any(char.IsAsciiDigit))
+            return "a callsign needs at least one letter and one digit.";
+
+        if (parts.Length == 2 &&
+            (!int.TryParse(parts[1], out int ssid) || ssid is < 0 or > 15))
+            return "the SSID after the dash must be 0 to 15.";
+
+        return "";
+    }
+
+    /// <summary>AA00, AA00aa or AA00aa00: four, six or eight characters, in that order.</summary>
+    internal static string LocatorProblem(string locator)
+    {
+        string text = locator.Trim().ToUpperInvariant();
+        if (text.Length == 0) return "";
+
+        if (text.Length is not (4 or 6 or 8))
+            return "a locator is 4, 6 or 8 characters, such as FN20 or FN20ab.";
+
+        if (!char.IsAsciiLetter(text[0]) || !char.IsAsciiLetter(text[1]))
+            return "a locator starts with two letters, such as JN58.";
+
+        if (!char.IsAsciiDigit(text[2]) || !char.IsAsciiDigit(text[3]))
+            return "the third and fourth characters are digits, such as JN58.";
+
+        if (text.Length >= 6 && (!char.IsAsciiLetter(text[4]) || !char.IsAsciiLetter(text[5])))
+            return "the fifth and sixth characters are letters.";
+
+        if (text.Length == 8 && (!char.IsAsciiDigit(text[6]) || !char.IsAsciiDigit(text[7])))
+            return "the last two characters are digits.";
+
+        return "";
+    }
+
+    /// <summary>
+    /// Two listeners on one TCP port, or two UDP sockets on one number. A TCP
+    /// port and a UDP port may share a number, because they are different
+    /// sockets; the node only fails when the same one is asked for twice.
+    /// </summary>
+    private static IEnumerable<SetupNote> ListenerCollisions(QspacketConfig config)
+    {
+        var tcp = new List<(int Port, string Owner)>();
+        var udp = new List<(int Port, string Owner)>();
+
+        if (config.TelnetEnabled && config.TelnetPort > 0)
+            tcp.Add((config.TelnetPort, "the telnet console"));
+
+        if (config.RmsTelnetPort > 0)
+            tcp.Add((config.RmsTelnetPort, "the Winlink telnet port"));
+
+        if (config.ArdopEnabled)
+        {
+            tcp.Add((config.ArdopCommandPort, "the ARDOP command port"));
+            tcp.Add((config.ArdopDataPort, "the ARDOP data port"));
+        }
+
+        if (config.SnmpEnabled && config.SnmpPort > 0)
+            udp.Add((config.SnmpPort, "the SNMP agent"));
+
+        foreach (var port in config.Ports)
+        {
+            string owner = port.Id.Length > 0
+                ? $"port {port.PortNum} ({port.Id})"
+                : $"port {port.PortNum}";
+
+            if (port.TcpPort is int tcpPort && tcpPort is > 0 and <= 65535) tcp.Add((tcpPort, owner));
+            if (port.UdpPort is int udpPort && udpPort is > 0 and <= 65535) udp.Add((udpPort, owner));
+        }
+
+        foreach (var group in tcp.GroupBy(entry => entry.Port))
+        {
+            if (group.Count() < 2) continue;
+
+            string owners = string.Join(" and ", group.Select(entry => entry.Owner).Distinct());
+            yield return new SetupNote($"TCP port {group.Key} is used by {owners}.", Error: true);
+        }
+
+        foreach (var group in udp.GroupBy(entry => entry.Port))
+        {
+            if (group.Count() < 2) continue;
+
+            string owners = string.Join(" and ", group.Select(entry => entry.Owner).Distinct());
+            yield return new SetupNote($"UDP port {group.Key} is used by {owners}.", Error: true);
         }
     }
 
@@ -1073,14 +1336,48 @@ public sealed partial class SetupMenuViewModel : ObservableObject
     /// <summary>Raised when the window should close; true when it saved.</summary>
     public event EventHandler<bool>? CloseRequested;
 
+    /// <summary>Asked before a save, so the diff and the restarts are seen first.</summary>
+    public Func<ConfirmRequest, Task<bool>>? ConfirmAsync { get; set; }
+
     [RelayCommand]
     private async Task ApplyAsync()
     {
-        ApplyToConfig();
+        RefreshValidation();
+
+        int problems = ValidationNotes.Count(note => note.Error);
+
+        if (problems > 0)
+        {
+            SaveMessage = $"Nothing was saved: {problems} problem(s) listed at the top.";
+            return;
+        }
+
+        // The summary is built from a copy, so cancelling here leaves the
+        // running node exactly as it was.
+        string summary = DescribePendingChanges();
+
+        if (summary.Length > 0 && ConfirmAsync is not null)
+        {
+            bool save = await ConfirmAsync(new ConfirmRequest
+            {
+                Title = "Save these changes?",
+                Message = summary + "\n\n" + RestartSentence,
+                ConfirmLabel = "Save and restart",
+            });
+
+            if (!save)
+            {
+                SaveMessage = "Save cancelled. The node was not changed.";
+                return;
+            }
+        }
+
+        ApplyToConfig(_working);
         Theme.Save();
         await _main.SaveConfigAsync();
         await _main.ReloadConfigAsync();
         Licenses.RefreshStatus();
+        SaveMessage = "";
     }
 
     [RelayCommand]
@@ -1100,121 +1397,124 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         CloseRequested?.Invoke(this, false);
     }
 
-    private void ApplyToConfig()
+    private void ApplyToConfig(QspacketConfig target, bool includeLicenses = true)
     {
-        _working.NodeCall = NodeCall.Trim().ToUpperInvariant();
-        _working.NodeAlias = NodeAlias.Trim().ToUpperInvariant();
-        _working.Locator = Locator.Trim().ToUpperInvariant();
-        _working.MapComment = MapComment.Trim();
+        target.NodeCall = NodeCall.Trim().ToUpperInvariant();
+        target.NodeAlias = NodeAlias.Trim().ToUpperInvariant();
+        target.Locator = Locator.Trim().ToUpperInvariant();
+        target.MapComment = MapComment.Trim();
 
-        _working.IdleTimeoutMinutes = IdleTimeoutMinutes;
-        _working.SysopPassword = SysopPassword;
-        _working.ConnectText = ConnectText;
+        target.IdleTimeoutMinutes = IdleTimeoutMinutes;
+        target.SysopPassword = SysopPassword;
+        target.ConnectText = ConnectText;
 
-        _working.AprsIsGateEnabled = AprsIsGate;
-        _working.WinlinkRmsEnabled = WinlinkRms;
-        _working.RmsAccessKey = RmsAccessKey.Trim();
-        _working.CmsPassword = CmsPassword;
-        _working.CmsHost = CmsHost.Trim().Length > 0 ? CmsHost.Trim() : "cms.winlink.org";
-        _working.CmsPort =
+        target.AprsIsGateEnabled = AprsIsGate;
+        target.WinlinkRmsEnabled = WinlinkRms;
+        target.RmsAccessKey = RmsAccessKey.Trim();
+        target.CmsPassword = CmsPassword;
+        target.CmsHost = CmsHost.Trim().Length > 0 ? CmsHost.Trim() : "cms.winlink.org";
+        target.CmsPort =
             int.TryParse(CmsPort.Trim(), out int cmsPort) && cmsPort is > 0 and <= 65535
                 ? cmsPort
                 : 8772;
-        _working.CmsPollMinutes =
+        target.CmsPollMinutes =
             int.TryParse(CmsPollMinutes.Trim(), out int cmsPoll) && cmsPoll is >= 0 and <= 1440
                 ? cmsPoll
                 : 0;
 
-        _working.RmsTelnetPort =
+        target.RmsTelnetPort =
             int.TryParse(RmsTelnetPort.Trim(), out int rmsPort) && rmsPort is >= 0 and <= 65535
                 ? rmsPort
                 : 0;
-        _working.RmsTelnetBind = RmsTelnetBind.Trim().Length > 0 ? RmsTelnetBind.Trim() : "127.0.0.1";
-        _working.RmsTelnetPassword = RmsTelnetPassword.Trim();
+        target.RmsTelnetBind = RmsTelnetBind.Trim().Length > 0 ? RmsTelnetBind.Trim() : "127.0.0.1";
+        target.RmsTelnetPassword = RmsTelnetPassword.Trim();
 
-        _working.ArdopEnabled = Ardop;
-        _working.ArdopCallsign = ArdopCallsign.Trim().ToUpperInvariant();
+        target.ArdopEnabled = Ardop;
+        target.ArdopCallsign = ArdopCallsign.Trim().ToUpperInvariant();
 
         string modem = ArdopModem.Trim().ToUpperInvariant();
-        _working.ArdopModem = modem is "EXTERNAL" or "INTERNAL" ? modem : "EXTERNAL";
-        _working.ArdopCapture = ArdopCapture.Trim().Length > 0 ? ArdopCapture.Trim() : "0";
-        _working.ArdopPlayback = ArdopPlayback.Trim().Length > 0 ? ArdopPlayback.Trim() : "0";
+        target.ArdopModem = modem is "EXTERNAL" or "INTERNAL" ? modem : "EXTERNAL";
+        target.ArdopCapture = ArdopCapture.Trim().Length > 0 ? ArdopCapture.Trim() : "0";
+        target.ArdopPlayback = ArdopPlayback.Trim().Length > 0 ? ArdopPlayback.Trim() : "0";
 
         string ptt = ArdopPtt.Trim().ToUpperInvariant();
-        _working.ArdopPtt = ptt is "VOX" or "RTS" or "DTR" ? ptt : "VOX";
-        _working.ArdopPttPort = ArdopPttPort.Trim();
-        _working.ArdopGrid = ArdopGrid.Trim().ToUpperInvariant();
+        target.ArdopPtt = ptt is "VOX" or "RTS" or "DTR" ? ptt : "VOX";
+        target.ArdopPttPort = ArdopPttPort.Trim();
+        target.ArdopGrid = ArdopGrid.Trim().ToUpperInvariant();
 
-        _working.ArdopHost = ArdopHost.Trim().Length > 0 ? ArdopHost.Trim() : "127.0.0.1";
-        _working.ArdopCommandPort =
+        target.ArdopHost = ArdopHost.Trim().Length > 0 ? ArdopHost.Trim() : "127.0.0.1";
+        target.ArdopCommandPort =
             int.TryParse(ArdopCommandPort.Trim(), out int ardopCmd) && ardopCmd is > 0 and <= 65535
                 ? ardopCmd
                 : 8515;
-        _working.ArdopDataPort =
+        target.ArdopDataPort =
             int.TryParse(ArdopDataPort.Trim(), out int ardopData) && ardopData is > 0 and <= 65535
                 ? ardopData
                 : 8516;
-        _working.ArdopBandwidth =
+        target.ArdopBandwidth =
             int.TryParse(ArdopBandwidth.Trim(), out int ardopBw) && ardopBw is 200 or 500 or 1000 or 2000
                 ? ardopBw
                 : 2000;
-        _working.ArdopBusyBlock = ArdopBusyBlock;
-        _working.DxClusterEnabled = DxCluster;
-        _working.DxClusterHost = DxClusterHost.Trim();
+        target.ArdopBusyBlock = ArdopBusyBlock;
+        target.DxClusterEnabled = DxCluster;
+        target.DxClusterHost = DxClusterHost.Trim();
 
         if (int.TryParse(DxClusterPort, out int dxPort) && dxPort is > 0 and <= 65535)
-            _working.DxClusterPort = dxPort;
-        _working.NodeMapEnabled = NodeMap;
-        _working.SnmpEnabled = Snmp;
-        _working.AxipUdpEnabled = AxipUdp;
-        _working.TelnetEnabled = Telnet;
-        _working.TelnetPort =
+            target.DxClusterPort = dxPort;
+        target.NodeMapEnabled = NodeMap;
+        target.SnmpEnabled = Snmp;
+        target.AxipUdpEnabled = AxipUdp;
+        target.TelnetEnabled = Telnet;
+        target.TelnetPort =
             int.TryParse(TelnetPort.Trim(), out int telnetPort) && telnetPort is >= 0 and <= 65535
                 ? telnetPort
                 : 0;
-        _working.TelnetBind =
+        target.TelnetBind =
             TelnetBind.Trim().Length > 0 ? TelnetBind.Trim() : "127.0.0.1";
-        _working.AprsIsHost =
+        target.AprsIsHost =
             AprsIsHost.Trim().Length > 0 ? AprsIsHost.Trim() : "rotate.aprs2.net";
-        _working.AprsIsPort =
+        target.AprsIsPort =
             int.TryParse(AprsIsPort.Trim(), out int aprsPort) && aprsPort is > 0 and <= 65535
                 ? aprsPort
                 : 14580;
-        _working.AprsIsFilter = AprsIsFilter.Trim();
-        _working.AprsRfPort =
+        target.AprsIsFilter = AprsIsFilter.Trim();
+        target.AprsRfPort =
             int.TryParse(AprsRfPort.Trim(), out int aprsRf) && aprsRf is >= 0 and <= 64
                 ? aprsRf
                 : 0;
-        _working.NodeMapServer =
+        target.NodeMapServer =
             NodeMapServer.Trim().Length > 0 ? NodeMapServer.Trim() : "update.g8bpq.net";
-        _working.NodeMapPort =
+        target.NodeMapPort =
             int.TryParse(NodeMapPort.Trim(), out int mapPort) && mapPort is > 0 and <= 65535
                 ? mapPort
                 : 81;
-        _working.NodeMapIntervalMinutes =
+        target.NodeMapIntervalMinutes =
             int.TryParse(NodeMapInterval.Trim(), out int mapMinutes) && mapMinutes is >= 1 and <= 1440
                 ? mapMinutes
                 : 15;
-        _working.SnmpPort =
+        target.SnmpPort =
             int.TryParse(SnmpPort.Trim(), out int snmpPort) && snmpPort is > 0 and <= 65535
                 ? snmpPort
                 : 161;
-        _working.SnmpBind = SnmpBind.Trim().Length > 0 ? SnmpBind.Trim() : "127.0.0.1";
-        _working.SnmpCommunity = SnmpCommunity.Trim();
-        _working.NetRomOnHfEnabled = NetRomOnHf;
-        _working.Inp3Enabled = Inp3;
+        target.SnmpBind = SnmpBind.Trim().Length > 0 ? SnmpBind.Trim() : "127.0.0.1";
+        target.SnmpCommunity = SnmpCommunity.Trim();
+        target.NetRomOnHfEnabled = NetRomOnHf;
+        target.Inp3Enabled = Inp3;
 
-        Licenses.ApplyToConfig();
+        if (includeLicenses) Licenses.ApplyToConfig();
 
-        _working.LlmEnabled = LlmEnabled;
-        _working.LlmModelPath = LlmModelPath.Trim();
+        target.LlmEnabled = LlmEnabled;
+        target.LlmModelPath = LlmModelPath.Trim();
         // A blank box means the default name, which is what a soundcard port
         // needs to find Dire Wolf on PATH.
-        _working.DireWolfPath = DireWolfPath.Trim().Length > 0 ? DireWolfPath.Trim() : "direwolf";
+        target.DireWolfPath = DireWolfPath.Trim().Length > 0 ? DireWolfPath.Trim() : "direwolf";
 
-        _working.Ports.Clear();
+        target.Ports.Clear();
         foreach (var row in Ports.OrderBy(p => p.PortNum))
-            _working.Ports.Add(row.ToConfig());
+            target.Ports.Add(row.ToConfig());
+
+        // A preview is checked before it is applied, so the panel is left alone.
+        if (!includeLicenses) return;
 
         // What was just applied is what the panel should say the node will use.
         RefreshEffectiveValues();
@@ -1223,6 +1523,16 @@ public sealed partial class SetupMenuViewModel : ObservableObject
 
 /// <summary>One setting found by the search: what it is called, its directive, and its tab.</summary>
 public sealed record SettingHit(string Label, string Directive, string Tab);
+
+/// <summary>
+/// One problem with the settings on screen. <see cref="Severity"/> is the word
+/// the colour converter knows, so an error and a warning are told apart without
+/// a second list.
+/// </summary>
+public sealed record SetupNote(string Text, bool Error)
+{
+    public string Severity => Error ? "Error" : "Warning";
+}
 
 /// <summary>One entry in the assistant's model list.</summary>
 public sealed class ModelChoice
