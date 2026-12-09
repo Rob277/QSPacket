@@ -1,3 +1,5 @@
+using QSPacket.Core.Node;
+
 namespace QSPacket.Core.Rms;
 
 /// <summary>
@@ -46,6 +48,13 @@ public sealed class ArdopGateway : IAsyncDisposable
     private readonly TimeSpan _reconnectDelay;
     private readonly Action<string>? _log;
 
+    /// <summary>
+    /// Counts recoveries and bounded attempts. Dire Wolf has had the same
+    /// supervisor on the port side; the HF modem needs it too, because ardopcf
+    /// is a separate program that can be restarted under the node.
+    /// </summary>
+    private readonly ModemWatchdog _watchdog;
+
     private readonly CancellationTokenSource _cts = new();
 
     // Session state is read from the command loop, the inbound session task and
@@ -73,7 +82,8 @@ public sealed class ArdopGateway : IAsyncDisposable
         Action<string>? log = null,
         TimeSpan? sessionIdle = null,
         TimeSpan? connectTimeout = null,
-        TimeSpan? reconnectDelay = null)
+        TimeSpan? reconnectDelay = null,
+        int maximumReconnects = 10)
     {
         _gateway = gateway ?? throw new ArgumentNullException(nameof(gateway));
 
@@ -94,6 +104,9 @@ public sealed class ArdopGateway : IAsyncDisposable
         _connectTimeout = connectTimeout ?? DefaultConnectTimeout;
         _reconnectDelay = reconnectDelay ?? DefaultReconnectDelay;
         _log = log;
+
+        _watchdog = new ModemWatchdog(
+            maximumReconnects, _reconnectDelay, MaximumReconnectDelay, "The ARDOP modem");
     }
 
     /// <summary>The callsign the modem answers for.</summary>
@@ -104,6 +117,15 @@ public sealed class ArdopGateway : IAsyncDisposable
 
     /// <summary>True between <c>CONNECTED</c> and the end of that session.</summary>
     public bool IsInSession => Volatile.Read(ref _inSession) == 1;
+
+    /// <summary>How many times the modem has been brought back since start.</summary>
+    public int RestartCount => _watchdog.RestartCount;
+
+    /// <summary>True when the supervisor has stopped trying to reach the modem.</summary>
+    public bool HasGivenUp => _watchdog.HasGivenUp;
+
+    /// <summary>Why the supervisor gave up, in one sentence, or null.</summary>
+    public string? GiveUpReason => _watchdog.GiveUpReason;
 
     /// <summary>
     /// Connects to the modem and puts it into ARQ listening mode. Returns once
@@ -172,12 +194,13 @@ public sealed class ArdopGateway : IAsyncDisposable
                 await tnc.DisposeAsync().ConfigureAwait(false);
                 _tnc = null;
 
-                TimeSpan delay = _reconnectDelay;
+                TimeSpan delay = _watchdog.NextDelay;
 
                 while (!cancellationToken.IsCancellationRequested && _tnc is null)
                 {
                     _log?.Invoke(
-                        $"ARDOP modem lost; retrying in {delay.TotalSeconds:0} seconds.");
+                        $"ARDOP modem lost; retrying in {delay.TotalSeconds:0} seconds " +
+                        $"(attempt {_watchdog.FailedReconnects + 1} of {_watchdog.MaximumReconnects}).");
 
                     try
                     {
@@ -197,7 +220,9 @@ public sealed class ArdopGateway : IAsyncDisposable
                         }
 
                         _tnc = fresh;
-                        _log?.Invoke($"ARDOP HF station {Callsign} ready again.");
+                        _watchdog.Recovered();
+                        _log?.Invoke(
+                            $"ARDOP HF station {Callsign} ready again (restart {_watchdog.RestartCount}).");
                     }
                     catch (OperationCanceledException)
                     {
@@ -207,8 +232,17 @@ public sealed class ArdopGateway : IAsyncDisposable
                     {
                         _log?.Invoke($"ARDOP modem reconnect failed: {ex.Message}");
 
-                        double next = Math.Min(delay.TotalSeconds * 2, MaximumReconnectDelay.TotalSeconds);
-                        delay = TimeSpan.FromSeconds(next);
+                        // Bounded: a modem that will not come back is a fault to
+                        // report, not a retry loop to hide it behind.
+                        if (_watchdog.Failed(ex.Message))
+                        {
+                            _log?.Invoke(
+                                $"{_watchdog.GiveUpReason}. HF is offline; the rest of the node " +
+                                "carries on. Check the modem, then reload the configuration to try again.");
+                            return;
+                        }
+
+                        delay = _watchdog.NextDelay;
                     }
                 }
             }

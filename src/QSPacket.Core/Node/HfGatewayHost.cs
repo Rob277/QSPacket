@@ -40,12 +40,28 @@ public sealed class HfGatewayHost : IAsyncDisposable
     /// <summary>True when the HF gateway is running.</summary>
     public bool IsRunning => _ardop is not null;
 
+    private string _state = "Off";
+
     /// <summary>
     /// One line saying what the HF gateway is doing, for the window. It starts
     /// "Off", because a node with ARDOP switched off has not failed: it is
-    /// simply not on the air on HF.
+    /// simply not on the air on HF. When the supervisor has given up on the
+    /// modem, the line carries the reason instead of the last good state.
     /// </summary>
-    public string State { get; private set; } = "Off";
+    public string State
+    {
+        get => _ardop is { HasGivenUp: true } given
+            ? $"Offline: {given.GiveUpReason}"
+            : _state;
+
+        private set => _state = value;
+    }
+
+    /// <summary>How many times the modem has been brought back since the start.</summary>
+    public int RestartCount => _ardop?.RestartCount ?? 0;
+
+    /// <summary>True when the supervisor has stopped trying to reach the modem.</summary>
+    public bool HasGivenUp => _ardop?.HasGivenUp == true;
 
     /// <summary>Something the operator should see.</summary>
     public event EventHandler<NodeHostLogEventArgs>? Logged;

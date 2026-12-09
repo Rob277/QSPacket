@@ -341,6 +341,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         }
 
         await LoadLicenseDatabaseAsync();
+
+        // A marker left on disk means the last run did not reach a clean stop.
+        // This run starts with every network service off and says so, so a
+        // fault that took the last run down is not repeated before it is seen.
+        _safeMode = SafeModeMarker.IsSet(DataDirectory);
+        SafeModeMarker.Set(DataDirectory);
+
+        if (_safeMode)
+        {
+            AppendLine(ConsoleLineKind.Warning,
+                "The last run did not stop cleanly, so this run started in safe mode: the telnet " +
+                "console, SNMP agent, APRS-IS gateway, node map, CMS relay and Winlink telnet port " +
+                "are off. Reload the configuration to start them again.");
+        }
+
         await StartPortsAsync();
 
         // Traffic counters are bumped without a state change, so the TX and RX
@@ -489,6 +504,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
                 $"NET/ROM circuit {(e.IsInbound ? "from" : "to")} {e.OriginatingUser} on {e.PortId}");
         };
 
+        _host.SafeMode = _safeMode;
         await _host.StartAsync();
 
         Monitor.Attach(_host.Ports!);
@@ -585,8 +601,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
         // The RMS box follows the gateway, not the alias. An alias that answers
         // while the gateway is switched off is a promise the node cannot keep.
+        // "offline" is its own word: the gateway was asked for and is not on
+        // the air, so the node must not look as if HF were simply switched off.
         RmsStatus = gateway is null
             ? "not running"
+            : gateway.HasGivenUp ? "offline"
             : gateway.IsRunning ? "running" : "stopped";
     }
 
@@ -1317,7 +1336,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         }
     }
 
+    /// <summary>
+    /// True when this run started with every network service off, because the
+    /// last run did not stop cleanly. A reload clears it: the sysop has now
+    /// seen the warning and asked for the services again.
+    /// </summary>
+    private bool _safeMode;
+
     [RelayCommand]
+
     private async Task ReloadConfig() => await ReloadConfigAsync();
 
     /// <summary>
@@ -1328,6 +1355,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     public async Task ReloadConfigAsync()
     {
         StatusMessage = "Reloading…";
+
+        // A reload is the way out of safe mode: the operator has read the
+        // warning, so the network services are allowed to start again.
+        _safeMode = false;
 
         // Beacons and NET/ROM first: both send through the port manager, so
         // they must detach before the ports they depend on are torn down.
@@ -1773,6 +1804,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
         _logFile?.Dispose();
         _logFile = null;
+
+        // Reaching here is an orderly stop, so the next start must not think
+        // the node crashed. A kill or a power cut never gets here, which is
+        // exactly what the marker is for.
+        SafeModeMarker.Clear(DataDirectory);
     }
 }
 

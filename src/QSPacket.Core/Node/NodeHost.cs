@@ -143,6 +143,15 @@ public sealed class NodeHost : IAsyncDisposable
     public event EventHandler? AppsChanged;
 
     /// <summary>
+    /// True when this run must stay off the network: every listener and bridge
+    /// is skipped, and the operator is told once. Ports, routing and the
+    /// mailbox still run, because the radio side is the node. Set by the
+    /// application before <see cref="StartAsync"/> when the last run did not
+    /// stop cleanly.
+    /// </summary>
+    public bool SafeMode { get; set; }
+
+    /// <summary>
     /// Opens every configured port, starts routing over them, and then starts
     /// the session layer and command server. Safe to call once; a second call
     /// does nothing.
@@ -328,7 +337,10 @@ public sealed class NodeHost : IAsyncDisposable
         // find a working mailbox rather than one that is still coming up.
         if (_options.Mailbox is not null)
         {
-            var mailbox = new MailboxHost(() => _config(), _options.Mailbox);
+            // Safe mode is read per start, so a reload after the sysop has seen
+            // the fault starts the network services again.
+            var mailboxOptions = _options.Mailbox with { InternetAllowed = () => !SafeMode };
+            var mailbox = new MailboxHost(() => _config(), mailboxOptions);
             mailbox.Logged += (_, e) => Log(e.Severity, e.Message);
 
             Mailbox = mailbox;
@@ -897,6 +909,16 @@ public sealed class NodeHost : IAsyncDisposable
     private async Task StartNetServicesAsync(NodeCommandServer commands)
     {
         await StopNetServicesAsync().ConfigureAwait(false);
+
+        // Safe mode: nothing that listens on a network. The reason is said out
+        // loud, with the way back, so the node does not look half-broken.
+        if (SafeMode)
+        {
+            Log(DiagnosticSeverity.Warning,
+                "Safe mode: the last run did not stop cleanly, so the telnet console, SNMP agent, " +
+                "APRS-IS and node map are off for this run. Reload the configuration to start them again.");
+            return;
+        }
 
         StartTelnetConsole(commands);
         StartAprsGateway();

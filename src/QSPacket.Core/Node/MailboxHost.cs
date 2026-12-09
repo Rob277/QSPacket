@@ -235,10 +235,21 @@ public sealed class MailboxHost : IAsyncDisposable
         Log(DiagnosticSeverity.Info,
             $"RMS gateway: packet B2F on {rmsCall} (no key needed), attachments allowed; {cmsState}");
 
-        if (config.RmsTelnetPort > 0)
-            StartRmsTelnet(config, rmsCall);
+        // Safe mode keeps every service that reaches the network off, so a
+        // fault that took the last run down is not repeated before the sysop
+        // has seen it. The radio gateway above is untouched.
+        if (!InternetAllowed)
+        {
+            Log(DiagnosticSeverity.Warning,
+                "Safe mode: the CMS relay and the Winlink telnet port are off for this run.");
+        }
+        else
+        {
+            if (config.RmsTelnetPort > 0)
+                StartRmsTelnet(config, rmsCall);
 
-        StartCmsRelay(config, rmsCall);
+            StartCmsRelay(config, rmsCall);
+        }
 
         // The HF gateway serves this RMS service on its own modem link. The
         // node host owns it and builds it; this mailbox only starts it, so the
@@ -338,6 +349,9 @@ public sealed class MailboxHost : IAsyncDisposable
         }
     }
 
+    /// <summary>True unless the host said this run must stay off the network.</summary>
+    private bool InternetAllowed => _options.InternetAllowed?.Invoke() ?? true;
+
     /// <summary>Stops the mailbox and lets go of the command server's hooks.</summary>
     public async Task StopAsync(NodeCommandServer? commands = null)
     {
@@ -401,4 +415,10 @@ public sealed record MailboxHostOptions
 {
     /// <summary>The directory holding the message store and the user list.</summary>
     public required string DataDirectory { get; init; }
+
+    /// <summary>
+    /// Asked before any service that reaches the network is started. Null means
+    /// allowed, so a host that does not care cannot accidentally switch them off.
+    /// </summary>
+    public Func<bool>? InternetAllowed { get; init; }
 }
