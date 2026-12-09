@@ -7,10 +7,10 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `51a3f3d`.
-- **Tests:** 978 Core, 228 App, all passing.
-- **Next chunk:** 10. Milestone M3 (themes and Setup).
-- **State:** M1 and M2 done; M3 chunks 8-9 done, chunks 10-12 to do.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `e1ef329`.
+- **Tests:** 978 Core, 236 App, all passing.
+- **Next chunk:** 11. Milestone M3 (themes and Setup).
+- **State:** M1 and M2 done; M3 chunks 8-10 done, chunks 11-12 to do.
 
 To resume in a new session:
 
@@ -50,7 +50,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 |---|---|---|
 | [x] | M1 Correctness | 1–3 |
 | [x] | M2 Safety and reliability | 4–7 |
-| [ ] | M3 Themes and Setup | 8–9 done, 10–12 next |
+| [ ] | M3 Themes and Setup | 8–10 done, 11–12 next |
 | [ ] | M4 Visibility | 13–16 |
 | [ ] | M5 Console and shell | 17–20 |
 | [ ] | M6 Mail and forwarding | 21–25 |
@@ -74,6 +74,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | 7 | A timed copy of the config before every save, ten kept; Reload shows the changed lines and can be cancelled; one port's block exported to a file and imported back | `b84ddac` |
 | 8 | Ghost and disabled shades lifted to 3:1 or better; disabled text style; palette also sets the colour resources; contrast test over the four presets | `e905306` |
 | 9 | Night (red on black) and Shack (high contrast) presets, both under the contrast test; state lamps now follow the palette | `51a3f3d` |
+| 10 | Setup search by label, directive or tab; Network split into five sections; Basic/Advanced tick; effective network values shown | `e1ef329` |
 
 ---
 
@@ -144,7 +145,7 @@ Three settings show in Setup but never reach the file: `SysopPassword`, `Connect
 ### Chunk 9. Night theme [S] — done
 - A red-on-black and a high-contrast "shack" theme, once chunk 8 lands.
 
-### Chunk 10. Setup navigation [M]
+### Chunk 10. Setup navigation [M] — done
 - Search box that finds a setting by label or directive name.
 - Split Network into radio, APRS, Winlink, internet services and diagnostics sections.
 - Basic and Advanced modes. Show effective values and defaults.
