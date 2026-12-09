@@ -1,12 +1,15 @@
 using QSPacket.Core.Config;
+using QSPacket.Core.Licensing;
 using QSPacket.Core.Ports;
 using QSPacket.Core.Services;
+using QSPacket.Core.Sessions;
 
 namespace QSPacket.Core.Node;
 
 /// <summary>
-/// Runs the node's link layer: it opens the ports, then starts NET/ROM routing
-/// and the beacons on top of them.
+/// Runs the node: it opens the ports, starts NET/ROM routing and the beacons on
+/// top of them, then the AX.25 session layer and the command server on top of
+/// that.
 /// <para>
 /// This work used to sit in the window's view model. Keeping it here means the
 /// same node can run without a window, and the window only shows what this
@@ -18,12 +21,17 @@ public sealed class NodeHost : IAsyncDisposable
 {
     private readonly NodeRuntime _runtime;
     private readonly Func<QspacketConfig> _config;
+    private readonly NodeHostOptions _options;
     private BeaconService? _beacon;
 
-    public NodeHost(NodeRuntime runtime, Func<QspacketConfig> config)
+    public NodeHost(
+        NodeRuntime runtime,
+        Func<QspacketConfig> config,
+        NodeHostOptions? options = null)
     {
         _runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
         _config = config ?? throw new ArgumentNullException(nameof(config));
+        _options = options ?? new NodeHostOptions();
     }
 
     /// <summary>The open ports, or null when the node is not running.</summary>
@@ -31,6 +39,12 @@ public sealed class NodeHost : IAsyncDisposable
 
     /// <summary>NET/ROM level-3 routing, once the ports are open.</summary>
     public NetRomService? NetRom { get; private set; }
+
+    /// <summary>The AX.25 session layer, once the node has started.</summary>
+    public SessionManager? Sessions { get; private set; }
+
+    /// <summary>The command server that answers stations, once it is running.</summary>
+    public NodeCommandServer? Commands { get; private set; }
 
     /// <summary>The periodic beacon sender, or null when it is not running.</summary>
     public BeaconService? Beacons => _beacon;
@@ -47,8 +61,9 @@ public sealed class NodeHost : IAsyncDisposable
     public event EventHandler<NetRomCircuitOpenedEventArgs>? CircuitOpened;
 
     /// <summary>
-    /// Opens every configured port and starts routing over them. Safe to call
-    /// once; a second call does nothing.
+    /// Opens every configured port, starts routing over them, and then starts
+    /// the session layer and command server. Safe to call once; a second call
+    /// does nothing.
     /// </summary>
     public async Task StartAsync(CancellationToken cancellationToken = default)
     {
@@ -91,6 +106,19 @@ public sealed class NodeHost : IAsyncDisposable
 
         StartNetRom();
         StartBeacons();
+
+        // The session layer sits on the open ports, so it starts last. A
+        // failure here must not leave half a node behind: the ports are closed
+        // again and the error is passed on.
+        try
+        {
+            await StartSessionsAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await StopAsync().ConfigureAwait(false);
+            throw;
+        }
     }
 
     /// <summary>
@@ -131,6 +159,126 @@ public sealed class NodeHost : IAsyncDisposable
     }
 
     /// <summary>
+    /// Starts the session layer, which is what actually checks a connecting
+    /// station against the licence database, and the command server that
+    /// answers it once it is admitted.
+    /// <para>
+    /// The hooks come from the caller because the licence database, the saved
+    /// configuration and the mailbox belong to the application, not to the
+    /// node's link layer.
+    /// </para>
+    /// </summary>
+    private async Task StartSessionsAsync(CancellationToken cancellationToken)
+    {
+        if (Ports is null) return;
+
+        var policy = _options.Policy?.Invoke();
+        var sessions = new SessionManager(_runtime, policy, num => _config().FindPort(num));
+
+        sessions.ConnectionDecided += (_, e) =>
+        {
+            if (e.IsAllowed)
+            {
+                Log(DiagnosticSeverity.Info,
+                    $"{e.Callsign} connected on port {e.PortNum} ({e.PortId}). {e.Reason}");
+            }
+            else
+            {
+                // A refusal is worth showing prominently: the sysop needs to
+                // know someone tried and was turned away, and why.
+                Log(DiagnosticSeverity.Warning,
+                    $"{e.Callsign} refused on port {e.PortNum} ({e.PortId}): {e.Reason}");
+            }
+        };
+
+        sessions.SessionClosed += (_, e) =>
+            Log(DiagnosticSeverity.Info, $"{e.Callsign} disconnected: {e.Reason}");
+
+        sessions.SendFailed += (_, e) =>
+            Log(DiagnosticSeverity.Warning, $"Could not send to {e.Callsign}: {e.Reason}");
+
+        // The command server answers the station once it is admitted. It is
+        // created regardless of whether licence checking is on, so a node with
+        // no database still serves its command surface.
+        var commands = new NodeCommandServer(_runtime, sessions, () => _config())
+        {
+            SaveConfig = _options.SaveConfig,
+            Llm = _options.Llm?.Invoke(),
+            InfoText = _options.InfoText,
+            LicenseLookup = _options.LicenseLookup,
+            AccessCheck = _options.AccessCheck,
+        };
+
+        commands.Logged += (_, e) => Log(DiagnosticSeverity.Info, $"[RF] {e.Callsign} {e.Message}");
+
+        sessions.ConnectionDecided += (_, e) =>
+        {
+            // The call the station dialled decides what answers it: the node
+            // prompt, or an application's own callsign such as the BBS.
+            if (e.IsAllowed) commands.GreetStation(e.PortNum, e.Callsign, e.Local);
+        };
+
+        Sessions = sessions;
+        Commands = commands;
+
+        // The mailbox is built on the command server, so it is started here,
+        // before any port is attached: a station connecting immediately must
+        // find a working mailbox rather than one that is still coming up.
+        if (_options.OnSessionsCreated is not null)
+            await _options.OnSessionsCreated().ConfigureAwait(false);
+
+        if (!sessions.IsEnforcing)
+        {
+            Log(DiagnosticSeverity.Warning,
+                "No licence database is loaded, so connecting stations are not licence-checked. " +
+                "Import one from Setup → Callsigns to enforce the HF restriction.");
+            return;
+        }
+
+        foreach (var port in _config().Ports)
+        {
+            var transport = Ports.GetTransport(port.PortNum);
+            if (transport is null) continue;
+
+            try
+            {
+                await sessions
+                    .AttachAsync(port.PortNum, transport, _config().NodeCall, cancellationToken)
+                    .ConfigureAwait(false);
+                _options.PortAttached?.Invoke(port.PortNum);
+            }
+            catch (Exception ex)
+            {
+                Log(DiagnosticSeverity.Error,
+                    $"Could not start sessions on port {port.PortNum} ({port.Id}): {ex.Message}");
+            }
+        }
+
+        Log(DiagnosticSeverity.Info,
+            $"Licence checking is active on {sessions.ActivePortCount} port(s).");
+
+        // NET/ROM hears L3 datagrams from connected neighbours and originates
+        // its own L4 circuits over the same AX.25 listener.
+        NetRom?.AttachSessions(sessions);
+    }
+
+    /// <summary>
+    /// Stops the command server and the session layer but leaves routing and
+    /// the ports open. A reload uses this before it tears the rest down,
+    /// because the command server holds subscriptions to the sessions.
+    /// </summary>
+    public async Task StopSessionsAsync()
+    {
+        var commands = Commands;
+        Commands = null;
+        if (commands is not null) await commands.DisposeAsync().ConfigureAwait(false);
+
+        var sessions = Sessions;
+        Sessions = null;
+        if (sessions is not null) await sessions.DisposeAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Stops the beacons and NET/ROM but leaves the ports open. A reload uses
     /// this before it tears down the session layer, because both send through
     /// the port manager and must let go first.
@@ -152,9 +300,10 @@ public sealed class NodeHost : IAsyncDisposable
         }
     }
 
-    /// <summary>Stops routing and closes every port.</summary>
+    /// <summary>Stops the session layer, routing and every port.</summary>
     public async Task StopAsync()
     {
+        await StopSessionsAsync().ConfigureAwait(false);
         await StopRoutingAsync().ConfigureAwait(false);
 
         if (Ports is not null)
@@ -173,3 +322,49 @@ public sealed class NodeHost : IAsyncDisposable
 
 /// <summary>One line from the node host, with how serious it is.</summary>
 public sealed record NodeHostLogEventArgs(DiagnosticSeverity Severity, string Message);
+
+/// <summary>
+/// What the node host needs from the application that owns it: who may connect,
+/// where the configuration is saved, and how to greet a station.
+/// <para>
+/// Every member is optional. A host with no options runs the node with no
+/// licence checking and no way to save, which is what a test or a headless node
+/// wants.
+/// </para>
+/// </summary>
+public sealed record NodeHostOptions
+{
+    /// <summary>
+    /// The access policy, or null for no licence checking. Asked each time the
+    /// session layer starts, so a database reload is picked up.
+    /// </summary>
+    public Func<AccessPolicy?>? Policy { get; init; }
+
+    /// <summary>Writes the configuration after a station changes it.</summary>
+    public Func<Task>? SaveConfig { get; init; }
+
+    /// <summary>The node's INFO page.</summary>
+    public Func<string?>? InfoText { get; init; }
+
+    /// <summary>Looks a callsign up in the licence database.</summary>
+    public Func<string, LicenseLookupResult?>? LicenseLookup { get; init; }
+
+    /// <summary>Checks a callsign against a port before a command runs.</summary>
+    public Func<string, PortConfig, AccessDecision>? AccessCheck { get; init; }
+
+    /// <summary>The LLM assistant, when it is running.</summary>
+    public Func<LlmCommandService?>? Llm { get; init; }
+
+    /// <summary>
+    /// Called once per attached port, so the application can register the
+    /// callsigns its applications answer on.
+    /// </summary>
+    public Action<int>? PortAttached { get; init; }
+
+    /// <summary>
+    /// Awaited after the command server exists and before any port is
+    /// attached. The application starts the mailbox here, so a station dialling
+    /// the BBS call gets an answer as soon as the port is live.
+    /// </summary>
+    public Func<Task>? OnSessionsCreated { get; init; }
+}

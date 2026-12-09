@@ -1,13 +1,14 @@
 using QSPacket.Core.Config;
+using QSPacket.Core.Licensing;
 using QSPacket.Core.Node;
 using Xunit;
 
 namespace QSPacket.Core.Tests;
 
 /// <summary>
-/// The node host runs the link layer without a window: it opens the ports, then
-/// starts NET/ROM and the beacons, and it stops them in the order the port
-/// manager needs.
+/// The node host runs the node without a window: it opens the ports, starts
+/// NET/ROM and the beacons on them, then the session layer and command server,
+/// and it stops them in the order each one needs.
 /// </summary>
 public class NodeHostTests
 {
@@ -118,5 +119,80 @@ public class NodeHostTests
 
         Assert.Same(ports, host.Ports);
         Assert.Same(netRom, host.NetRom);
+    }
+
+    /// <summary>
+    /// The session layer and the command server belong to the host, so a node
+    /// can be run without a window. Stopping the node lets go of both.
+    /// </summary>
+    [Fact]
+    public async Task Start_creates_the_session_layer_and_command_server()
+    {
+        var runtime = new NodeRuntime();
+        await using var host = new NodeHost(runtime, () => Config(InternalPort()));
+
+        await host.StartAsync();
+
+        Assert.NotNull(host.Sessions);
+        Assert.NotNull(host.Commands);
+
+        await host.StopAsync();
+
+        Assert.Null(host.Sessions);
+        Assert.Null(host.Commands);
+    }
+
+    /// <summary>
+    /// With no policy every station is admitted, and the node says so instead
+    /// of looking licence-checked. Nothing is attached, because there is no
+    /// database to check against.
+    /// </summary>
+    [Fact]
+    public async Task Without_a_policy_stations_are_not_licence_checked()
+    {
+        var runtime = new NodeRuntime();
+        await using var host = new NodeHost(runtime, () => Config(InternalPort()));
+
+        var logs = new List<NodeHostLogEventArgs>();
+        host.Logged += (_, e) => logs.Add(e);
+
+        await host.StartAsync();
+
+        Assert.False(host.Sessions!.IsEnforcing);
+        Assert.Equal(0, host.Sessions.ActivePortCount);
+        Assert.Contains(logs, line =>
+            line.Severity == DiagnosticSeverity.Warning &&
+            line.Message.Contains("not licence-checked"));
+    }
+
+    /// <summary>
+    /// A policy turns licence checking on, and the port hook runs once per
+    /// attached port so the application can register its own callsigns.
+    /// The mailbox hook runs before that, so a caller finds it ready.
+    /// </summary>
+    [Fact]
+    public async Task A_policy_enforces_and_the_hooks_run_in_order()
+    {
+        var runtime = new NodeRuntime();
+        var order = new List<string>();
+
+        var options = new NodeHostOptions
+        {
+            Policy = () => new AccessPolicy(new LicenseDatabase()),
+            OnSessionsCreated = () =>
+            {
+                order.Add("mailbox");
+                return Task.CompletedTask;
+            },
+            PortAttached = portNum => order.Add($"port {portNum}"),
+        };
+
+        await using var host = new NodeHost(runtime, () => Config(InternalPort()), options);
+
+        await host.StartAsync();
+
+        Assert.True(host.Sessions!.IsEnforcing);
+        Assert.Equal(1, host.Sessions.ActivePortCount);
+        Assert.Equal(["mailbox", "port 1"], order);
     }
 }

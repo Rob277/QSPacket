@@ -41,8 +41,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// <summary>The open ports, or null when the node is not running.</summary>
     private PortManager? Ports => _host?.Ports;
     private LicenseDatabase? _licenses;
-    private SessionManager? _sessions;
-    private NodeCommandServer? _commandServer;
+
+    /// <summary>The AX.25 session layer, owned by the node host.</summary>
+    private SessionManager? Sessions => _host?.Sessions;
+
+    /// <summary>The command server that answers stations, owned by the node host.</summary>
+    private NodeCommandServer? RfCommands => _host?.Commands;
 
     /// <summary>Shared HTTP client for the LLM assistant.</summary>
     private readonly HttpClient _llmHttp = new() { Timeout = TimeSpan.FromSeconds(30) };
@@ -84,7 +88,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         ConfigPath = DefaultConfigPath();
 
         Yapp = new YappTransferViewModel(
-            (portNum, remote, frame) => _sessions?.SendBytes(portNum, remote, frame) ?? false,
+            (portNum, remote, frame) => Sessions?.SendBytes(portNum, remote, frame) ?? false,
             new YappOptions
             {
                 // Beside the configuration, so received files land somewhere a
@@ -447,7 +451,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             _llmService.UseConcisePrompt = !path.StartsWith("http");
             _commands.Llm = _llmService;
 
-            if (_commandServer is not null) _commandServer.Llm = _llmService;
+            if (RfCommands is not null) RfCommands.Llm = _llmService;
 
             // Say once, where the assistant announces itself, what a floor-tier
             // model will not do well. A caveat repeated on every request would
@@ -473,7 +477,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     private void StopLlm()
     {
         _commands.Llm = null;
-        if (_commandServer is not null) _commandServer.Llm = null;
+        if (RfCommands is not null) RfCommands.Llm = null;
         _llmService = null;
         _llmProvider?.Dispose();
         _llmProvider = null;
@@ -537,7 +541,39 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// </summary>
     private async Task StartPortsAsync()
     {
-        _host = new NodeHost(_runtime, () => Config);
+        _host = new NodeHost(_runtime, () => Config, new NodeHostOptions
+        {
+            // Licence checking is the application's decision: a node with no
+            // database admits everyone, and says so.
+            Policy = () => _licenses is null ? null : new AccessPolicy(_licenses),
+
+            // A peer added at the node prompt is written to the config, the
+            // same way the Applications window writes it, so it survives a
+            // reload instead of vanishing at the next restart.
+            SaveConfig = SaveConfigAsync,
+            InfoText = ReadInfoPage,
+            LicenseLookup = call => _licenses?.LookupAsync(call).GetAwaiter().GetResult(),
+            AccessCheck = (call, port) =>
+                _licenses is null
+                    ? AccessDecision.Allow("No licence database is loaded.")
+                    : new AccessPolicy(_licenses).CheckAsync(call, port).GetAwaiter().GetResult(),
+            Llm = () => _llmService,
+
+            // A station dialling an application's own call must be answered by
+            // that application, not by the node prompt.
+            PortAttached = RegisterApplicationCalls,
+
+            // The mailbox is built on the command server, so it starts here,
+            // before any port is attached: a station connecting immediately
+            // must find a working mailbox.
+            OnSessionsCreated = async () =>
+            {
+                await StartBbsAsync();
+                StartChat();
+                await StartInternetAppsAsync();
+                await StartNetServicesAsync();
+            },
+        });
         _host.Logged += (_, e) => AppendLine(SeverityToKind(e.Severity), e.Message);
 
         _host.CircuitOpened += (_, e) =>
@@ -548,11 +584,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             // A station that routed here over NET/ROM is a station at the node,
             // so it gets the node prompt. Without this it is connected to a node
             // that never speaks to it.
-            if (!e.IsInbound || _commandServer is null) return;
+            if (!e.IsInbound || RfCommands is null) return;
 
             try
             {
-                _commandServer.AttachCircuit(e.Circuit, e.PortNum, e.PortId, e.OriginatingUser);
+                RfCommands.AttachCircuit(e.Circuit, e.PortNum, e.PortId, e.OriginatingUser);
             }
             catch (Exception ex)
             {
@@ -567,11 +603,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         Monitor.Attach(_host.Ports!);
 
         // Let the console report and probe routing state. The RF command server
-        // is created with the session layer below, so it takes its own copy
-        // there.
+        // takes its own copy when it is created.
         _commands.NetRom = _host.NetRom;
 
-        await StartSessionsAsync();
+        // Text on a terminal's own session goes to that tab and nowhere else.
+        // The session layer reports its own log lines through the host.
+        if (Sessions is not null)
+        {
+            Sessions.InputReceived += OnTerminalInput;
+            Sessions.SessionClosed += OnTerminalClosed;
+            Sessions.Layer3DataReceived += OnSessionBytes;
+        }
     }
 
     /// <summary>
@@ -604,11 +646,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             BbsState = "No BBS is configured.";
             BbsStatus = "not configured";
             _bbs = null;
-            if (_commandServer is not null)
+            if (RfCommands is not null)
             {
-                _commandServer.Bbs = null;
-                _commandServer.BbsForwarding = null;
-                _commandServer.Rms = null;
+                RfCommands.Bbs = null;
+                RfCommands.BbsForwarding = null;
+                RfCommands.Rms = null;
             }
             State.Refresh();
             return;
@@ -641,7 +683,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
                 _bbs = new BbsService(
                     _bbsStore, bbsApplication.Callsign, bbsApplication.Alias,
                     users: _bbsUsers, neighbours: neighbours);
-                if (_commandServer is not null) _commandServer.Bbs = _bbs;
+                if (RfCommands is not null) RfCommands.Bbs = _bbs;
 
                 // Wire BBS forwarding: the command server's FWD command uses
                 // this. Per-peer route policy comes from the config.
@@ -658,7 +700,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
                     },
                     _bbsUsers,
                     neighbours);
-                if (_commandServer is not null) _commandServer.BbsForwarding = forwarding;
+                if (RfCommands is not null) RfCommands.BbsForwarding = forwarding;
 
                 BbsStatus = "running";
                 BbsState = $"{bbsApplication.Callsign} ({bbsApplication.Alias}), {_bbsStore.Count} message(s)";
@@ -677,10 +719,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             else
             {
                 _bbs = null;
-                if (_commandServer is not null)
+                if (RfCommands is not null)
                 {
-                    _commandServer.Bbs = null;
-                    _commandServer.BbsForwarding = null;
+                    RfCommands.Bbs = null;
+                    RfCommands.BbsForwarding = null;
                 }
                 BbsStatus = "not configured";
                 BbsState = "No BBS is configured; the mailbox is held for the RMS gateway.";
@@ -696,11 +738,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             BbsState = "The mailbox failed to start.";
             AppendLine(ConsoleLineKind.Error, $"The message store could not start: {ex.Message}");
             _bbs = null;
-            if (_commandServer is not null)
+            if (RfCommands is not null)
             {
-                _commandServer.Bbs = null;
-                _commandServer.BbsForwarding = null;
-                _commandServer.Rms = null;
+                RfCommands.Bbs = null;
+                RfCommands.BbsForwarding = null;
+                RfCommands.Rms = null;
             }
         }
 
@@ -716,11 +758,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// </summary>
     private void StartRmsGateway(ApplicationConfig? rmsApplication)
     {
-        if (_commandServer is null) return;
+        if (RfCommands is null) return;
 
         if (rmsApplication is null)
         {
-            _commandServer.Rms = null;
+            RfCommands.Rms = null;
             return;
         }
 
@@ -729,20 +771,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             // The switch is the gateway's on/off, for both the radio and the
             // telnet port. With it off, dialling the callsign gets the page
             // that says exactly that.
-            _commandServer.Rms = null;
+            RfCommands.Rms = null;
             AppendLine(ConsoleLineKind.Info, "RMS gateway is switched off in Setup > Network.");
             return;
         }
 
         if (_bbsStore is null)
         {
-            _commandServer.Rms = null;
+            RfCommands.Rms = null;
             return;
         }
 
         string rmsCall = rmsApplication.Callsign.Trim().ToUpperInvariant();
 
-        _commandServer.Rms = new RmsService(
+        RfCommands.Rms = new RmsService(
             _bbsStore,
             rmsCall,
             () => RmsSetup.Status(
@@ -761,12 +803,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             $"RMS gateway: packet B2F on {rmsCall} (no key needed), attachments allowed; {cmsState}");
 
         if (Config.RmsTelnetPort > 0)
-            StartRmsTelnet(_commandServer.Rms, rmsCall);
+            StartRmsTelnet(RfCommands.Rms, rmsCall);
 
         StartCmsRelay(rmsCall);
 
         if (Config.ArdopEnabled)
-            _ = StartArdopAsync(_commandServer.Rms);
+            _ = StartArdopAsync(RfCommands.Rms);
     }
 
     /// <summary>
@@ -931,9 +973,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
             // HFCALL needs a mailbox to exchange: the forwarding service is
             // that mailbox, so a node without a BBS has nothing to call with.
-            if (_commandServer?.BbsForwarding is { } forwarding)
+            if (RfCommands?.BbsForwarding is { } forwarding)
             {
-                _commandServer.Ardop = new ArdopClient(
+                RfCommands.Ardop = new ArdopClient(
                     ardop, forwarding, message => AppendLine(ConsoleLineKind.Info, message));
             }
             else
@@ -962,7 +1004,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         ArdopGateway gateway = _ardop;
         _ardop = null;
 
-        if (_commandServer is not null) _commandServer.Ardop = null;
+        if (RfCommands is not null) RfCommands.Ardop = null;
 
         await gateway.DisposeAsync();
 
@@ -1000,7 +1042,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
     private void StartTelnetConsole()
     {
-        if (!Config.TelnetEnabled || _commandServer is null) return;
+        if (!Config.TelnetEnabled || RfCommands is null) return;
 
         if (Config.TelnetPort <= 0)
         {
@@ -1014,7 +1056,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         try
         {
             _telnetConsole = new QSPacket.Core.Internet.TelnetServer(
-                new NodeTelnetConsole(_commandServer), bind, Config.TelnetPort,
+                new NodeTelnetConsole(RfCommands), bind, Config.TelnetPort,
                 log: message => AppendLine(ConsoleLineKind.Info, message));
 
             _telnetConsole.Start();
@@ -1234,13 +1276,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             _chat = null;
             ChatStatus = "not configured";
             ChatState = "No chat room is configured.";
-            if (_commandServer is not null) _commandServer.Chat = null;
+            if (RfCommands is not null) RfCommands.Chat = null;
             State.Refresh();
             return;
         }
 
         _chat = new ChatService(application.Callsign, application.Alias);
-        if (_commandServer is not null) _commandServer.Chat = _chat;
+        if (RfCommands is not null) RfCommands.Chat = _chat;
 
         // The console sits in the room as the node's own call while it is open
         // there, so the sysop sees what the stations see.
@@ -1271,10 +1313,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         _weather = new WeatherService(_internetHttp);
         _propagation = new PropagationService(_internetHttp);
 
-        if (_commandServer is not null)
+        if (RfCommands is not null)
         {
-            _commandServer.Weather = _weather;
-            _commandServer.Propagation = _propagation;
+            RfCommands.Weather = _weather;
+            RfCommands.Propagation = _propagation;
         }
 
         if (_dx is not null)
@@ -1288,14 +1330,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
         if (!hasSlot || !Config.DxClusterEnabled || Config.DxClusterHost.Trim().Length == 0)
         {
-            if (_commandServer is not null) _commandServer.Dx = null;
+            if (RfCommands is not null) RfCommands.Dx = null;
             return;
         }
 
         _dx = new DxClusterService(Config.DxClusterHost.Trim(), Config.DxClusterPort, Config.NodeCall);
         _dx.Start();
 
-        if (_commandServer is not null) _commandServer.Dx = _dx;
+        if (RfCommands is not null) RfCommands.Dx = _dx;
 
         AppendLine(ConsoleLineKind.Info,
             $"DX cluster: connecting to {_dx.Host}:{_dx.Port} as {Config.NodeCall}.");
@@ -1329,7 +1371,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// </summary>
     private void RegisterApplicationCalls(int portNum)
     {
-        if (_sessions is null) return;
+        if (Sessions is null) return;
 
         foreach (var application in Config.Applications)
         {
@@ -1337,7 +1379,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             if (application.Callsign.Length == 0) continue;
             if (application.Callsign.Equals(Config.NodeCall, StringComparison.OrdinalIgnoreCase)) continue;
 
-            if (!_sessions.AddLocalAlias(portNum, application.Callsign))
+            if (!Sessions.AddLocalAlias(portNum, application.Callsign))
             {
                 AppendLine(ConsoleLineKind.Warning,
                     $"Could not answer {application.Callsign} ({application.Alias}) on port {portNum}: " +
@@ -1380,7 +1422,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// </summary>
     private async Task ScheduleForwardAsync()
     {
-        while (IsRunning && _commandServer?.BbsForwarding is not null && _sessions is not null)
+        while (IsRunning && RfCommands?.BbsForwarding is not null && Sessions is not null)
         {
             var interval = Config.ForwardIntervalMinutes;
             if (interval <= 0) break;
@@ -1393,7 +1435,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// <summary>Forward pending mail to every configured peer.</summary>
     private async Task ForwardAllConfiguredAsync()
     {
-        if (_commandServer?.BbsForwarding is null || _sessions is null) return;
+        if (RfCommands?.BbsForwarding is null || Sessions is null) return;
 
         // A run under way is one of the reasons not to close the window
         // without asking: a message can be half sent when the ports go down.
@@ -1409,11 +1451,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
                     int portNum = peer.PortNum > 0 ? peer.PortNum : _runtime.Ports
                         .Where(p => p.IsActive && p.Quality > 0).OrderBy(p => p.PortNum).FirstOrDefault()?.PortNum ?? 0;
                     if (portNum <= 0) continue;
-                    var session = await _sessions.ConnectAsync(portNum, peer.Callsign).ConfigureAwait(false);
+                    var session = await Sessions.ConnectAsync(portNum, peer.Callsign).ConfigureAwait(false);
                     var exchange = new BbsForwardingExchange(
-                        _commandServer.BbsForwarding, peer.Callsign, portNum, session, _sessions);
+                        RfCommands.BbsForwarding, peer.Callsign, portNum, session, Sessions);
                     var result = await exchange.StartAsync().ConfigureAwait(false);
-                    _sessions.Disconnect(portNum, peer.Callsign, "Scheduled forward");
+                    Sessions.Disconnect(portNum, peer.Callsign, "Scheduled forward");
                     AppendLine(ConsoleLineKind.Info, result.Failure is null
                         ? $"Forward to {peer.Callsign}: {result.Sent} sent, {result.Received} received"
                         : $"Forward to {peer.Callsign} failed: {result.Failure}");
@@ -1428,114 +1470,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         {
             _forwardingRuns--;
         }
-    }
-
-    /// <summary>
-    /// Starts the session layer, which is what actually checks a connecting
-    /// station against the licence database.
-    /// </summary>
-    private async Task StartSessionsAsync()
-    {
-        if (Ports is null) return;
-
-        var policy = _licenses is null ? null : new AccessPolicy(_licenses);
-        _sessions = new SessionManager(_runtime, policy, num => Config.FindPort(num));
-
-        _sessions.ConnectionDecided += (_, e) =>
-        {
-            if (e.IsAllowed)
-            {
-                AppendLine(ConsoleLineKind.Info,
-                    $"{e.Callsign} connected on port {e.PortNum} ({e.PortId}). {e.Reason}");
-            }
-            else
-            {
-                // A refusal is worth showing prominently: the sysop needs to
-                // know someone tried and was turned away, and why.
-                AppendLine(ConsoleLineKind.Warning,
-                    $"{e.Callsign} refused on port {e.PortNum} ({e.PortId}): {e.Reason}");
-            }
-        };
-
-        _sessions.SessionClosed += (_, e) =>
-            AppendLine(ConsoleLineKind.Info, $"{e.Callsign} disconnected: {e.Reason}");
-
-        // The command server answers the station once it is admitted. It is
-        // created regardless of whether licence checking is on, so a node with
-        // no database still serves its command surface.
-        _commandServer = new NodeCommandServer(_runtime, _sessions, () => Config)
-        {
-            // A peer added at the node prompt is written to the config, the
-            // same way the Applications window writes it, so it survives a
-            // reload instead of vanishing at the next restart.
-            SaveConfig = SaveConfigAsync,
-            Llm = _llmService,
-            InfoText = ReadInfoPage,
-            LicenseLookup = call => _licenses?.LookupAsync(call).GetAwaiter().GetResult(),
-            AccessCheck = (call, port) =>
-                _licenses is null
-                    ? AccessDecision.Allow("No licence database is loaded.")
-                    : new AccessPolicy(_licenses).CheckAsync(call, port).GetAwaiter().GetResult(),
-        };
-
-        _commandServer.Logged += (_, e) =>
-            AppendLine(ConsoleLineKind.Info, $"[RF] {e.Callsign} {e.Message}");
-
-        // The BBS, if one is configured. Started before ports open so a station
-        // connecting immediately finds a working mailbox rather than one that
-        // is still coming up.
-        await StartBbsAsync();
-        StartChat();
-        await StartInternetAppsAsync();
-        await StartNetServicesAsync();
-
-        _sessions.SendFailed += (_, e) =>
-            AppendLine(ConsoleLineKind.Warning, $"Could not send to {e.Callsign}: {e.Reason}");
-
-        // Text on a terminal's own session goes to that tab and nowhere else.
-        _sessions.InputReceived += OnTerminalInput;
-        _sessions.SessionClosed += OnTerminalClosed;
-        _sessions.Layer3DataReceived += OnSessionBytes;
-
-        _sessions.ConnectionDecided += (_, e) =>
-        {
-            // The call the station dialled decides what answers it: the node
-            // prompt, or an application's own callsign such as the BBS.
-            if (e.IsAllowed) _commandServer.GreetStation(e.PortNum, e.Callsign, e.Local);
-        };
-
-        if (!_sessions.IsEnforcing)
-        {
-            AppendLine(ConsoleLineKind.Warning,
-                "No licence database is loaded, so connecting stations are not licence-checked. " +
-                "Import one from Setup → Callsigns to enforce the HF restriction.");
-            return;
-        }
-
-        foreach (var port in Config.Ports)
-        {
-            var transport = Ports!.GetTransport(port.PortNum);
-            if (transport is null) continue;
-
-            try
-            {
-                await _sessions.AttachAsync(port.PortNum, transport, Config.NodeCall);
-                RegisterApplicationCalls(port.PortNum);
-            }
-            catch (Exception ex)
-            {
-                AppendLine(ConsoleLineKind.Error,
-                    $"Could not start sessions on port {port.PortNum} ({port.Id}): {ex.Message}");
-            }
-        }
-
-        AppendLine(ConsoleLineKind.Info,
-            $"Licence checking is active on {_sessions.ActivePortCount} port(s).");
-
-        // Attach NET/ROM routing to the session layer now that the session
-        // manager is set up. This lets NET/ROM hear L3 datagrams from connected
-        // neighbours and originate its own L4 circuits over AX.25 interlinks.
-        _host?.NetRom?.AttachSessions(_sessions);
     }
 
     // -------------------------------------------------------------- command entry
@@ -1947,7 +1881,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         foreach (var member in recipients)
         {
             if (member.PortNum < 0) continue;
-            _sessions?.SendRaw(member.PortNum, member.Callsign, line.Format() + "\r");
+            Sessions?.SendRaw(member.PortNum, member.Callsign, line.Format() + "\r");
         }
     }
 
@@ -1958,7 +1892,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         foreach (var member in _chat.Members)
         {
             if (member.PortNum < 0) continue;
-            _sessions?.SendRaw(member.PortNum, member.Callsign, text + "\r");
+            Sessions?.SendRaw(member.PortNum, member.Callsign, text + "\r");
         }
     }
 
@@ -2107,21 +2041,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             _dx = null;
         }
 
-        if (_sessions is not null)
+        if (Sessions is not null)
         {
-            if (_commandServer is not null)
-            {
-                await _commandServer.DisposeAsync();
-                _commandServer = null;
-            }
-
-                        _sessions.InputReceived -= OnTerminalInput;
-            _sessions.SessionClosed -= OnTerminalClosed;
-            _sessions.Layer3DataReceived -= OnSessionBytes;
-
-            await _sessions.DisposeAsync();
-            _sessions = null;
+            Sessions.InputReceived -= OnTerminalInput;
+            Sessions.SessionClosed -= OnTerminalClosed;
+            Sessions.Layer3DataReceived -= OnSessionBytes;
         }
+
+        // The host stops the command server and the session layer, then the
+        // routing and the ports they sit on.
+        if (_host is not null) await _host.StopSessionsAsync();
 
         // The monitor subscribes to the manager, so it must let go before the
         // manager is disposed and replaced.
@@ -2216,7 +2145,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     [RelayCommand]
     private async Task ConnectAsync()
     {
-        if (_sessions is null)
+        if (Sessions is null)
         {
             AppendLine(ConsoleLineKind.Error, "No ports are running, so there is nothing to connect over.");
             return;
@@ -2262,7 +2191,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
         try
         {
-            var session = await _sessions.ConnectAsync(ConnectPort.PortNum, call);
+            var session = await Sessions.ConnectAsync(ConnectPort.PortNum, call);
             string remote = session.Context.Remote.ToString();
             string portLabel = ConnectPort.ToString();
 
@@ -2298,8 +2227,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     {
         if (SelectedTerminal is not { IsConsole: false } tab) return;
 
-        if (tab.IsConnected && _sessions is not null)
-            _sessions.Disconnect(tab.PortNum, tab.RemoteCall, "Disconnected from the terminal");
+        if (tab.IsConnected && Sessions is not null)
+            Sessions.Disconnect(tab.PortNum, tab.RemoteCall, "Disconnected from the terminal");
 
         CloseTab(tab, "disconnected");
     }
@@ -2334,13 +2263,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         tab.Input = "";
         tab.Append($"> {text}\n");
 
-        if (!tab.IsConnected || _sessions is null)
+        if (!tab.IsConnected || Sessions is null)
         {
             tab.Append("*** not connected ***\n");
             return;
         }
 
-        if (!_sessions.SendLine(tab.PortNum, tab.RemoteCall, text))
+        if (!Sessions.SendLine(tab.PortNum, tab.RemoteCall, text))
             tab.Append("*** the link is gone ***\n");
     }
 
@@ -2424,7 +2353,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     private int _forwardingRuns;
 
     /// <summary>AX.25 sessions open right now, in either direction.</summary>
-    public int ActiveSessionCount => _sessions?.ActiveSessionCount ?? 0;
+    public int ActiveSessionCount => Sessions?.ActiveSessionCount ?? 0;
 
     /// <summary>
     /// True when this port is open on the running node. The Setup window uses it
@@ -2475,11 +2404,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         if (_dx is not null) await _dx.DisposeAsync();
         _dx = null;
 
-        if (_commandServer is not null) await _commandServer.DisposeAsync();
-        if (_sessions is not null) await _sessions.DisposeAsync();
-
-        // The host stops NET/ROM and the beacons before the ports: both hold a
-        // subscription to the port manager's frame stream and send through it.
+        // The host stops the command server and the session layer, then NET/ROM
+        // and the beacons, then the ports: each holds a subscription to the one
+        // below and sends through it.
         if (_host is not null)
         {
             await _host.DisposeAsync();
