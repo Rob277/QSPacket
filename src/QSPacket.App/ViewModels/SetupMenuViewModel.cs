@@ -3,6 +3,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using QSPacket.Core.Config;
 using QSPacket.Core.Licensing;
+using QSPacket.Core.Ports;
+using QSPacket.Core.Rms;
 
 namespace QSPacket.App.ViewModels;
 
@@ -90,6 +92,7 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         DireWolfPath = _working.DireWolfPath;
 
         Ports = new ObservableCollection<PortEditRow>(_working.Ports.Select(PortEditRow.From));
+        RefreshValidation();
 
         Licenses = new LicenseSettingsViewModel(main);
         Models = new AssistantModelsViewModel(main.ConfigPath);
@@ -511,6 +514,227 @@ public sealed partial class SetupMenuViewModel : ObservableObject
     }
 
     [ObservableProperty] private string _direWolfPath = "";
+
+    // ------------------------------------------------------- tests and warnings
+
+    /// <summary>What the last CMS login test found.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCmsTestResult))]
+    private string _cmsTestResult = "";
+
+    [ObservableProperty] private bool _isTestingCms;
+
+    public bool HasCmsTestResult => CmsTestResult.Length > 0;
+
+    /// <summary>
+    /// The one CMS problem that stops the relay before it reaches the network,
+    /// shown under the password box rather than in a list at the bottom.
+    /// </summary>
+    public string CmsWarning =>
+        WinlinkRms && CmsPassword.Trim().Length == 0
+            ? "Winlink RMS is on, but no password is set, so the CMS relay will not start. "
+              + "Packet peer-to-peer mail needs no password."
+            : "";
+
+    public bool HasCmsWarning => CmsWarning.Length > 0;
+
+    partial void OnCmsPasswordChanged(string value)
+    {
+        OnPropertyChanged(nameof(CmsWarning));
+        OnPropertyChanged(nameof(HasCmsWarning));
+    }
+
+    partial void OnWinlinkRmsChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CmsWarning));
+        OnPropertyChanged(nameof(HasCmsWarning));
+    }
+
+    /// <summary>A Dire Wolf path that names a folder or a file that is not there.</summary>
+    public string DireWolfWarning
+    {
+        get
+        {
+            string path = DireWolfPath.Trim();
+
+            // A bare name is looked up on PATH, and the only way to check that
+            // is to run it.
+            if (path.Length == 0 || (!path.Contains('/') && !path.Contains('\\'))) return "";
+
+            return File.Exists(path) ? "" : $"No file exists at {path}.";
+        }
+    }
+
+    public bool HasDireWolfWarning => DireWolfWarning.Length > 0;
+
+    partial void OnDireWolfPathChanged(string value)
+    {
+        OnPropertyChanged(nameof(DireWolfWarning));
+        OnPropertyChanged(nameof(HasDireWolfWarning));
+    }
+
+    /// <summary>
+    /// Proves the Winlink account password: TLS, the secure login and the
+    /// forwarder list, then disconnect. No mail is offered, stored or marked
+    /// sent, so this is safe to run whenever a password is entered.
+    /// </summary>
+    [RelayCommand]
+    private async Task TestCmsAsync()
+    {
+        string password = CmsPassword.Trim();
+
+        if (password.Length == 0)
+        {
+            CmsTestResult = "Enter the Winlink account password first. Peer-to-peer packet mail needs no password.";
+            return;
+        }
+
+        string call = _working.Applications
+            .FirstOrDefault(a => a.Alias.Equals("RMS", StringComparison.OrdinalIgnoreCase))
+            ?.Callsign.Trim().ToUpperInvariant() is { Length: > 0 } rmsCall
+                ? rmsCall
+                : _working.NodeCall.Trim().ToUpperInvariant();
+
+        if (call.Length == 0)
+        {
+            CmsTestResult = "Set the node callsign, or the RMS application's, first.";
+            return;
+        }
+
+        string host = CmsHost.Trim().Length > 0 ? CmsHost.Trim() : "cms.winlink.org";
+        int port = int.TryParse(CmsPort.Trim(), out int parsedPort) && parsedPort is > 0 and <= 65535
+            ? parsedPort
+            : 8772;
+
+        IsTestingCms = true;
+        CmsTestResult = $"Contacting {host}:{port} as {call}. No mail is sent.";
+
+        try
+        {
+            CmsResult result = await CmsClient.ProbeLoginAsync(new CmsOptions(call, password, host, port));
+
+            CmsTestResult = result.Success
+                ? $"Login accepted for {call}. "
+                  + (result.Forwarders.Count > 0
+                      ? $"Forwarders: {string.Join(' ', result.Forwarders)}. "
+                      : "No forwarder list was sent. ")
+                  + "No mail was exchanged."
+                : $"Login was not accepted: {result.Failure ?? "the CMS refused the session"}";
+        }
+        catch (Exception ex)
+        {
+            CmsTestResult = $"The test could not run: {ex.Message}";
+        }
+        finally
+        {
+            IsTestingCms = false;
+        }
+    }
+
+    /// <summary>
+    /// Opens one port with the settings on screen, then closes it again. Nothing
+    /// is transmitted. For a soundcard port this starts Dire Wolf, which is the
+    /// only way to prove the binary, the audio device and the PTT line exist.
+    /// </summary>
+    [RelayCommand]
+    private async Task TestPortAsync(PortEditRow? row)
+    {
+        if (row is null) return;
+
+        if (_main.IsPortRunning(row.PortNum))
+        {
+            row.TestResult = $"Port {row.PortNum} is running on the node, so it was not disturbed. "
+                             + "Change its settings and press Apply to restart it.";
+            return;
+        }
+
+        row.IsTesting = true;
+        row.TestResult = "Opening...";
+
+        try
+        {
+            await using var transport = PortManager.CreateTransport(row.ToConfig(), _working.DireWolfPath);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+
+            await transport.OpenAsync(timeout.Token);
+
+            row.TestResult = $"Opened: {transport.Description}. Nothing was transmitted.";
+        }
+        catch (OperationCanceledException)
+        {
+            row.TestResult = "The test timed out before the port opened.";
+        }
+        catch (Exception ex)
+        {
+            row.TestResult = $"Could not open: {ex.Message}";
+        }
+        finally
+        {
+            row.IsTesting = false;
+        }
+    }
+
+    /// <summary>
+    /// Keys RTS or DTR for one second, which puts a carrier on the air with no
+    /// data. That is the only honest proof the line works. VOX, CM108 and GPIO
+    /// are driven by Dire Wolf, so they are covered by the port test instead.
+    /// </summary>
+    [RelayCommand]
+    private async Task TestPttAsync(PortEditRow? row)
+    {
+        if (row is null) return;
+
+        if (!PttLine.IsTestable(row.PttMethod))
+        {
+            row.PttTestResult = row.PttMethod.Length == 0
+                ? "No PTT method is set. Choose RTS or DTR to key the line from here, or use Test port for VOX, CM108 or GPIO."
+                : $"{row.PttMethod} is driven by Dire Wolf, not by this button. Use Test port.";
+            return;
+        }
+
+        if (row.PttPort.Trim().Length == 0)
+        {
+            row.PttTestResult = "Name the serial port that keys the transmitter first.";
+            return;
+        }
+
+        row.IsTestingPtt = true;
+        row.PttTestResult = $"Keying {row.PttMethod} on {row.PttPort.Trim()} for one second...";
+
+        try
+        {
+            await PttLine.KeyAsync(row.PttPort.Trim(), row.PttMethod, TimeSpan.FromSeconds(1));
+
+            row.PttTestResult = $"Keyed {row.PttMethod} on {row.PttPort.Trim()} for one second. "
+                                + "Nothing was transmitted.";
+        }
+        catch (Exception ex)
+        {
+            row.PttTestResult = $"Could not key the line: {ex.Message}";
+        }
+        finally
+        {
+            row.IsTestingPtt = false;
+        }
+    }
+
+    /// <summary>
+    /// Copies the parser's per-port problems onto the rows, so a warning appears
+    /// in the editor for the port it belongs to instead of only in the console's
+    /// warnings table.
+    /// </summary>
+    private void RefreshValidation()
+    {
+        foreach (var row in Ports)
+        {
+            var config = _working.Ports.FirstOrDefault(port => port.PortNum == row.PortNum);
+
+            row.Validation = config is null
+                ? ""
+                : string.Join(Environment.NewLine,
+                    config.Diagnostics.Select(diagnostic => diagnostic.Message));
+        }
+    }
 
     public string LlmStatus
     {

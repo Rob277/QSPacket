@@ -1,0 +1,207 @@
+using QSPacket.App.ViewModels;
+using QSPacket.Core.Config;
+using Xunit;
+
+namespace QSPacket.App.Tests;
+
+/// <summary>
+/// The Test buttons and the warnings that sit next to a field in Setup. The
+/// point of both is that a sysop proves a setting where they typed it, rather
+/// than in a console or a diagnostics table far away.
+/// </summary>
+public class SetupTestButtonsTests
+{
+    private static SetupMenuViewModel Setup(Action<QspacketConfig>? edit = null)
+    {
+        var main = new MainWindowViewModel
+        {
+            ConfigPath = Path.Combine(
+                Path.GetTempPath(), "qspacket-setup-" + Guid.NewGuid().ToString("N"), "qspacket.cfg"),
+        };
+
+        edit?.Invoke(main.Config);
+
+        return new SetupMenuViewModel(main);
+    }
+
+    [Fact]
+    public void A_missing_password_with_the_relay_on_is_named_at_the_field()
+    {
+        var setup = Setup();
+        setup.WinlinkRms = true;
+
+        Assert.True(setup.HasCmsWarning);
+        Assert.Contains("no password", setup.CmsWarning);
+
+        setup.CmsPassword = "secret";
+
+        Assert.False(setup.HasCmsWarning);
+        Assert.Equal("", setup.CmsWarning);
+    }
+
+    [Fact]
+    public void The_password_warning_needs_the_relay_turned_on()
+    {
+        var setup = Setup();
+        setup.WinlinkRms = false;
+
+        Assert.False(setup.HasCmsWarning);
+    }
+
+    [Fact]
+    public async Task Testing_the_login_without_a_password_says_so_without_contacting_anything()
+    {
+        var setup = Setup();
+        setup.CmsPassword = "";
+
+        await setup.TestCmsCommand.ExecuteAsync(null);
+
+        Assert.Contains("Enter the Winlink account password", setup.CmsTestResult);
+        Assert.False(setup.IsTestingCms);
+    }
+
+    [Fact]
+    public async Task Testing_the_login_without_a_callsign_says_so()
+    {
+        var setup = Setup();
+        setup.WinlinkRms = true;
+        setup.CmsPassword = "secret";
+
+        await setup.TestCmsCommand.ExecuteAsync(null);
+
+        Assert.Contains("Set the node callsign", setup.CmsTestResult);
+    }
+
+    [Fact]
+    public void A_Dire_Wolf_path_to_nothing_warns_at_the_field()
+    {
+        var setup = Setup();
+        setup.DireWolfPath = @"C:\nowhere\direwolf.exe";
+
+        Assert.True(setup.HasDireWolfWarning);
+        Assert.Contains("No file exists", setup.DireWolfWarning);
+
+        // A bare name is looked up on PATH and is never called wrong.
+        setup.DireWolfPath = "direwolf";
+
+        Assert.False(setup.HasDireWolfWarning);
+    }
+
+    [Fact]
+    public void A_Dire_Wolf_path_that_exists_does_not_warn()
+    {
+        string path = Path.GetTempFileName();
+
+        try
+        {
+            var setup = Setup();
+            setup.DireWolfPath = path;
+
+            Assert.False(setup.HasDireWolfWarning);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task PTT_methods_Dire_Wolf_drives_are_not_keyed_from_here()
+    {
+        var setup = Setup();
+        var row = PortEditRow.New(1);
+        row.Kind = PortKind.SoundCard;
+        row.PttMethod = "CM108";
+
+        await setup.TestPttCommand.ExecuteAsync(row);
+
+        Assert.Contains("driven by Dire Wolf", row.PttTestResult);
+    }
+
+    [Fact]
+    public async Task No_PTT_method_gets_an_explanation_rather_than_a_key_up()
+    {
+        var setup = Setup();
+        var row = PortEditRow.New(1);
+        row.Kind = PortKind.SoundCard;
+        row.PttMethod = "";
+
+        await setup.TestPttCommand.ExecuteAsync(row);
+
+        Assert.Contains("No PTT method is set", row.PttTestResult);
+    }
+
+    [Fact]
+    public async Task Serial_PTT_with_no_port_asks_for_one_before_keying()
+    {
+        var setup = Setup();
+        var row = PortEditRow.New(1);
+        row.Kind = PortKind.SoundCard;
+        row.PttMethod = "RTS";
+        row.PttPort = "";
+
+        await setup.TestPttCommand.ExecuteAsync(row);
+
+        Assert.Contains("Name the serial port", row.PttTestResult);
+    }
+
+    /// <summary>
+    /// The port test really opens the port. A loopback needs no hardware, so it
+    /// is the one path a test machine can prove end to end.
+    /// </summary>
+    [Fact]
+    public async Task Testing_a_loopback_port_opens_it_and_says_what_happened()
+    {
+        var setup = Setup();
+        var row = PortEditRow.New(9);
+        row.Id = "TEST";
+        row.Kind = PortKind.Internal;
+
+        await setup.TestPortCommand.ExecuteAsync(row);
+
+        Assert.Contains("Opened:", row.TestResult);
+        Assert.Contains("Nothing was transmitted", row.TestResult);
+        Assert.False(row.IsTesting);
+    }
+
+    /// <summary>
+    /// A serial port that is not there must report the reason, not throw.
+    /// </summary>
+    [Fact]
+    public async Task Testing_a_port_that_cannot_open_reports_the_reason()
+    {
+        var setup = Setup();
+        var row = PortEditRow.New(9);
+        row.Id = "MISSING";
+        row.Kind = PortKind.Serial;
+        row.ComPort = "COM254";
+
+        await setup.TestPortCommand.ExecuteAsync(row);
+
+        Assert.Contains("Could not open", row.TestResult);
+    }
+
+    [Fact]
+    public void A_port_warning_appears_on_the_row_for_that_port()
+    {
+        var hf = new PortConfig { PortNum = 3, Id = "hf", Type = "SOUNDCARD", PttMethod = "RTS" };
+        hf.Diagnostics.Add(new ConfigDiagnostic(
+            DiagnosticSeverity.Error, "Port 3 (hf) uses RTS PTT but has no PTTPORT."));
+
+        var setup = Setup(config => config.Ports.Add(hf));
+
+        PortEditRow row = Assert.Single(setup.Ports);
+
+        Assert.True(row.HasValidation);
+        Assert.Contains("no PTTPORT", row.Validation);
+    }
+
+    [Fact]
+    public void A_port_with_no_problems_shows_no_warning()
+    {
+        var setup = Setup(config => config.Ports.Add(
+            new PortConfig { PortNum = 1, Id = "vhf", Type = "ASYNC" }));
+
+        Assert.False(Assert.Single(setup.Ports).HasValidation);
+    }
+}

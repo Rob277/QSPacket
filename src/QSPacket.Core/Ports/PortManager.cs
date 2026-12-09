@@ -41,7 +41,15 @@ public sealed class PortManager : IAsyncDisposable
     /// </summary>
     public event EventHandler<PortFrameEventArgs>? FrameSent;
 
-    private static IPortTransport CreateTransport(PortConfig config, string? direWolfPath)
+    /// <summary>
+    /// Builds the transport one port would use, without starting it.
+    /// <para>
+    /// The node uses this for its own ports; the Setup window uses it to prove a
+    /// port's settings by opening them and closing them again, which is the only
+    /// honest test of a serial path or a soundcard modem.
+    /// </para>
+    /// </summary>
+    public static IPortTransport CreateTransport(PortConfig config, string? direWolfPath)
     {
         var parameters = new ModemParameters
         {

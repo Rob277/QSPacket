@@ -58,14 +58,18 @@ public sealed class CmsClient
     private const string CmsPeer = "WL2K";
 
     private readonly CmsOptions _options;
-    private readonly BbsStore _store;
+
+    /// <summary>
+    /// Null for a login probe, which exchanges no mail and so needs no mailbox.
+    /// </summary>
+    private readonly BbsStore? _store;
     private readonly Action<string>? _log;
     private readonly Dictionary<string, int> _offerNumbers = new(StringComparer.OrdinalIgnoreCase);
 
     public CmsClient(CmsOptions options, BbsStore store, Action<string>? log = null)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
-        _store = store ?? throw new ArgumentNullException(nameof(store));
+        _store = store;
         _log = log;
 
         if (string.IsNullOrWhiteSpace(options.Callsign))
@@ -74,6 +78,27 @@ public sealed class CmsClient
         if (string.IsNullOrWhiteSpace(options.Host))
             throw new ArgumentException("A CMS host is required.", nameof(options));
     }
+
+    /// <summary>
+    /// Proves a login without a mailbox: the same TLS connection and secure
+    /// login as a relay run, then a disconnect. Nothing is offered or changed.
+    /// <para>
+    /// This is what the Setup window's "Test login" button calls, so a sysop can
+    /// check a password on the spot rather than waiting for the relay.
+    /// </para>
+    /// </summary>
+    public static Task<CmsResult> ProbeLoginAsync(
+        CmsOptions options, CancellationToken cancellationToken = default)
+    {
+        var client = new CmsClient(options, store: null);
+
+        return client.ProbeAsync(cancellationToken);
+    }
+
+    /// <summary>The mailbox, when one was given. A probe never asks for it.</summary>
+    private BbsStore Store =>
+        _store ?? throw new InvalidOperationException(
+            "A mailbox is required to exchange mail with the CMS.");
 
     /// <summary>
     /// Signs in and stops. Nothing is offered, stored or marked sent, so a
@@ -375,7 +400,7 @@ public sealed class CmsClient
     {
         var offers = new List<FbbOutboundMessage>();
 
-        foreach (BbsMessage message in _store.All.OrderBy(m => m.Number))
+        foreach (BbsMessage message in Store.All.OrderBy(m => m.Number))
         {
             if (message.Killed || message.Type != B2MessageType.Private) continue;
             if (message.HasBeenForwardedTo(CmsPeer)) continue;
@@ -418,7 +443,7 @@ public sealed class CmsClient
             if (FbbProposals.Size(proposal) > FbbSessionPump.MaximumMessageBytes)
                 return FsAnswer.Defer;
 
-            return _owner._store.ContainsMid(mid) ? FsAnswer.AlreadyHave : FsAnswer.Accept;
+            return _owner.Store.ContainsMid(mid) ? FsAnswer.AlreadyHave : FsAnswer.Accept;
         }
 
         public async Task<FbbReceiveOutcome> ReceiveAsync(
@@ -441,10 +466,10 @@ public sealed class CmsClient
                     !string.Equals(b2.From, sender, StringComparison.OrdinalIgnoreCase))
                     return FbbReceiveOutcome.Rejected;
 
-                if (_owner._store.ContainsMid(mid)) return FbbReceiveOutcome.AlreadyHeld;
+                if (_owner.Store.ContainsMid(mid)) return FbbReceiveOutcome.AlreadyHeld;
 
                 BbsMessage message = BbsMessage.FromB2(b2, 0);
-                var stored = await _owner._store.StoreForwardedAsync(
+                var stored = await _owner.Store.StoreForwardedAsync(
                     message, CmsPeer, cancellationToken).ConfigureAwait(false);
 
                 return stored is null ? FbbReceiveOutcome.AlreadyHeld : FbbReceiveOutcome.Stored;
@@ -460,7 +485,7 @@ public sealed class CmsClient
         {
             if (!_owner._offerNumbers.TryGetValue(bid, out int number)) return false;
 
-            return await _owner._store.MarkForwardedAsync(number, CmsPeer, cancellationToken)
+            return await _owner.Store.MarkForwardedAsync(number, CmsPeer, cancellationToken)
                 .ConfigureAwait(false);
         }
     }

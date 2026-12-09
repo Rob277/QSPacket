@@ -2376,6 +2376,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     public int ActiveSessionCount => _sessions?.ActiveSessionCount ?? 0;
 
     /// <summary>
+    /// True when this port is open on the running node. The Setup window uses it
+    /// so a test never disturbs a port that is already carrying traffic.
+    /// </summary>
+    public bool IsPortRunning(int portNum) =>
+        _runtime.Ports.FirstOrDefault(port => port.PortNum == portNum)?.IsActive == true;
+
+    /// <summary>
     /// What closing the window would interrupt, or null when nothing is live.
     /// </summary>
     public string? LiveWorkSummary() => DescribeLiveWork(ActiveSessionCount, _forwardingRuns > 0);

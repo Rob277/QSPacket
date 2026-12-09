@@ -112,6 +112,10 @@
                         </Grid>
                         <TextBlock Classes="hint" TextWrapping="Wrap"
                                    Text="Used by every soundcard port. Leave it as direwolf to take the copy that is installed on PATH." />
+                        <TextBlock Text="{Binding DireWolfWarning}"
+                                   IsVisible="{Binding HasDireWolfWarning}"
+                                   Foreground="{DynamicResource WarnBrush}"
+                                   FontSize="11" TextWrapping="Wrap" />
                     </StackPanel>
 
                     <Grid ColumnDefinitions="240,*" ColumnSpacing="12">
@@ -143,6 +147,36 @@
                                     <TextBox Text="{Binding Id}" />
                                 </StackPanel>
 
+                                <!-- Proof, not promise: the buttons open the port and
+                                     key the line, and say what happened. -->
+                                <StackPanel Spacing="4">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Button Content="Test port" MinWidth="82" FontSize="11"
+                                                IsEnabled="{Binding !IsTesting}"
+                                                Command="{Binding $parent[Window].((vm:SetupMenuViewModel)DataContext).TestPortCommand}"
+                                                CommandParameter="{Binding}"
+                                                ToolTip.Tip="Open this port with the settings on screen, then close it. Nothing is transmitted." />
+                                        <Button Content="Key PTT 1 s" MinWidth="86" FontSize="11"
+                                                IsEnabled="{Binding UsesSerialPtt}"
+                                                Command="{Binding $parent[Window].((vm:SetupMenuViewModel)DataContext).TestPttCommand}"
+                                                CommandParameter="{Binding}"
+                                                ToolTip.Tip="Put a carrier on the air for one second with no data, to prove the RTS or DTR line. VOX, CM108 and GPIO are driven by Dire Wolf: use Test port." />
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding TestResult}"
+                                               IsVisible="{Binding HasTestResult}"
+                                               FontSize="11" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource MutedBrush}" />
+                                    <TextBlock Text="{Binding PttTestResult}"
+                                               IsVisible="{Binding HasPttTestResult}"
+                                               FontSize="11" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource MutedBrush}" />
+                                    <TextBlock Text="{Binding Validation}"
+                                               IsVisible="{Binding HasValidation}"
+                                               FontSize="11" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource WarnBrush}"
+                                               ToolTip.Tip="What the configuration check said about this port when the file was loaded" />
+                                </StackPanel>
+
                                 <StackPanel Spacing="3">
                                     <TextBlock Text="Connection" FontSize="12" ToolTip.Tip="How this port reaches the TNC: serial, TCP/IP, or loopback." />
                                     <ComboBox ItemsSource="{x:Static vm:PortEditRow.Kinds}"
@@ -165,6 +199,45 @@
                                     <TextBox Text="{Binding IpAddress}" />
                                     <TextBlock Text="Modem port" FontSize="12" Margin="0,6,0,0" ToolTip.Tip="TCP port the KISS TNC listens on (commonly 8001)." />
                                     <NumericUpDown Value="{Binding TcpPort}" Minimum="0" Maximum="65535" />
+                                </StackPanel>
+
+                                <!-- Soundcard ports: the modem settings Dire Wolf needs.
+                                     PTT is here because a keyed line is the only way
+                                     to prove the transmitter is wired the way it says. -->
+                                <StackPanel Spacing="3" IsVisible="{Binding UsesSoundCard}">
+                                    <TextBlock Text="Audio device" FontSize="12"
+                                               ToolTip.Tip="Dire Wolf's ADEVICE setting. 0.0.0.0 is the first soundcard." />
+                                    <TextBox Text="{Binding AudioDevice}" PlaceholderText="0.0.0.0" />
+
+                                    <TextBlock Text="Modem speed" FontSize="12" Margin="0,6,0,0"
+                                               ToolTip.Tip="1200 is AFSK, 9600 is FSK. Match the radio and the other end." />
+                                    <NumericUpDown Value="{Binding ModemSpeed}" Minimum="1200" Maximum="9600" Increment="4200" />
+
+                                    <TextBlock Text="PTT method" FontSize="12" Margin="0,6,0,0"
+                                               ToolTip.Tip="How Dire Wolf keys the transmitter. CM108 and GPIO are hardware lines; VOX keys on audio; RTS and DTR use a serial handshake line." />
+                                    <ComboBox ItemsSource="{x:Static vm:PortEditRow.PttMethods}"
+                                              SelectedItem="{Binding PttMethod}"
+                                              HorizontalAlignment="Stretch" />
+
+                                    <StackPanel Spacing="3" IsVisible="{Binding UsesSerialPtt}">
+                                        <TextBlock Text="PTT serial port" FontSize="12" Margin="0,6,0,0"
+                                                   ToolTip.Tip="Serial device whose RTS or DTR line keys the radio." />
+                                        <ComboBox ItemsSource="{x:Static vm:PortEditRow.AvailableSerialPorts}"
+                                                  SelectedItem="{Binding PttPort}" IsEditable="True"
+                                                  HorizontalAlignment="Stretch" />
+                                    </StackPanel>
+
+                                    <StackPanel Spacing="3" IsVisible="{Binding UsesGpioPtt}">
+                                        <TextBlock Text="GPIO pin" FontSize="12" Margin="0,6,0,0"
+                                                   ToolTip.Tip="GPIO number Dire Wolf toggles to key the radio." />
+                                        <NumericUpDown Value="{Binding PttGpioPin}" Minimum="0" Maximum="64" />
+                                    </StackPanel>
+
+                                    <TextBlock Text="FX.25 transmit" FontSize="12" Margin="0,6,0,0"
+                                               ToolTip.Tip="0 is off, 1 picks the parity count from the frame size, 16/32/64 set it. FX.25 reception is automatic." />
+                                    <ComboBox ItemsSource="{x:Static vm:PortEditRow.Fx25Options}"
+                                              SelectedItem="{Binding Fx25Tx}"
+                                              HorizontalAlignment="Stretch" />
                                 </StackPanel>
 
                                 <StackPanel Spacing="3" IsVisible="{Binding UsesAxudp}">
@@ -327,6 +400,19 @@
                                      PlaceholderText="0 (off)" />
                             <TextBlock Classes="hint" TextWrapping="Wrap"
                                        Text="The CMS relay exchanges this gateway's mail with Winlink. It needs the account's Winlink password (the one WebMail uses), and an interval in minutes; 0 keeps the relay off. Only the relay makes an internet connection." />
+                            <TextBlock Text="{Binding CmsWarning}"
+                                       IsVisible="{Binding HasCmsWarning}"
+                                       Foreground="{DynamicResource WarnBrush}"
+                                       FontSize="11" TextWrapping="Wrap" />
+                            <Button Content="Test login" MinWidth="96" FontSize="11"
+                                    HorizontalAlignment="Left" Margin="0,4,0,0"
+                                    IsEnabled="{Binding !IsTestingCms}"
+                                    Command="{Binding TestCmsCommand}"
+                                    ToolTip.Tip="Sign in to the CMS with the password above and stop. No mail is offered, stored or marked sent." />
+                            <TextBlock Text="{Binding CmsTestResult}"
+                                       IsVisible="{Binding HasCmsTestResult}"
+                                       FontSize="11" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource MutedBrush}" />
                         </StackPanel>
 
                         <StackPanel Margin="24,0,0,4" Spacing="3">

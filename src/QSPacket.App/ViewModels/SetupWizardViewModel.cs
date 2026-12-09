@@ -352,6 +352,35 @@ public sealed partial class PortEditRow : ObservableObject
     /// <summary>Serial port device for RTS/DTR PTT.</summary>
     [ObservableProperty] private string _pttPort = "";
 
+    // ------------------------------------------------------ tests and warnings
+
+    /// <summary>What the last "Test port" found.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTestResult))]
+    private string _testResult = "";
+
+    [ObservableProperty] private bool _isTesting;
+
+    /// <summary>What the last PTT test found.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPttTestResult))]
+    private string _pttTestResult = "";
+
+    [ObservableProperty] private bool _isTestingPtt;
+
+    /// <summary>
+    /// Configuration problems for this port, from the file as it was loaded. An
+    /// unsaved edit has no warning until it is applied; the Test buttons cover
+    /// the rest.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasValidation))]
+    private string _validation = "";
+
+    public bool HasTestResult => TestResult.Length > 0;
+    public bool HasPttTestResult => PttTestResult.Length > 0;
+    public bool HasValidation => Validation.Length > 0;
+
     /// <summary>How this port is reached, for the editor's dropdown.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(UsesSerial))]
