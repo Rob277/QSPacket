@@ -1541,4 +1541,49 @@ public class NodeCommandServerTests : IAsyncDisposable
         Assert.DoesNotContain(_runtime.Users, u => u.Role == UserRole.Sysop);
     }
 
+
+    /// <summary>
+    /// The node password is the only one a sysop types. After PASSWORD, the
+    /// mailbox must offer its sysop commands rather than say they are for
+    /// someone else, and it must not ask for a second password.
+    /// </summary>
+    [Fact]
+    public async Task TheNodePassword_MakesTheBbsTreatTheCallerAsSysop()
+    {
+        _config.SysopPassword = "letmein";
+        _config.Applications.Add(new ApplicationConfig
+        {
+            ApplNum = 1, Callsign = "GB7TST-1", Alias = "BBS",
+        });
+
+        string storePath = Path.Combine(
+            Path.GetTempPath(), "qspacket-bbs-sysop-" + Guid.NewGuid().ToString("N") + ".json");
+
+        var store = new Core.Bbs.BbsStore(storePath, "GB7TST-1");
+        await store.LoadAsync();
+
+        await ConnectStationAsync();
+
+        _server!.Bbs = new Core.Bbs.BbsService(store, "GB7TST-1", "BBS");
+
+        try
+        {
+            await SendAsync("PASSWORD", settleMs: 3000);
+            await SendAsync("letmein", settleMs: 3000);
+            await SendAsync("B", settleMs: 3000);
+
+            string reply = await SendAsync("KH", settleMs: 3000);
+
+            Assert.DoesNotContain("KH is a sysop command", reply);
+            Assert.Contains("Usage: KH", reply);
+        }
+        finally
+        {
+            foreach (var path in new[] { storePath, storePath + ".tmp" })
+            {
+                try { if (File.Exists(path)) File.Delete(path); } catch { }
+            }
+        }
+    }
+
 }

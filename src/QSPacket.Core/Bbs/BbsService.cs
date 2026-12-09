@@ -37,6 +37,27 @@ public sealed class BbsService
     private readonly Dictionary<string, (ProfileField Field, bool Chain)> _asking =
         new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// The password exchange a caller is in: signing in, or choosing a new one.
+    /// Kept apart from the profile questions because a password is never shown
+    /// back and never stored as typed.
+    /// </summary>
+    private readonly Dictionary<string, (PasswordStep Step, int Failures)> _passwordWaits =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Wrong mailbox passwords allowed before the caller is put out.</summary>
+    public const int MaximumPasswordAttempts = 3;
+
+    /// <summary>What a line typed at the password prompt means.</summary>
+    private enum PasswordStep
+    {
+        /// <summary>Answering the prompt on entry.</summary>
+        Login,
+
+        /// <summary>Choosing a new password, or clearing it.</summary>
+        Set,
+    }
+
     public BbsService(
         BbsStore store,
         string boardCall,
@@ -74,6 +95,26 @@ public sealed class BbsService
     /// Produces the BBS banner shown when a user enters.
     /// </summary>
     public IEnumerable<string> Enter(UserSession user)
+    {
+        // A caller who set a mailbox password answers it before anything else.
+        // The board holds a hash, never the password, so a copied user list
+        // cannot be replayed.
+        if (_users?.Find(user.Call) is { } known && BbsPassword.IsHash(known.PasswordHash))
+        {
+            lock (_passwordWaits) _passwordWaits[user.Call] = (PasswordStep.Login, 0);
+
+            yield return "";
+            yield return $"{_boardCall} packet bulletin board" +
+                         (_boardAlias.Length > 0 ? $" ({_boardAlias})" : "");
+            yield return "This mailbox has a password. Type it to continue.";
+            yield return "Password (the node will not repeat it):";
+            yield break;
+        }
+
+        foreach (var line in EnterLines(user)) yield return line;
+    }
+
+    private IEnumerable<string> EnterLines(UserSession user)
     {
         var unread = _store.UnreadFor(user.Call).Count;
 
@@ -143,6 +184,7 @@ public sealed class BbsService
         yield return "  Z [zip]      set your ZIP or postcode";
         yield return "  HOME [bbs]   set the BBS your mail is routed through; . clears it";
         yield return "  U            show what this board holds about you";
+        yield return "  PW           set or clear the password for your mailbox profile";
         yield return "  I            this mailbox: callsign, areas, counts";
         yield return "  S <call> @ <bbs>   send through another board";
         yield return $"  Areas        {string.Join(", ", DefaultAreas)}";
@@ -190,6 +232,16 @@ public sealed class BbsService
     public Reply Handle(string line, UserSession user)
     {
         var reply = new Reply();
+
+        (PasswordStep Step, int Failures) waiting;
+        bool passwordPending;
+
+        lock (_passwordWaits) passwordPending = _passwordWaits.TryGetValue(user.Call, out waiting);
+
+        // A caller at the password prompt has every line taken as the password,
+        // including one that looks like a command.
+        if (passwordPending) return AnswerPassword(user, waiting, line.Trim());
+
         var parts = line.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
         // A caller still answering the first-visit questions has every line
@@ -271,6 +323,10 @@ public sealed class BbsService
                 ShowUser(reply, user);
                 break;
 
+            case "PW" or "PASSWORD":
+                BeginPasswordChange(reply, user);
+                break;
+
             case "SB":
                 BeginSend(reply, parts, isBulletin: true);
                 break;
@@ -300,6 +356,7 @@ public sealed class BbsService
                 break;
 
             case "B" or "BYE" or "QUIT":
+                lock (_passwordWaits) _passwordWaits.Remove(user.Call);
                 reply.Lines.Add($"{_boardCall} BBS out.");
                 reply.Leave = true;
                 break;
@@ -823,6 +880,92 @@ public sealed class BbsService
             : $"Home BBS cleared; mail stays at {_boardCall}.",
     };
 
+    /// <summary>
+    /// Starts the short exchange that sets or clears the caller's own mailbox
+    /// password. The answer is read on the next line, so the password never
+    /// appears in a command, in a transcript or in a log.
+    /// </summary>
+    private void BeginPasswordChange(Reply reply, UserSession user)
+    {
+        if (_users is null)
+        {
+            reply.Lines.Add("This board keeps no user records, so there is no password to set.");
+            return;
+        }
+
+        lock (_passwordWaits) _passwordWaits[user.Call] = (PasswordStep.Set, 0);
+
+        reply.Lines.Add($"New password, or . to clear it. At least {BbsPassword.MinimumLength} " +
+                        "characters; the node will not repeat it:");
+    }
+
+    /// <summary>
+    /// Takes the line typed at the password prompt. Nothing here is echoed and
+    /// nothing is written to a log; a wrong answer is simply counted.
+    /// </summary>
+    private Reply AnswerPassword(UserSession user, (PasswordStep Step, int Failures) waiting, string supplied)
+    {
+        var reply = new Reply();
+        var record = _users?.Find(user.Call);
+
+        if (record is null)
+        {
+            lock (_passwordWaits) _passwordWaits.Remove(user.Call);
+            reply.Lines.Add("This board has no record for you.");
+            return reply;
+        }
+
+        if (waiting.Step == PasswordStep.Set)
+        {
+            lock (_passwordWaits) _passwordWaits.Remove(user.Call);
+
+            if (supplied == "." || supplied.Length == 0)
+            {
+                record.PasswordHash = "";
+                _users!.Save();
+                reply.Lines.Add("Password cleared. Anyone who uses your callsign can read your mail.");
+                return reply;
+            }
+
+            if (supplied.Length < BbsPassword.MinimumLength)
+            {
+                reply.Lines.Add($"A password must be at least {BbsPassword.MinimumLength} characters. " +
+                                "It was not changed.");
+                return reply;
+            }
+
+            record.PasswordHash = BbsPassword.Hash(supplied);
+            _users.Save();
+
+            reply.Lines.Add($"Password set for {user.Call}. Type PW again to change or clear it.");
+            return reply;
+        }
+
+        if (BbsPassword.Verify(record.PasswordHash, supplied))
+        {
+            lock (_passwordWaits) _passwordWaits.Remove(user.Call);
+            reply.Lines.Add("Correct.");
+
+            foreach (var line in EnterLines(user)) reply.Lines.Add(line);
+            return reply;
+        }
+
+        int failures = waiting.Failures + 1;
+
+        if (failures >= MaximumPasswordAttempts)
+        {
+            lock (_passwordWaits) _passwordWaits.Remove(user.Call);
+            reply.Lines.Add("Incorrect password. Too many attempts, so the mailbox is closed.");
+            reply.Leave = true;
+            return reply;
+        }
+
+        lock (_passwordWaits) _passwordWaits[user.Call] = (PasswordStep.Login, failures);
+
+        reply.Lines.Add($"Incorrect password. {MaximumPasswordAttempts - failures} attempt(s) left.");
+        return reply;
+    }
+
     /// <summary>Shows the caller what the board holds about them.</summary>
     private void ShowUser(Reply reply, UserSession user)
     {
@@ -840,6 +983,7 @@ public sealed class BbsService
         reply.Lines.Add($"QTH      : {Shown(record.Qth)}");
         reply.Lines.Add($"ZIP      : {Shown(record.Zip)}");
         reply.Lines.Add($"Home BBS : {Shown(record.HomeBbs)}");
+        reply.Lines.Add($"Password : {(BbsPassword.IsHash(record.PasswordHash) ? "set" : "not set")}");
         reply.Lines.Add($"Visits   : {record.Visits}, first {record.FirstSeen.LocalDateTime:yyyy-MM-dd}, " +
                         $"last {record.LastSeen.LocalDateTime:yyyy-MM-dd}");
         reply.Lines.Add("");

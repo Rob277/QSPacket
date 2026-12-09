@@ -24,6 +24,12 @@ public sealed class BbsUserRecord
     /// </summary>
     public string HomeBbs { get; set; } = "";
 
+    /// <summary>
+    /// A PBKDF2 hash of the caller's own mailbox password, or empty when they
+    /// have none. The password itself is never stored, echoed or logged.
+    /// </summary>
+    public string PasswordHash { get; set; } = "";
+
     public DateTimeOffset FirstSeen { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset LastSeen { get; set; } = DateTimeOffset.UtcNow;
     public int Visits { get; set; }

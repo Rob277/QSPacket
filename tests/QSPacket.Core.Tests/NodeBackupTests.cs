@@ -94,4 +94,28 @@ public class NodeBackupTests : IDisposable
         using var writer = new StreamWriter(entry.Open());
         writer.Write(text);
     }
+
+    /// <summary>
+    /// A backup gets copied and emailed around, so a mailbox password hash must
+    /// not travel in it. The users go in; the hashes do not.
+    /// </summary>
+    [Fact]
+    public void ABackupKeepsUsersButNotTheirPasswordHashes()
+    {
+        File.WriteAllText(Path_("bbs-users.json"),
+            "[{\"Call\":\"M0ABC\",\"Name\":\"Rob\"," +
+            "\"PasswordHash\":\"pbkdf2-sha256$210000$c2FsdA==$aGFzaA==\"}]");
+
+        string zip = Path_("backup.zip");
+        NodeBackup.Create(_dir, zip);
+
+        using var archive = ZipFile.OpenRead(zip);
+        var entry = Assert.Single(archive.Entries);
+        using var reader = new StreamReader(entry.Open());
+        string text = reader.ReadToEnd();
+
+        Assert.Contains("M0ABC", text);
+        Assert.DoesNotContain("pbkdf2", text);
+    }
+
 }

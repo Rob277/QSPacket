@@ -25,7 +25,7 @@ A modern, cross-platform packet radio node and BBS with a desktop UI, for sysops
 - **ROSE/X.25 routing** — not implemented
 - **Internet gateway (TCP/IP over AX.25)** — not implemented, and the old `INTERNETGATEWAY` directive has been removed rather than left inert: a configuration that still sets it is warned about at load time and the line is not written back. The APRS-IS gateway, node map, SNMP agent and telnet console are implemented (see below)
 - **Linux/Pi packaging** — `packaging/build-deb.sh` builds a `.deb` for `amd64` and `arm64`, both built end to end on Ubuntu 24.04 (`qspacket_0.1.0-dev_amd64.deb`, 39 MB, 266 files; `qspacket_0.1.0-dev_arm64.deb`, 36 MB, 265 files, `ARM aarch64` executables). The amd64 package installs with `apt` against the Ubuntu 24.04 archive (`Depends` resolve, direwolf 1.7 included), and the installed `/usr/share/qspacket/QSPacket` maps its main window on a virtual X display with nothing on stderr; it has not been exercised on a desktop with real audio devices or a radio attached, and the arm64 package has not been run on ARM hardware. There is no `/usr/bin` entry, so launch it from the desktop menu or by full path. Windows and macOS have no installer
-- **BBS user accounts** — access is callsign-based, as on a traditional packet BBS: anyone who can connect can read any bulletin, and there are no per-user passwords
+- **BBS user accounts** — access is callsign-based, as on a traditional packet BBS: anyone who can connect can read any bulletin. A caller may protect their own mailbox with `PW`: the board then asks for that password on entry and closes the mailbox after three wrong answers. Only a slow PBKDF2-SHA256 hash is stored, never the password; it is never echoed or logged, and it is left out of backups. A call sign on AX.25 says which station a link came from, and no more. It is not a secret: anyone who knows a call sign can type it into a telnet console. A password is the only thing that keeps another person out of your mail.
 
 ## Quick start
 
@@ -79,6 +79,7 @@ The Setup Wizard (File → Setup Wizard) or Setup Menu (File → Setup) walks th
 | `KH <n>` | (sysop) Kill any message |
 | `KL` | (sysop) List killed messages |
 | `LL` | (sysop) List all messages |
+| `PW` | Set or clear the password for your own mailbox profile |
 | `B` | Leave the BBS |
 
 ### Forwarding commands (at the node prompt, sysop only)

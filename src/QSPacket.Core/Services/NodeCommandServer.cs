@@ -1564,6 +1564,11 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
             Port = context.PortNum,
             PortId = context.PortId,
             Mode = "BBS",
+
+            // The node password already decided whether this station is a sysop.
+            // Without this the mailbox could never offer KH, KL or LL, however
+            // many times the sysop signed in at the node prompt.
+            Role = context.IsSysop ? UserRole.Sysop : UserRole.User,
         };
 
         foreach (var line in Bbs!.Enter(user))
@@ -1903,6 +1908,11 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
             Port = context.PortNum,
             PortId = context.PortId,
             Mode = "BBS",
+
+            // The node password already decided whether this station is a sysop.
+            // Without this the mailbox could never offer KH, KL or LL, however
+            // many times the sysop signed in at the node prompt.
+            Role = context.IsSysop ? UserRole.Sysop : UserRole.User,
         };
 
         var reply = Bbs.Handle(line, user);

@@ -1,4 +1,6 @@
 using System.IO.Compression;
+using System.Text.Json;
+using QSPacket.Core.Bbs;
 
 namespace QSPacket.Core.Config;
 
@@ -44,6 +46,22 @@ public static class NodeBackup
             string path = Path.Combine(dataDirectory, name);
             if (!File.Exists(path)) continue;
 
+            // A mailbox password hash is not something to carry to another
+            // computer in a file a sysop may email: the backup keeps the users
+            // and drops the hashes.
+            if (name.Equals("bbs-users.json", StringComparison.OrdinalIgnoreCase))
+            {
+                string? stripped = UsersWithoutPasswords(path);
+                if (stripped is null) continue;
+
+                using (var writer = new StreamWriter(
+                           zip.CreateEntry(name, CompressionLevel.Optimal).Open()))
+                    writer.Write(stripped);
+
+                added.Add(name);
+                continue;
+            }
+
             // Stored as a bare name, so a restore never has to find a folder.
             zip.CreateEntryFromFile(path, name, CompressionLevel.Optimal);
             added.Add(name);
@@ -83,5 +101,28 @@ public static class NodeBackup
         }
 
         return restored;
+    }
+
+    /// <summary>
+    /// The user list as it goes into a backup: the profiles, without the
+    /// mailbox password hashes. Null when the file cannot be read as a user
+    /// list, in which case the backup leaves it out rather than copying a
+    /// damaged file.
+    /// </summary>
+    private static string? UsersWithoutPasswords(string path)
+    {
+        try
+        {
+            var users = JsonSerializer.Deserialize<List<BbsUserRecord>>(File.ReadAllText(path));
+            if (users is null) return null;
+
+            foreach (var user in users) user.PasswordHash = "";
+
+            return JsonSerializer.Serialize(users, new JsonSerializerOptions { WriteIndented = true });
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 }
