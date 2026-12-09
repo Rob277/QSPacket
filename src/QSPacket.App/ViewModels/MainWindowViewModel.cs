@@ -48,6 +48,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// <summary>The command server that answers stations, owned by the node host.</summary>
     private NodeCommandServer? RfCommands => _host?.Commands;
 
+    /// <summary>The mailbox and Winlink gateway, owned by the node host.</summary>
+    private MailboxHost? Mailbox => _host?.Mailbox;
+
     /// <summary>Shared HTTP client for the LLM assistant.</summary>
     private readonly HttpClient _llmHttp = new() { Timeout = TimeSpan.FromSeconds(30) };
 
@@ -56,7 +59,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     private WeatherService? _weather;
     private PropagationService? _propagation;
     private DxClusterService? _dx;
-    private RmsTelnetListener? _rmsTelnet;
 
     // Optional network services. Each is null unless its switch is on.
     private QSPacket.Core.Internet.TelnetServer? _telnetConsole;
@@ -64,7 +66,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     private QSPacket.Core.Aprs.AprsBridge? _aprsBridge;
     private QSPacket.Core.Internet.NodeMapReporter? _nodeMap;
     private QSPacket.Core.Internet.SnmpAgent? _snmp;
-    private CmsRelay? _cmsRelay;
     private ArdopGateway? _ardop;
     private ArdopSoundcardStation? _ardopStation;
     private LlmCommandService? _llmService;
@@ -563,18 +564,27 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             // that application, not by the node prompt.
             PortAttached = RegisterApplicationCalls,
 
-            // The mailbox is built on the command server, so it starts here,
-            // before any port is attached: a station connecting immediately
-            // must find a working mailbox.
+            // The mailbox and Winlink gateway start with the node, before any
+            // port is attached. The HF side needs the soundcard, which belongs
+            // to this application, so it is asked for here.
+            Mailbox = new MailboxHostOptions
+            {
+                DataDirectory = Path.GetDirectoryName(ConfigPath) ?? ".",
+                RmsStarted = StartHfGatewayAsync,
+            },
+
+            // The chat room and the internet services are not the mailbox; the
+            // host starts them once the mailbox is ready and before any port is
+            // attached, so a station connecting now finds them running.
             OnSessionsCreated = async () =>
             {
-                await StartBbsAsync();
                 StartChat();
                 await StartInternetAppsAsync();
                 await StartNetServicesAsync();
             },
         });
         _host.Logged += (_, e) => AppendLine(SeverityToKind(e.Severity), e.Message);
+        _host.MailboxChanged += (_, _) => OnMailboxChanged();
 
         _host.CircuitOpened += (_, e) =>
         {
@@ -617,292 +627,33 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     }
 
     /// <summary>
-    /// Starts the mailbox and whatever is configured to use it.
-    /// <para>
-    /// A BBS is an <c>APPLICATION</c> whose alias is BBS; without one the node
-    /// has no <c>B</c> command. The Winlink gateway is a separate slot that
-    /// shares the same message store, so an RMS-only node gets a store and a
-    /// gateway without a BBS, and a BBS-only node gets no gateway. Neither
-    /// needs a Winlink access key: that is only for the CMS link.
-    /// </para>
+    /// Starts the HF half of the gateway for the mailbox's RMS service. A
+    /// reload rebuilds the mailbox, so an old modem link is released first.
     /// </summary>
-    private async Task StartBbsAsync()
+    private async Task StartHfGatewayAsync(RmsService gateway)
     {
-        // A reload rebuilds this service; the old socket must be closed first,
-        // or the second bind fails with a port already in use, and the modem
-        // link must be released before a new one is asked for.
-        await StopRmsTelnetAsync();
-        await StopCmsRelayAsync();
         await StopArdopAsync();
+        await StartArdopAsync(gateway);
+    }
 
-        var bbsApplication = Config.Applications.FirstOrDefault(a =>
-            a.Alias.Equals("BBS", StringComparison.OrdinalIgnoreCase));
+    /// <summary>
+    /// Takes the mailbox's state to the screen. The host starts the mailbox
+    /// during its own start, so the window reads the result here rather than
+    /// after the fact.
+    /// </summary>
+    private void OnMailboxChanged()
+    {
+        BbsState = Mailbox?.State ?? "No BBS is configured.";
+        BbsStatus = Mailbox?.Status ?? "not configured";
 
-        var rmsApplication = Config.Applications.FirstOrDefault(a =>
-            a.Alias.Equals("RMS", StringComparison.OrdinalIgnoreCase));
-
-        if (bbsApplication is null && rmsApplication is null)
+        if (Mailbox?.Forwarding is not null && Config.ForwardIntervalMinutes > 0)
         {
-            BbsState = "No BBS is configured.";
-            BbsStatus = "not configured";
-            _bbs = null;
-            if (RfCommands is not null)
-            {
-                RfCommands.Bbs = null;
-                RfCommands.BbsForwarding = null;
-                RfCommands.Rms = null;
-            }
-            State.Refresh();
-            return;
+            _ = ScheduleForwardAsync();
+            AppendLine(ConsoleLineKind.Info,
+                $"BBS forwarding scheduled every {Config.ForwardIntervalMinutes} minute(s)");
         }
 
-        string dataDir = Path.GetDirectoryName(ConfigPath) ?? ".";
-        string storePath = Path.Combine(dataDir, "bbs-messages.json");
-
-        // The store belongs to the mailbox, not to the BBS command: a node that
-        // runs only the gateway still needs somewhere to hold what it accepts.
-        string storeCall = (bbsApplication ?? rmsApplication)!.Callsign.Trim().ToUpperInvariant();
-
-        try
-        {
-            _bbsStore = new BbsStore(storePath, storeCall);
-            await _bbsStore.LoadAsync();
-
-            // The user list sits beside the messages: name, QTH, ZIP and the
-            // home BBS a caller's mail is routed through.
-            _bbsUsers = new BbsUserStore(Path.Combine(dataDir, "bbs-users.json"));
-            await _bbsUsers.LoadAsync();
-
-            // The configured partners, read afresh: a peer added while the node
-            // runs must be seen by routing and by the listings alike.
-            Func<IReadOnlyList<string>> neighbours =
-                () => [.. Config.ForwardPeers.Select(peer => peer.Callsign)];
-
-            if (bbsApplication is not null)
-            {
-                _bbs = new BbsService(
-                    _bbsStore, bbsApplication.Callsign, bbsApplication.Alias,
-                    users: _bbsUsers, neighbours: neighbours);
-                if (RfCommands is not null) RfCommands.Bbs = _bbs;
-
-                // Wire BBS forwarding: the command server's FWD command uses
-                // this. Per-peer route policy comes from the config.
-                var forwarding = new BbsForwardingService(
-                    _bbsStore,
-                    bbsApplication.Callsign,
-                    (message, peer) =>
-                    {
-                        var entry = Config.ForwardPeers.FirstOrDefault(p =>
-                            string.Equals(p.Callsign, peer, StringComparison.OrdinalIgnoreCase));
-                        if (entry is null) return message.Type == Packet.Fbb.B2MessageType.Bulletin;
-                        if (entry.ForwardPersonalMail) return true;
-                        return message.Type == Packet.Fbb.B2MessageType.Bulletin;
-                    },
-                    _bbsUsers,
-                    neighbours);
-                if (RfCommands is not null) RfCommands.BbsForwarding = forwarding;
-
-                BbsStatus = "running";
-                BbsState = $"{bbsApplication.Callsign} ({bbsApplication.Alias}), {_bbsStore.Count} message(s)";
-                AppendLine(ConsoleLineKind.Info,
-                    $"BBS started: {bbsApplication.Callsign} ({bbsApplication.Alias}), " +
-                    $"{_bbsStore.Count} message(s) held");
-
-                // Start the scheduled forwarding loop if an interval is configured.
-                if (Config.ForwardIntervalMinutes > 0)
-                {
-                    _ = ScheduleForwardAsync();
-                    AppendLine(ConsoleLineKind.Info,
-                        $"BBS forwarding scheduled every {Config.ForwardIntervalMinutes} minute(s)");
-                }
-            }
-            else
-            {
-                _bbs = null;
-                if (RfCommands is not null)
-                {
-                    RfCommands.Bbs = null;
-                    RfCommands.BbsForwarding = null;
-                }
-                BbsStatus = "not configured";
-                BbsState = "No BBS is configured; the mailbox is held for the RMS gateway.";
-            }
-
-            StartRmsGateway(rmsApplication);
-        }
-        catch (Exception ex)
-        {
-            // A corrupt message store must not stop the node: the radio part
-            // still works, and the sysop needs to be told what is wrong.
-            BbsStatus = "failed";
-            BbsState = "The mailbox failed to start.";
-            AppendLine(ConsoleLineKind.Error, $"The message store could not start: {ex.Message}");
-            _bbs = null;
-            if (RfCommands is not null)
-            {
-                RfCommands.Bbs = null;
-                RfCommands.BbsForwarding = null;
-                RfCommands.Rms = null;
-            }
-        }
-
-        // The dashboard's application box shows this, so it has to reflect the
-        // outcome either way.
         State.Refresh();
-    }
-
-    /// <summary>
-    /// Starts the Winlink gateway when the RMS slot exists and the switch is on.
-    /// No key is consulted: packet peer-to-peer needs none, and the access key
-    /// only ever belongs to the CMS link.
-    /// </summary>
-    private void StartRmsGateway(ApplicationConfig? rmsApplication)
-    {
-        if (RfCommands is null) return;
-
-        if (rmsApplication is null)
-        {
-            RfCommands.Rms = null;
-            return;
-        }
-
-        if (!Config.WinlinkRmsEnabled)
-        {
-            // The switch is the gateway's on/off, for both the radio and the
-            // telnet port. With it off, dialling the callsign gets the page
-            // that says exactly that.
-            RfCommands.Rms = null;
-            AppendLine(ConsoleLineKind.Info, "RMS gateway is switched off in Setup > Network.");
-            return;
-        }
-
-        if (_bbsStore is null)
-        {
-            RfCommands.Rms = null;
-            return;
-        }
-
-        string rmsCall = rmsApplication.Callsign.Trim().ToUpperInvariant();
-
-        RfCommands.Rms = new RmsService(
-            _bbsStore,
-            rmsCall,
-            () => RmsSetup.Status(
-                rmsCall, enabled: true,
-                Config.CmsPassword.Length > 0, p2pReady: true,
-                cmsReady: Config.CmsPollMinutes > 0 && Config.CmsPassword.Length > 0),
-            message => AppendLine(ConsoleLineKind.Info, message));
-
-        string cmsState = Config.CmsPollMinutes <= 0
-            ? "CMS relay off (CMSPOLL=0)"
-            : Config.CmsPassword.Length > 0
-                ? $"CMS relay on, every {Config.CmsPollMinutes} minute(s)"
-                : "CMS relay configured, but CMSPASSWORD is empty";
-
-        AppendLine(ConsoleLineKind.Info,
-            $"RMS gateway: packet B2F on {rmsCall} (no key needed), attachments allowed; {cmsState}");
-
-        if (Config.RmsTelnetPort > 0)
-            StartRmsTelnet(RfCommands.Rms, rmsCall);
-
-        StartCmsRelay(rmsCall);
-
-        if (Config.ArdopEnabled)
-            _ = StartArdopAsync(RfCommands.Rms);
-    }
-
-    /// <summary>
-    /// Starts the CMS mail exchange when the sysop configured one.
-    /// <para>
-    /// This is the only part of the gateway that reaches the internet, so it is
-    /// off unless CMSPOLL names an interval and the Winlink credential is
-    /// present. A missing credential is reported, not guessed at: the CMS
-    /// itself decides whether the account is authorised.
-    /// </para>
-    /// </summary>
-    private void StartCmsRelay(string callsign)
-    {
-        if (Config.CmsPollMinutes <= 0 || _bbsStore is null) return;
-
-        string password = Config.CmsPassword.Trim();
-
-        if (password.Length == 0)
-        {
-            AppendLine(ConsoleLineKind.Info,
-                "CMS relay is configured but not started: no Winlink password is set for " +
-                "the gateway account.");
-            return;
-        }
-
-        try
-        {
-            var options = new CmsOptions(
-                callsign, password, Config.CmsHost.Trim(), Config.CmsPort);
-
-            _cmsRelay = new CmsRelay(
-                options, _bbsStore, TimeSpan.FromMinutes(Config.CmsPollMinutes),
-                message => AppendLine(ConsoleLineKind.Info, message));
-
-            _cmsRelay.Start();
-
-            AppendLine(ConsoleLineKind.Info,
-                $"CMS relay: exchanging with {Config.CmsHost}:{Config.CmsPort} every " +
-                $"{Config.CmsPollMinutes} minute(s).");
-        }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
-        {
-            _cmsRelay = null;
-            AppendLine(ConsoleLineKind.Error, $"CMS relay could not start: {ex.Message}");
-        }
-    }
-
-    private async Task StopCmsRelayAsync()
-    {
-        if (_cmsRelay is null) return;
-
-        CmsRelay relay = _cmsRelay;
-        _cmsRelay = null;
-
-        await relay.DisposeAsync();
-    }
-
-    /// <summary>
-    /// Opens the Winlink telnet P2P port, when the sysop asked for one. The
-    /// listener is the same gateway the radio reaches, so mail is not duplicated
-    /// and a session over TCP behaves exactly like one over AX.25.
-    /// </summary>
-    private void StartRmsTelnet(RmsService gateway, string callsign)
-    {
-        IPAddress bind = Config.RmsTelnetBind.Trim().ToLowerInvariant() switch
-        {
-            "" or "loopback" or "localhost" => IPAddress.Loopback,
-            "any" or "0.0.0.0" or "*" => IPAddress.Any,
-            _ => IPAddress.TryParse(Config.RmsTelnetBind.Trim(), out var address)
-                ? address
-                : IPAddress.Loopback,
-        };
-
-        try
-        {
-            _rmsTelnet = new RmsTelnetListener(
-                gateway, bind, Config.RmsTelnetPort, Config.RmsTelnetPassword,
-                message => AppendLine(ConsoleLineKind.Info, message));
-
-            _rmsTelnet.Start();
-
-            AppendLine(ConsoleLineKind.Info,
-                $"RMS telnet P2P: {callsign} on {bind}:{_rmsTelnet.Port}" +
-                (Config.RmsTelnetPassword.Length > 0 ? " (password required)" : ""));
-        }
-        catch (Exception ex) when (ex is SocketException or ArgumentException)
-        {
-            // A busy port is a configuration fault, not a reason to lose the
-            // radio gateway that is already running.
-            _rmsTelnet = null;
-            AppendLine(ConsoleLineKind.Error,
-                $"RMS telnet listener could not start on {Config.RmsTelnetBind}:" +
-                $"{Config.RmsTelnetPort}: {ex.Message}");
-        }
     }
 
     /// <summary>
@@ -1248,15 +999,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         }
     }
 
-    private async Task StopRmsTelnetAsync()
-    {
-        if (_rmsTelnet is null) return;
-
-        RmsTelnetListener listener = _rmsTelnet;
-        _rmsTelnet = null;
-        await listener.DisposeAsync();
-    }
-
     /// <summary>
     /// Starts the chat room if the config declares a CHAT application.
     /// <para>
@@ -1408,12 +1150,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             : "node command";
     }
 
-    private BbsStore? _bbsStore;
-    private BbsUserStore? _bbsUsers;
-    private BbsService? _bbs;
-
     /// <summary>How many messages the BBS holds, for the console.</summary>
-    public int BbsMessageCount => _bbsStore?.Count ?? 0;
+    public int BbsMessageCount => Mailbox?.MessageCount ?? 0;
 
     /// <summary>
     /// Runs a periodic forwarding loop. Each cycle checks every configured peer
@@ -1714,7 +1452,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
         if (application.Alias.Equals("BBS", StringComparison.OrdinalIgnoreCase))
         {
-            if (_bbs is null)
+            if (Mailbox?.Bbs is null)
             {
                 AppendLine(ConsoleLineKind.Warning,
                     $"{application.Alias} ({application.Callsign}) is configured but is not running.");
@@ -1755,10 +1493,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
     private void EnterConsoleBbs()
     {
-        if (_bbs is null) return;
+        if (Mailbox?.Bbs is not { } bbs) return;
 
         _consoleBbs = new ConsoleBbsSession(
-            _bbs,
+            bbs,
             Config.NodeCall.Length > 0 ? Config.NodeCall : "SYSOP");
 
         foreach (var line in _consoleBbs.Enter())
@@ -2048,8 +1786,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             Sessions.Layer3DataReceived -= OnSessionBytes;
         }
 
-        // The host stops the command server and the session layer, then the
-        // routing and the ports they sit on.
+        // The HF modem is this program's own process or soundcard, so it stops
+        // before the mailbox it serves.
+        await StopArdopAsync();
+
+        // The host stops the mailbox, the command server and the session layer.
         if (_host is not null) await _host.StopSessionsAsync();
 
         // The monitor subscribes to the manager, so it must let go before the
@@ -2396,17 +2137,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     {
         State.StopActivityTimer();
         StopLlm();
-        await StopRmsTelnetAsync();
-        await StopCmsRelayAsync();
         await StopArdopAsync();
         await StopNetServicesAsync();
 
         if (_dx is not null) await _dx.DisposeAsync();
         _dx = null;
 
-        // The host stops the command server and the session layer, then NET/ROM
-        // and the beacons, then the ports: each holds a subscription to the one
-        // below and sends through it.
+        // The host stops the mailbox first, then the command server and the
+        // session layer, then NET/ROM and the beacons, then the ports: each
+        // holds a subscription to the one below and sends through it.
         if (_host is not null)
         {
             await _host.DisposeAsync();

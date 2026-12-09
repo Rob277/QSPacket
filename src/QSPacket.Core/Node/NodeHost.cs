@@ -46,6 +46,9 @@ public sealed class NodeHost : IAsyncDisposable
     /// <summary>The command server that answers stations, once it is running.</summary>
     public NodeCommandServer? Commands { get; private set; }
 
+    /// <summary>The mailbox and Winlink gateway, or null when the node has none.</summary>
+    public MailboxHost? Mailbox { get; private set; }
+
     /// <summary>The periodic beacon sender, or null when it is not running.</summary>
     public BeaconService? Beacons => _beacon;
 
@@ -59,6 +62,13 @@ public sealed class NodeHost : IAsyncDisposable
     /// to greet an inbound station with the node prompt.
     /// </summary>
     public event EventHandler<NetRomCircuitOpenedEventArgs>? CircuitOpened;
+
+    /// <summary>
+    /// Raised after the mailbox starts or stops. The window reads
+    /// <see cref="Mailbox"/> here, because the start happens during
+    /// <see cref="StartAsync"/>, before it can look for itself.
+    /// </summary>
+    public event EventHandler? MailboxChanged;
 
     /// <summary>
     /// Opens every configured port, starts routing over them, and then starts
@@ -227,6 +237,19 @@ public sealed class NodeHost : IAsyncDisposable
         // The mailbox is built on the command server, so it is started here,
         // before any port is attached: a station connecting immediately must
         // find a working mailbox rather than one that is still coming up.
+        if (_options.Mailbox is not null)
+        {
+            var mailbox = new MailboxHost(() => _config(), _options.Mailbox);
+            mailbox.Logged += (_, e) => Log(e.Severity, e.Message);
+
+            Mailbox = mailbox;
+            await mailbox.StartAsync(commands).ConfigureAwait(false);
+            MailboxChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        // The mailbox is built on the command server, so it is started here,
+        // before any port is attached: a station connecting immediately must
+        // find a working mailbox rather than one that is still coming up.
         if (_options.OnSessionsCreated is not null)
             await _options.OnSessionsCreated().ConfigureAwait(false);
 
@@ -272,6 +295,16 @@ public sealed class NodeHost : IAsyncDisposable
     /// </summary>
     public async Task StopSessionsAsync()
     {
+        // The mailbox holds the socket and the relay, and it hands services to
+        // the command server, so it lets go before the server does.
+        if (Mailbox is not null)
+        {
+            var mailbox = Mailbox;
+            await mailbox.StopAsync(Commands).ConfigureAwait(false);
+            Mailbox = null;
+            MailboxChanged?.Invoke(this, EventArgs.Empty);
+        }
+
         var commands = Commands;
         Commands = null;
         if (commands is not null) await commands.DisposeAsync().ConfigureAwait(false);
@@ -365,9 +398,16 @@ public sealed record NodeHostOptions
     public Action<int>? PortAttached { get; init; }
 
     /// <summary>
-    /// Awaited after the command server exists and before any port is
-    /// attached. The application starts the mailbox here, so a station dialling
-    /// the BBS call gets an answer as soon as the port is live.
+    /// Awaited after the mailbox exists and before any port is attached. The
+    /// application starts the chat room and the internet services here, so a
+    /// station connecting immediately finds them ready.
     /// </summary>
     public Func<Task>? OnSessionsCreated { get; init; }
+
+    /// <summary>
+    /// The mailbox and Winlink gateway, or null for a node with no mailbox.
+    /// It starts before any port is attached, so a station dialling the BBS
+    /// call gets an answer as soon as the port is live.
+    /// </summary>
+    public MailboxHostOptions? Mailbox { get; init; }
 }

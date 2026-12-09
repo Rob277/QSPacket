@@ -183,6 +183,154 @@ public class NodeHostTests
     }
 
     /// <summary>
+    /// The mailbox starts with the node and is handed to the command server, so
+    /// a station dialling the BBS call is answered without the window's help.
+    /// </summary>
+    [Fact]
+    public async Task The_mailbox_starts_before_any_port_is_attached()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "qspacket-mailbox-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+
+        try
+        {
+            var config = Config(InternalPort());
+            config.Applications =
+            [
+                new ApplicationConfig { Callsign = "GB7TST-1", Alias = "BBS" },
+            ];
+
+            var runtime = new NodeRuntime();
+            var order = new List<string>();
+
+            var options = new NodeHostOptions
+            {
+                Mailbox = new MailboxHostOptions { DataDirectory = dir },
+                OnSessionsCreated = () =>
+                {
+                    order.Add("mailbox");
+                    return Task.CompletedTask;
+                },
+            };
+
+            await using var host = new NodeHost(runtime, () => config, options);
+            var changes = 0;
+            host.MailboxChanged += (_, _) => changes++;
+
+            await host.StartAsync();
+
+            Assert.NotNull(host.Mailbox);
+            Assert.NotNull(host.Mailbox!.Bbs);
+            Assert.Same(host.Mailbox.Bbs, host.Commands!.Bbs);
+            Assert.Same(host.Mailbox.Forwarding, host.Commands.BbsForwarding);
+            Assert.Equal("running", host.Mailbox.Status);
+            Assert.Equal(0, host.Mailbox.MessageCount);
+            Assert.Equal(1, changes);
+            Assert.Equal(["mailbox"], order);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// The gateway shares the mailbox the BBS uses. With the switch on it is
+    /// reachable through the command server; with it off the node says so and
+    /// leaves the prompt without an RMS service.
+    /// </summary>
+    [Fact]
+    public async Task The_rms_gateway_follows_its_switch()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "qspacket-rms-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+
+        try
+        {
+            var config = Config(InternalPort());
+            config.Applications =
+            [
+                new ApplicationConfig { Callsign = "GB7TST-1", Alias = "BBS" },
+                new ApplicationConfig { Callsign = "GB7TST-10", Alias = "RMS" },
+            ];
+            config.WinlinkRmsEnabled = true;
+
+            var runtime = new NodeRuntime();
+            var options = new NodeHostOptions
+            {
+                Mailbox = new MailboxHostOptions { DataDirectory = dir },
+            };
+
+            await using (var host = new NodeHost(runtime, () => config, options))
+            {
+                await host.StartAsync();
+
+                Assert.NotNull(host.Commands!.Rms);
+                Assert.Same(host.Commands.Rms, host.Mailbox!.Rms);
+                Assert.NotNull(host.Mailbox.Store);
+                Assert.Equal(0, host.Mailbox.Store!.Count);
+            }
+
+            config.WinlinkRmsEnabled = false;
+
+            var second = new NodeRuntime();
+            await using (var host = new NodeHost(second, () => config, options))
+            {
+                await host.StartAsync();
+
+                Assert.Null(host.Commands!.Rms);
+                Assert.NotNull(host.Mailbox!.Bbs);
+            }
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Stopping the node lets go of the mailbox and clears the command server's
+    /// hooks, so a stopped node cannot answer with a dead service.
+    /// </summary>
+    [Fact]
+    public async Task Stopping_the_node_releases_the_mailbox()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "qspacket-stop-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+
+        try
+        {
+            var config = Config(InternalPort());
+            config.Applications =
+            [
+                new ApplicationConfig { Callsign = "GB7TST-1", Alias = "BBS" },
+            ];
+
+            var runtime = new NodeRuntime();
+            var options = new NodeHostOptions
+            {
+                Mailbox = new MailboxHostOptions { DataDirectory = dir },
+            };
+
+            await using var host = new NodeHost(runtime, () => config, options);
+            await host.StartAsync();
+
+            var commands = host.Commands!;
+            await host.StopSessionsAsync();
+
+            Assert.Null(host.Mailbox);
+            Assert.Null(commands.Bbs);
+            Assert.Null(commands.BbsForwarding);
+            Assert.Null(commands.Rms);
+            Assert.True(host.Ports!.IsPortRunning(1));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    /// <summary>
     /// A policy turns licence checking on, and the port hook runs once per
     /// attached port so the application can register its own callsigns.
     /// The mailbox hook runs before that, so a caller finds it ready.
