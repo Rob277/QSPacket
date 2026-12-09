@@ -289,10 +289,14 @@ public sealed partial class NodeStateViewModel : ObservableObject
         return panel;
     }
 
-    public NodeStateViewModel(NodeRuntime runtime, PortManager? ports = null)
+    public NodeStateViewModel(NodeRuntime runtime, PortManager? ports = null, StatusBarViewModel? statusBar = null)
     {
         _runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
         _ports = ports;
+
+        // The window passes its own bar, so the bar it draws is the one fed
+        // here. A test gets a bar of its own without constructing a window.
+        StatusBar = statusBar ?? new StatusBarViewModel();
 
         _runtime.StateChanged += (_, _) => RefreshFromAnyThread();
         if (_ports is not null)
@@ -544,15 +548,11 @@ public sealed partial class NodeStateViewModel : ObservableObject
 
     [ObservableProperty] private string _sessionsText = SessionStrip.NoStations;
 
-    /// <summary>Mail waiting to be forwarded, for the chip. Set by the window.</summary>
-    [ObservableProperty] private int _pendingMail;
-
-    [ObservableProperty] private string _portsChip = "";
-    [ObservableProperty] private bool _portsChipWarning;
-    [ObservableProperty] private string _sessionsChip = "";
-    [ObservableProperty] private string _mailChip = "";
-
-    partial void OnPendingMailChanged(int value) => MailChip = StatusChips.Forwards(value).Text;
+    /// <summary>
+    /// The status bar, which this view model feeds because it already holds
+    /// every count the bar needs. The bar owns its own words.
+    /// </summary>
+    public StatusBarViewModel StatusBar { get; }
 
     /// <summary>
     /// Rebuilds the strip and its durations. Called on the window's one second
@@ -580,20 +580,6 @@ public sealed partial class NodeStateViewModel : ObservableObject
     private string PortIdFor(int portNum) =>
         _config.Ports.FirstOrDefault(p => p.PortNum == portNum)?.Id ?? $"port {portNum}";
 
-    private void ApplyChips()
-    {
-        var ports = StatusChips.Ports(PortsUp, PortsTotal);
-
-        if (PortsChip != ports.Text)
-        {
-            PortsChip = ports.Text;
-            PortsChipWarning = ports.IsWarning;
-        }
-
-        SessionsChip = StatusChips.Sessions(_runtime.Users.Count).Text;
-        MailChip = StatusChips.Forwards(PendingMail).Text;
-    }
-
     /// <summary>True when the parsed configuration has warnings to show.</summary>
     public bool HasWarnings => WarningCount > 0;
 
@@ -606,39 +592,6 @@ public sealed partial class NodeStateViewModel : ObservableObject
     /// actually came up.
     /// </summary>
     public Func<string, string?>? AppStatusProvider { get; set; }
-
-    /// <summary>
-    /// A single-line summary for the status bar.
-    /// <para>
-    /// Omits the identity entirely when no callsign is configured, rather than
-    /// printing an empty slot with dangling separators. On a first run the node
-    /// genuinely has no callsign yet, and the line should say so plainly.
-    /// </para>
-    /// </summary>
-    public string StatusLine
-    {
-        get
-        {
-            var parts = new List<string>();
-
-            if (NodeCall.Length > 0)
-            {
-                parts.Add(NodeAlias.Length > 0 ? $"{NodeCall} ({NodeAlias})" : NodeCall);
-            }
-            else
-            {
-                parts.Add("Not configured");
-            }
-
-            parts.Add($"{PortsUp}/{PortsTotal} ports up");
-            parts.Add($"{NodeCount} nodes");
-            parts.Add($"{LinkCount} links");
-            parts.Add($"{MheardCount} heard");
-            parts.Add($"up {Uptime}");
-
-            return string.Join("  ·  ", parts);
-        }
-    }
 
     // ------------------------------------------------------------------ refresh
 
@@ -659,9 +612,6 @@ public sealed partial class NodeStateViewModel : ObservableObject
 
         ApplyPortRows(BuildPortRows());
         ApplyApps();
-        ApplyChips();
-        OnPropertyChanged(nameof(SessionsChip));
-        OnPropertyChanged(nameof(MailChip));
         Reconcile(Nodes, _runtime.RoutingTable.Nodes
             .OrderByDescending(n => n.Quality)
             .ThenBy(n => n.Callsign, StringComparer.OrdinalIgnoreCase)
@@ -693,6 +643,19 @@ public sealed partial class NodeStateViewModel : ObservableObject
         TotalFramesRx = _runtime.Stats.TotalFramesRx;
         Uptime = FormatUptime(_runtime.Stats.Uptime);
 
+        // Fed here, from the same read, so the bar and the tables cannot
+        // disagree about how many ports are up.
+        StatusBar.Apply(
+            NodeCall,
+            NodeAlias,
+            PortsUp,
+            PortsTotal,
+            NodeCount,
+            LinkCount,
+            MheardCount,
+            Uptime,
+            _runtime.Users.Count);
+
         NodesLastActive = Last(Newest(_runtime.RoutingTable.Nodes
             .SelectMany(n => n.Routes)
             .Select(r => r.LastHeard)));
@@ -701,7 +664,6 @@ public sealed partial class NodeStateViewModel : ObservableObject
         HeardLastActive = Last(Newest(_runtime.Mheard.Entries.Select(m => m.LastHeard)));
         UsersLastActive = Last(Newest(_runtime.Users.Select(u => u.ConnectedAt)));
 
-        OnPropertyChanged(nameof(StatusLine));
         OnPropertyChanged(nameof(PortsSummary));
         OnPropertyChanged(nameof(HasWarnings));
     }

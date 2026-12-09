@@ -172,7 +172,7 @@
                 </Grid.ColumnDefinitions>
 
                 <TextBlock Grid.Column="0"
-                           Text="{Binding State.StatusLine}"
+                           Text="{Binding StatusBar.StatusLine}"
                            Foreground="{DynamicResource MutedBrush}"
                            FontSize="11.5"
                            VerticalAlignment="Center" />
@@ -183,16 +183,16 @@
                     <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                         <Ellipse Width="6" Height="6"
                                  Fill="{DynamicResource WarnBrush}"
-                                 IsVisible="{Binding State.PortsChipWarning}"
+                                 IsVisible="{Binding StatusBar.PortsChipWarning}"
                                  VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding State.PortsChip}"
+                        <TextBlock Text="{Binding StatusBar.PortsChip}"
                                    Foreground="{DynamicResource MutedBrush}"
                                    FontSize="11.5" VerticalAlignment="Center" />
                     </StackPanel>
-                    <TextBlock Text="{Binding State.SessionsChip}"
+                    <TextBlock Text="{Binding StatusBar.SessionsChip}"
                                Foreground="{DynamicResource MutedBrush}"
                                FontSize="11.5" VerticalAlignment="Center" />
-                    <TextBlock Text="{Binding State.MailChip}"
+                    <TextBlock Text="{Binding StatusBar.MailChip}"
                                Foreground="{DynamicResource MutedBrush}"
                                FontSize="11.5" VerticalAlignment="Center" />
                     <TextBlock Text="{Binding StatusMessage}"

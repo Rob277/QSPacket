@@ -52,10 +52,10 @@ public class PortsPanelTests
     {
         var (_, state) = Build();
 
-        Assert.Equal("1 of 2 down", state.PortsChip);
-        Assert.True(state.PortsChipWarning);
-        Assert.Equal("no stations", state.SessionsChip);
-        Assert.Equal("no mail waiting", state.MailChip);
+        Assert.Equal("1 of 2 down", state.StatusBar.PortsChip);
+        Assert.True(state.StatusBar.PortsChipWarning);
+        Assert.Equal("no stations", state.StatusBar.SessionsChip);
+        Assert.Equal("no mail waiting", state.StatusBar.MailChip);
     }
 
     [Fact]
@@ -63,9 +63,9 @@ public class PortsPanelTests
     {
         var (_, state) = Build();
 
-        state.PendingMail = 2;
+        state.StatusBar.PendingMail = 2;
 
-        Assert.Equal("2 messages waiting", state.MailChip);
+        Assert.Equal("2 messages waiting", state.StatusBar.MailChip);
     }
 
     [Fact]

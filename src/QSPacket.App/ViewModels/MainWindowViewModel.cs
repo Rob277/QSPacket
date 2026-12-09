@@ -56,7 +56,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
     public MainWindowViewModel()
     {
-        State = new NodeStateViewModel(_runtime);
+        StatusBar = new StatusBarViewModel();
+        State = new NodeStateViewModel(_runtime, statusBar: StatusBar);
         State.SetVisibleTable(SelectedTableIndex);
         State.AppStatusProvider = ApplicationStatus;
         Monitor = new TrafficMonitorViewModel(PortIdFor);
@@ -99,6 +100,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     // ------------------------------------------------------------------ bindings
 
     public NodeStateViewModel State { get; }
+
+    /// <summary>The status bar's own subject: chips and the one-line summary.</summary>
+    public StatusBarViewModel StatusBar { get; }
 
     /// <summary>
     /// The all-ports frame trace shown in place of a table when its bar is open.
@@ -1523,7 +1527,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         // Per-port rates and the session durations ride on the same tick: both
         // are readings of now, and neither belongs on a faster timer.
         SamplePortRates();
-        State.PendingMail = Mailbox?.Store?.PendingForward.Count ?? 0;
+        StatusBar.PendingMail = Mailbox?.Store?.PendingForward.Count ?? 0;
         State.TickSessions(DateTimeOffset.Now);
 
         // Faults are built first, because the tile counts the rows on screen.
