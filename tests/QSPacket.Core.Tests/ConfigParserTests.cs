@@ -66,6 +66,39 @@ public class ConfigParserTests
             reloaded.ForwardPeers.Select(p => (p.Callsign, p.ForwardPersonalMail, p.PortNum)));
     }
 
+    /// <summary>
+    /// The forwarding interval has to survive the file, or a sysop's setting is
+    /// lost on the next save. It is what makes the node forward by itself; 0
+    /// leaves forwarding to the FWD command.
+    /// </summary>
+    [Fact]
+    public void TheForwardingInterval_RoundTripsThroughTheFile()
+    {
+        var config = _parser.Parse("""
+            NODECALL=GB7TST-7
+            FORWARDINTERVAL=15
+            """);
+
+        Assert.Equal(15, config.ForwardIntervalMinutes);
+        Assert.Contains("FORWARDINTERVAL=15", _parser.Serialize(config));
+
+        var reloaded = _parser.Parse(_parser.Serialize(config));
+
+        Assert.Equal(15, reloaded.ForwardIntervalMinutes);
+    }
+
+    [Fact]
+    public void AnOutOfRangeForwardingInterval_IsRefused()
+    {
+        var config = _parser.Parse("""
+            NODECALL=GB7TST-7
+            FORWARDINTERVAL=99999
+            """);
+
+        Assert.Equal(0, config.ForwardIntervalMinutes);
+        Assert.Contains(config.Diagnostics, d => d.Message.Contains("FORWARDINTERVAL"));
+    }
+
     [Fact]
     public void AForwardPeerListedTwice_IsWarnedAboutAndKeptOnce()
     {

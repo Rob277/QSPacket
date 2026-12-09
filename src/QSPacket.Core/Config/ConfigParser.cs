@@ -257,6 +257,24 @@ public sealed class ConfigParser
                 });
             },
 
+            // How often the node forwards by itself. Zero keeps forwarding to
+            // the FWD command, which is the default: nothing moves without a
+            // sysop asking for it.
+            ["FORWARDINTERVAL"] = (c, v, line) =>
+            {
+                if (int.TryParse(v, out int minutes) && minutes is >= 0 and <= 1440)
+                {
+                    c.ForwardIntervalMinutes = minutes;
+                }
+                else
+                {
+                    c.Diagnostics.Add(new ConfigDiagnostic(
+                        DiagnosticSeverity.Warning,
+                        $"Invalid FORWARDINTERVAL: {v}. Use minutes between 0 (off) and 1440.",
+                        line, v));
+                }
+            },
+
             ["NETROMONHF"] = (c, v, _) => c.NetRomOnHfEnabled = ParseBool(v),
             ["INP3"] = (c, v, _) => c.Inp3Enabled = ParseBool(v),
             ["NODESINTERVAL"] = (c, v, line) =>
@@ -886,6 +904,7 @@ public sealed class ConfigParser
         sb.Append($"CMSHOST={config.CmsHost}").Append(nl);
         sb.Append($"CMSPORT={config.CmsPort}").Append(nl);
         sb.Append($"CMSPOLL={config.CmsPollMinutes}").Append(nl);
+        sb.Append($"FORWARDINTERVAL={config.ForwardIntervalMinutes}").Append(nl);
         if (config.RmsTelnetPort > 0)
         {
             sb.Append($"RMSTELNETPORT={config.RmsTelnetPort}").Append(nl);
@@ -1074,6 +1093,7 @@ public sealed class ConfigParser
         Consider("CMSHOST", config.CmsHost, "cms.winlink.org");
         Consider("CMSPORT", config.CmsPort.ToString(CultureInfo.InvariantCulture), "8772");
         Consider("CMSPOLL", config.CmsPollMinutes.ToString(CultureInfo.InvariantCulture), "0");
+        Consider("FORWARDINTERVAL", config.ForwardIntervalMinutes.ToString(CultureInfo.InvariantCulture), "0");
         ConsiderBool("DXCLUSTER", config.DxClusterEnabled);
         ConsiderBool("NODEMAP", config.NodeMapEnabled);
         ConsiderBool("SNMP", config.SnmpEnabled);
@@ -1195,6 +1215,7 @@ public sealed class ConfigParser
         "CMSHOST" => c.CmsHost,
         "CMSPORT" => c.CmsPort.ToString(CultureInfo.InvariantCulture),
         "CMSPOLL" => c.CmsPollMinutes.ToString(CultureInfo.InvariantCulture),
+        "FORWARDINTERVAL" => c.ForwardIntervalMinutes.ToString(CultureInfo.InvariantCulture),
         "RMSTELNETPORT" => c.RmsTelnetPort.ToString(CultureInfo.InvariantCulture),
         "RMSTELNETBIND" => c.RmsTelnetBind,
         "RMSTELNETPASSWORD" => c.RmsTelnetPassword,
@@ -1538,6 +1559,13 @@ public sealed class ConfigParser
                     "AXUDP listens on and dials the same UDP port at each end; 10093 is the usual one.",
                     0, null));
             }
+        }
+
+        if (config.ForwardIntervalMinutes is < 0 or > 1440)
+        {
+            config.Diagnostics.Add(new ConfigDiagnostic(
+                DiagnosticSeverity.Error,
+                "FORWARDINTERVAL must be between 0 (off) and 1440 minutes."));
         }
 
         // The CMS relay is the only part of the gateway that makes an internet

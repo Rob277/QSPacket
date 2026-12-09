@@ -119,6 +119,31 @@ public class ApplicationSettingsTests
         Assert.Equal("GB7ABC", main.Config.ForwardPeers[0].Callsign);
     }
 
+    /// <summary>
+    /// The forwarding interval is set where the peers are, because the two are
+    /// one idea: who the node forwards to, and whether it does so on its own.
+    /// Without this field the timer never starts, so the node forwards only
+    /// when a sysop types FWD.
+    /// </summary>
+    [Fact]
+    public async Task TheForwardingIntervalIsSetInTheMailboxTab()
+    {
+        var (window, main) = Open();
+        var bbs = Assert.IsType<BbsSettings>(Tab(window, "BBS").Settings);
+        Tab(window, "BBS").IsOn = true;
+
+        bbs.ForwardInterval = "20";
+        window.Apply();
+        await main.SaveConfigAsync();
+
+        Assert.Equal(20, main.Config.ForwardIntervalMinutes);
+
+        // An interval out of range is refused rather than written as junk.
+        bbs.ForwardInterval = "99999";
+        window.Apply();
+        Assert.Equal(0, main.Config.ForwardIntervalMinutes);
+    }
+
     [Fact]
     public async Task TheInfoPageIsWrittenBesideTheConfigAndRemovedWhenCleared()
     {

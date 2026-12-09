@@ -181,6 +181,16 @@
                                         <!--   BBS / NETLOG: the node's mailbox, shared   -->
                                         <DataTemplate x:DataType="vm:BbsSettings">
                                             <StackPanel Spacing="10">
+                                                <TextBlock Text="Automatic forwarding"
+                                                           FontSize="12" FontWeight="SemiBold" />
+                                                <TextBox Text="{Binding ForwardInterval, Mode=TwoWay}"
+                                                         MaxWidth="100" HorizontalAlignment="Left"
+                                                         Watermark="0 (off)" />
+                                                <TextBlock Classes="hint"
+                                                           Text="Minutes between automatic forwarding runs to the peers below. 0 forwards only when a sysop types FWD." />
+
+                                                <Separator />
+
                                                 <TextBlock Text="Forwarding peers"
                                                            FontSize="12" FontWeight="SemiBold" />
 

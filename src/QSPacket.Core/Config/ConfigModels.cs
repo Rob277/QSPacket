@@ -555,7 +555,9 @@ public sealed class QspacketConfig
 
     /// <summary>
     /// Interval between automatic FBB forwarding sessions, in minutes. Zero
-    /// disables automatic forwarding.
+    /// disables automatic forwarding, which leaves the FWD command as the only
+    /// way mail moves. Set in the mailbox tab of Applications, or as
+    /// FORWARDINTERVAL in the file.
     /// </summary>
     public int ForwardIntervalMinutes { get; set; }
 

@@ -74,6 +74,12 @@ public sealed partial class BbsSettings : ApplicationSettings
 
     [ObservableProperty] private int _newPeerPort;
 
+    /// <summary>
+    /// Minutes between automatic forwarding runs, as typed. Empty or 0 means
+    /// the node forwards only when a sysop types FWD.
+    /// </summary>
+    [ObservableProperty] private string _forwardInterval = "0";
+
     /// <summary>Ports a peer can be pinned to, 0 meaning whichever is best.</summary>
     public ObservableCollection<PortChoice> Ports { get; } = [];
 
@@ -87,9 +93,21 @@ public sealed partial class BbsSettings : ApplicationSettings
         if (!_choosingPort && value is not null) NewPeerPort = value.PortNum;
     }
 
-    public override string Summary => Peers.Count == 0
-        ? "No forwarding peers"
-        : $"{Peers.Count} forwarding peer{(Peers.Count == 1 ? "" : "s")}";
+    public override string Summary
+    {
+        get
+        {
+            // The mailbox's job is to move mail, so the tab says both halves:
+            // who it forwards to, and whether it does so on its own.
+            string schedule = int.TryParse(ForwardInterval.Trim(), out int minutes) && minutes > 0
+                ? $"every {minutes} min"
+                : "manual only";
+
+            return Peers.Count == 0
+                ? $"No forwarding peers; {schedule}"
+                : $"{Peers.Count} forwarding peer{(Peers.Count == 1 ? "" : "s")}; {schedule}";
+        }
+    }
 
     public override void Bind(QspacketConfig config)
     {
@@ -97,11 +115,22 @@ public sealed partial class BbsSettings : ApplicationSettings
         foreach (var peer in config.ForwardPeers)
             Peers.Add(new ForwardPeerRow { Callsign = peer.Callsign, ForwardPersonal = peer.ForwardPersonalMail, PortNum = peer.PortNum });
 
+        ForwardInterval = config.ForwardIntervalMinutes > 0
+            ? config.ForwardIntervalMinutes.ToString()
+            : "0";
+
         BuildPortChoices(config);
     }
 
     public override void Apply(QspacketConfig config)
     {
+        // An interval out of range is refused rather than written as junk, the
+        // same way the CMS poll interval is.
+        config.ForwardIntervalMinutes =
+            int.TryParse(ForwardInterval.Trim(), out int interval) && interval is >= 0 and <= 1440
+                ? interval
+                : 0;
+
         config.ForwardPeers.Clear();
 
         foreach (var row in Peers)
