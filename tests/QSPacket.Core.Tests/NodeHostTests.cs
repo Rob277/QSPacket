@@ -143,6 +143,23 @@ public class NodeHostTests
     }
 
     /// <summary>
+    /// The RF commands read routing through the command server. The host gives
+    /// it the running NET/ROM service, or a NODES table at the prompt would
+    /// look empty on a node that is routing.
+    /// </summary>
+    [Fact]
+    public async Task The_command_server_can_see_routing()
+    {
+        var runtime = new NodeRuntime();
+        await using var host = new NodeHost(runtime, () => Config(InternalPort()));
+
+        await host.StartAsync();
+
+        Assert.NotNull(host.NetRom);
+        Assert.Same(host.NetRom, host.Commands!.NetRom);
+    }
+
+    /// <summary>
     /// With no policy every station is admitted, and the node says so instead
     /// of looking licence-checked. Nothing is attached, because there is no
     /// database to check against.

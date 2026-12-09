@@ -203,6 +203,9 @@ public sealed class NodeHost : IAsyncDisposable
         var commands = new NodeCommandServer(_runtime, sessions, () => _config())
         {
             SaveConfig = _options.SaveConfig,
+            // Routing is already running when the command server is built, so
+            // the RF commands report the live table instead of an empty one.
+            NetRom = NetRom,
             Llm = _options.Llm?.Invoke(),
             InfoText = _options.InfoText,
             LicenseLookup = _options.LicenseLookup,
