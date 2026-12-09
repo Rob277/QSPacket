@@ -193,6 +193,14 @@ public sealed class ConfigParser
             },
             ["SNMPBIND"] = (c, v, _) => c.SnmpBind = v.Trim(),
             ["SNMPCOMMUNITY"] = (c, v, _) => c.SnmpCommunity = v.Trim(),
+            ["WEBPORT"] = (c, v, line) =>
+            {
+                if (int.TryParse(v, out int webPort) && webPort is >= 0 and <= 65535) c.WebStatusPort = webPort;
+                else c.Diagnostics.Add(new ConfigDiagnostic(
+                    DiagnosticSeverity.Warning, $"Invalid WEBPORT: {v}", line, v));
+            },
+            ["WEBBIND"] = (c, v, _) => c.WebStatusBind = v.Trim(),
+            ["WEBTOKEN"] = (c, v, _) => c.WebStatusToken = v.Trim(),
             ["AXIPUDP"] = (c, v, _) => c.AxipUdpEnabled = ParseBool(v),
             ["TELNET"] = (c, v, _) => c.TelnetEnabled = ParseBool(v),
             ["TELNETPORT"] = (c, v, line) =>
@@ -1052,6 +1060,9 @@ public sealed class ConfigParser
         sb.Append($"SNMPPORT={config.SnmpPort}").Append(nl);
         sb.Append($"SNMPBIND={config.SnmpBind}").Append(nl);
         sb.Append($"SNMPCOMMUNITY={config.SnmpCommunity}").Append(nl);
+        sb.Append($"WEBPORT={config.WebStatusPort}").Append(nl);
+        sb.Append($"WEBBIND={config.WebStatusBind}").Append(nl);
+        sb.Append($"WEBTOKEN={config.WebStatusToken}").Append(nl);
         sb.Append($"AXIPUDP={Bool(config.AxipUdpEnabled)}").Append(nl);
         sb.Append($"TELNET={Bool(config.TelnetEnabled)}").Append(nl);
         sb.Append($"TELNETPORT={config.TelnetPort}").Append(nl);

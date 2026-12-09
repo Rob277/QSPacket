@@ -143,6 +143,11 @@ public static class ConfigNotes
             "the SNMP agent",
             "It answers counter reads to anyone with the community string.");
 
+        AddExposure(notes, "web-status-exposed", config.WebStatusPort > 0, config.WebStatusBind,
+            config.WebStatusPort,
+            "the status page",
+            "It is read-only, but it names the ports and the stations heard, and it asks for a token.");
+
         AddExposure(notes, "rms-telnet-exposed", config.WinlinkRmsEnabled, config.RmsTelnetBind,
             config.RmsTelnetPort,
             "the Winlink telnet port",

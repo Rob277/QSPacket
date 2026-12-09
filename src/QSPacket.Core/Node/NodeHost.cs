@@ -41,6 +41,7 @@ public sealed class NodeHost : IAsyncDisposable
     private AprsBridge? _aprsBridge;
     private NodeMapReporter? _nodeMap;
     private SnmpAgent? _snmp;
+    private WebStatusServer? _webStatus;
     private HfGatewayHost? _hfGateway;
     private CancellationTokenSource? _forwardTimer;
     private Task? _forwardLoop;
@@ -109,6 +110,9 @@ public sealed class NodeHost : IAsyncDisposable
 
     /// <summary>The SNMP agent, or null when it is off.</summary>
     public SnmpAgent? Snmp => _snmp;
+
+    /// <summary>The read-only status page, or null when it is off.</summary>
+    public WebStatusServer? WebStatus => _webStatus;
 
     /// <summary>The assistant, or null when it is off or has no model.</summary>
     public LlmCommandService? Llm => _llmService;
@@ -1045,7 +1049,8 @@ public sealed class NodeHost : IAsyncDisposable
         {
             Log(DiagnosticSeverity.Warning,
                 "Safe mode: the last run did not stop cleanly, so the telnet console, SNMP agent, " +
-                "APRS-IS and node map are off for this run. Reload the configuration to start them again.");
+                "status page, APRS-IS and node map are off for this run. Reload the configuration " +
+                "to start them again.");
             return;
         }
 
@@ -1053,6 +1058,7 @@ public sealed class NodeHost : IAsyncDisposable
         StartAprsGateway();
         StartNodeMap();
         StartSnmp();
+        StartWebStatus();
     }
 
     /// <summary>Turns a configured bind address into the one the listeners use.</summary>
@@ -1273,6 +1279,123 @@ public sealed class NodeHost : IAsyncDisposable
         }
     }
 
+    private void StartWebStatus()
+    {
+        QspacketConfig config = _config();
+        if (config.WebStatusPort <= 0) return;
+
+        IPAddress bind = NetBind(config.WebStatusBind);
+
+        try
+        {
+            _webStatus = new WebStatusServer(
+                bind, config.WebStatusPort,
+                () => BuildWebSnapshot(),
+                config.WebStatusToken,
+                log: message => Log(DiagnosticSeverity.Info, $"Status page: {message}"));
+
+            _webStatus.Start();
+
+            Log(DiagnosticSeverity.Info,
+                $"Status page on {bind}:{_webStatus.Port}, read-only. " +
+                (_webStatus.RequiresToken
+                    ? "A token is needed to read it."
+                    : "Loopback only, so this computer can read it."));
+
+            WarnIfExposed("Status page", bind, _webStatus.Port,
+                "It names the ports and the stations heard. A token is needed to read it.");
+        }
+        catch (Exception ex)
+            when (ex is InvalidOperationException or SocketException or ArgumentException)
+        {
+            _webStatus = null;
+            Log(DiagnosticSeverity.Error,
+                $"Status page could not start on {config.WebStatusBind}:{config.WebStatusPort}: " +
+                ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// What the status page shows. Counts and state only, gathered here rather
+    /// than handing the page the node, so the page cannot reach a message, a
+    /// password or a user note even by mistake.
+    /// </summary>
+    private WebStatusSnapshot BuildWebSnapshot()
+    {
+        QspacketConfig config = _config();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+
+        StatisticsDay? today = Statistics?.Days
+            .FirstOrDefault(day => day.Date == StatisticsStore.DateKey(now));
+
+        var ports = _runtime.Ports
+            .OrderBy(port => port.PortNum)
+            .Select(port => new WebStatusPort(
+                port.PortNum,
+                OneLine(port.Id, "port " + port.PortNum),
+                port.IsActive,
+                port.IsActive ? "up" : OneLine(port.StatusMessage, "down"),
+                port.FramesTx,
+                port.FramesRx,
+                port.FramesBad))
+            .ToList();
+
+        var heard = _runtime.Mheard.Entries
+            .OrderByDescending(entry => entry.LastHeard)
+            .Take(20)
+            .Select(entry => new WebStatusHeard(
+                OneLine(entry.Call, "unknown"), entry.Port, Age(entry.LastHeard, now)))
+            .ToList();
+
+        return new WebStatusSnapshot(
+            OneLine(config.NodeCall.Trim().ToUpperInvariant(), "no callsign"),
+            config.NodeAlias.Trim().ToUpperInvariant(),
+            config.Locator.Trim().ToUpperInvariant(),
+            Duration(now - _runtime.Stats.StartedAt),
+            ports,
+            heard,
+            Mailbox?.MessageCount ?? 0,
+            Mailbox?.Store?.PendingForward.Count ?? 0,
+            StatisticsStore.DateKey(now),
+            today?.FramesTx ?? 0,
+            today?.FramesRx ?? 0,
+            today?.StationsSeen ?? 0,
+            today?.ConnectsAccepted ?? 0,
+            today?.ConnectsRefused ?? 0,
+            (today?.MessagesLeft ?? 0) + (today?.MessagesSent ?? 0),
+            today?.ForwardsOk ?? 0,
+            today?.ForwardsFailed ?? 0);
+    }
+
+    /// <summary>A length of time a person reads: "3 d 4 h", "12 min", "8 s".</summary>
+    private static string Duration(TimeSpan span)
+    {
+        if (span < TimeSpan.Zero) span = TimeSpan.Zero;
+
+        if (span.TotalDays >= 1) return $"{(int)span.TotalDays} d {span.Hours} h";
+        if (span.TotalHours >= 1) return $"{(int)span.TotalHours} h {span.Minutes} min";
+        if (span.TotalMinutes >= 1) return $"{(int)span.TotalMinutes} min";
+        return $"{(int)span.TotalSeconds} s";
+    }
+
+    /// <summary>"just now", "5 min ago", "3 h ago", "2 d ago".</summary>
+    private static string Age(DateTimeOffset when, DateTimeOffset now)
+    {
+        TimeSpan span = now - when;
+
+        if (span < TimeSpan.FromMinutes(1)) return "just now";
+        if (span < TimeSpan.FromHours(1)) return $"{(int)span.TotalMinutes} min ago";
+        if (span < TimeSpan.FromDays(1)) return $"{(int)span.TotalHours} h ago";
+        return $"{(int)span.TotalDays} d ago";
+    }
+
+    /// <summary>Text a stranger may read: one line, never blank.</summary>
+    private static string OneLine(string? text, string fallback)
+    {
+        string value = (text ?? "").Replace('\r', ' ').Replace('\n', ' ').Trim();
+        return value.Length == 0 ? fallback : value;
+    }
+
     private async Task StopNetServicesAsync()
     {
         if (_aprsBridge is not null)
@@ -1307,6 +1430,13 @@ public sealed class NodeHost : IAsyncDisposable
             var agent = _snmp;
             _snmp = null;
             try { await agent.DisposeAsync().ConfigureAwait(false); } catch { /* stopped already */ }
+        }
+
+        if (_webStatus is not null)
+        {
+            var page = _webStatus;
+            _webStatus = null;
+            try { await page.DisposeAsync().ConfigureAwait(false); } catch { /* stopped already */ }
         }
     }
 

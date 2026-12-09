@@ -504,6 +504,24 @@ public sealed class QspacketConfig
     /// </summary>
     public string SnmpCommunity { get; set; } = "public";
 
+    // --------------------------------------------------- web status page
+
+    /// <summary>
+    /// Port for the read-only status page. Zero, the default, means no
+    /// listener at all: a node that was never asked for a web page has nothing
+    /// open, which is the only safe default for something a stranger can read.
+    /// </summary>
+    public int WebStatusPort { get; set; }
+
+    /// <summary>Address the status page binds to. Loopback by default.</summary>
+    public string WebStatusBind { get; set; } = "127.0.0.1";
+
+    /// <summary>
+    /// Token a caller must send. Required before a bind outside loopback will
+    /// start, because a page that lists the stations is a map of who is about.
+    /// </summary>
+    public string WebStatusToken { get; set; } = "";
+
     // ------------------------------------------------------ NET/ROM behaviour
 
     /// <summary>
