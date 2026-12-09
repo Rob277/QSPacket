@@ -1,0 +1,290 @@
+# QSPacket: work plan
+
+Built 9 December 2026 from five independent reviews (Claude, Perplexity, Gemini, Grok, GPT).
+Every item was checked against the code before it was kept here. Work that was already
+finished is left out, and listed at the end for reference.
+
+## How to use this plan
+
+- One chunk is one working session. Do not start a chunk before the one above it is done,
+  unless the chunk says it is independent.
+- Each chunk ends with a green build and green tests, and its own commit.
+- Do not invent behaviour to satisfy a chunk. If a chunk cannot be finished (no radio, no
+  second BBS, no hardware), stop and say what is missing.
+- Keep `QSPacket.Core` free of Avalonia. Keep RF text ASCII.
+- When a chunk changes a setting, a menu or a window, update `README.md` in the same chunk.
+
+Test gate for every chunk:
+
+```
+dotnet build QSPacket.sln -c Release --nologo
+dotnet test tests/QSPacket.Core.Tests/QSPacket.Core.Tests.csproj -c Release --no-build
+dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-build
+```
+
+## Progress
+
+| Milestone | Chunks | State |
+|---|---|---|
+| M1 Correctness | 1–3 | not started |
+| M2 Safety and reliability | 4–7 | not started |
+| M3 Themes and Setup | 8–12 | not started |
+| M4 Visibility | 13–16 | not started |
+| M5 Console and shell | 17–20 | not started |
+| M6 Mail and forwarding | 21–25 | not started |
+| M7 Bigger views | 26–29 | not started |
+| M8 Code health | 30–33 | not started |
+| M9 On-air validation | 34 | needs a radio |
+| M10 Packaging and docs | 35–36 | not started |
+
+---
+
+## M1 — Correctness (do this first)
+
+### Chunk 1. Settings that survive a restart [S]
+Three settings show in Setup but never reach the file: `SysopPassword`, `ConnectText`,
+`IdleTimeoutMinutes`.
+- Add a directive name, a parser handler, `GetGlobalValue`, `AppendNewGlobals` and the
+  canonical writer for each.
+- `ConnectText` is multiline: choose an escaped one-line form and document it.
+- Tests: parse, edit in place, append when missing, preserve unknown lines, Setup → Save →
+  Reload.
+
+### Chunk 2. BBS bookkeeping [S]
+- Save the user store when a returning caller enters (`BbsService.Enter`), not only on a
+  profile change.
+- A corrupt `bbs-users.json` must be kept, copied aside, and reported, like the message
+  store already does. Never overwrite it with an empty list.
+- Tests: visit count and last-seen survive a reload; a corrupt file is reported and left
+  on disk.
+
+### Chunk 3. Runtime health feed [M]
+- A `RuntimeEvent` record: time, severity, category, source, message, and an optional
+  port, call or peer.
+- The node writes port faults, forwarding results, service stops and restarts to it.
+- Show it as a second list beside the config Warnings, with severity filter. Keep the two
+  apart: a config warning is not a fault.
+- Tests: a port fault reaches the feed; the list keeps the newest first.
+
+---
+
+## M2 — Safety and reliability
+
+### Chunk 4. Access hardening [M]
+- Rate-limit connects and failed `PASSWORD` attempts, mainly on the telnet console.
+- Name every listener that is open beyond loopback at run time, in the console and in the
+  health feed (chunk 3).
+- Assistant guard rails: an allowlist of commands it may run, read-only by default for
+  lookups, a timeout per request, and a rate limit.
+
+### Chunk 5. BBS accounts [L]
+- Optional BBS password per user, and a sysop password that works.
+- Passwords are hashed with a slow hash, never echoed, never logged, and left out of
+  backup dumps and diagnostics.
+- Say in the docs what a call sign proves and what it does not.
+
+### Chunk 6. Supervision [M]
+- The ARDOP modem gets the watchdog that Dire Wolf has: limited retries, the reason, a
+  restart count on screen.
+- Safe mode: after a crash, offer a start with all internet bridges off.
+- When an outside service is down, RF work carries on and the UI says "offline".
+
+### Chunk 7. Config safety [M]
+- A time-stamped copy of the config before every save, keeping the last ten.
+- A diff of changed lines before Reload, with a way to cancel.
+- Per-port export and import of the port block only.
+
+---
+
+## M3 — Themes and Setup
+
+### Chunk 8. Theme coverage [M]
+- Move the last hard-coded colours into resources (18 in `NodeTheme.axaml`, plus a few in
+  `MainWindow.axaml`). Check every surface on all four presets.
+- A contrast pass on warning, muted and disabled text.
+
+### Chunk 9. Night theme [S]
+- A red-on-black and a high-contrast "shack" theme, once chunk 8 lands.
+
+### Chunk 10. Setup navigation [M]
+- Search box that finds a setting by label or directive name.
+- Split Network into radio, APRS, Winlink, internet services and diagnostics sections.
+- Basic and Advanced modes. Show effective values and defaults.
+
+### Chunk 11. Setup validation and tests [M]
+- Inline checks beside the field: call format, locator, port and TCP/UDP collisions,
+  missing Dire Wolf binary.
+- Test buttons: open the port, KISS without RF, open the audio device, `CMSTEST` login.
+  PTT only behind a clear warning.
+- A pre-save summary of changed settings and which services will restart.
+
+### Chunk 12. First run [M]
+- Presets such as "single VHF port + BBS".
+- Import an existing `bpq32.cfg` through the parser, with a preview of what will change.
+- A config notes banner on the main window for warnings that stay until dismissed.
+
+---
+
+## M4 — Visibility
+
+### Chunk 13. Dashboard and activity [L]
+- A dashboard tab: ports up/total, sessions, nodes and routes, mail held and pending,
+  traffic rate, RMS and ARDOP state, unresolved faults.
+- The health feed (chunk 3) shown as a recent-activity list.
+
+### Chunk 14. Ports and sessions [M]
+- A sessions strip: call, application, port, duration.
+- Port rows become actionable: restart, last error, open the traffic filter.
+- Port diagnostics: down reason, last TX/RX, rates over a window, KISS/TCP/serial state,
+  audio device, PTT errors, Dire Wolf exit code and last stderr.
+- Status bar chips: port state, session count, pending forwards, bridge states.
+
+### Chunk 15. Traffic monitor [M]
+- Filters: port, TX/RX, call, frame type, PID. Search.
+- Select a frame to see decoded fields: source, destination, via path, control, PID, full
+  info field, hex toggle.
+- Export the visible trace to text and to pcap.
+
+### Chunk 16. Tables [M]
+- Sort, filter, call search, clear empty states.
+- Context actions: connect, probe, licence lookup, send mail.
+- Licence name and class in the tooltip.
+- MHeard: sort by recency, signal and age.
+- Copy and export selected rows.
+- A station view: one call sign, its heard history, routes and mail.
+
+---
+
+## M5 — Console and shell
+
+### Chunk 17. Console [M]
+- History search, not only up and down.
+- Find in the console.
+- Clickable callsigns and ports.
+- A pause-scroll toggle.
+- Say plainly whether typing goes to the local console or a station tab.
+
+### Chunk 18. Tabs [S]
+- Tab header colour by connection state.
+- Close button on session tabs, with a confirm for a live session.
+- A header inside a session tab: remote call and application.
+
+### Chunk 19. Shell [M]
+- Collapsible left and right panels, remembered widths, focus-console mode.
+- Ctrl+K command palette covering screens and node commands.
+- A text-scale setting.
+
+### Chunk 20. Log and notices [M]
+- Log viewer window with severity and category filters, reading `qspacket.log`.
+- Add port stats and the recent monitor trace to the diagnostics file.
+- Optional toast, tray badge or sound for new mail, inbound connect, port down, forward
+  failure. Tray icon and minimise to tray.
+
+---
+
+## M6 — Mail and forwarding
+
+### Chunk 21. Forwarding view [L]
+- A queue per peer: pending, next attempt, retry state, last error, why a message waits,
+  sent and received counts, a transcript.
+
+### Chunk 22. Forwarding controls [M]
+- Forward now, retry, hold, priority.
+- Bounded backoff, a maximum retry count, one session per peer at a time.
+- Per-peer schedule and window editor.
+
+### Chunk 23. Mail search and housekeeping [M]
+- Search the mailbox by call, subject and text.
+- Message expiry, with a bulletin area manager.
+
+### Chunk 24. User directory [M]
+- Search, edit a profile, first and last seen, visits, notes, block or rate-limit, message
+  limits. Per-user preferences.
+
+### Chunk 25. White Pages [M]
+- A directory that stations can read on air, built from the user store.
+
+---
+
+## M7 — Bigger views
+
+### Chunk 26. NET/ROM topology [L]
+- Local node and neighbours, next hops, quality, INP3 times, route changes and expiry.
+- Filter by port and minimum quality.
+
+### Chunk 27. Map [M]
+- Heard stations, neighbours and APRS positions, using the existing locator code.
+
+### Chunk 28. Statistics [M]
+- A small bounded file, with a retention setting: frames per port per day, unique stations,
+  connects and refusals, message volume, forwarding success, uptime.
+
+### Chunk 29. Web status page [L]
+- A read-only page with ports, MHeard and mail counts, off by default and loopback only
+  unless the sysop says otherwise.
+
+---
+
+## M8 — Code health
+
+### Chunk 30. Split `MainWindowViewModel` [L]
+- Dashboard, console, tables and status bar view models, with a thin shell.
+- No behaviour change. Tests stay green.
+
+### Chunk 31. Split `NodeCommandServer` [L]
+- One class per command group, following `NodeCommandServer.Apps.cs`.
+
+### Chunk 32. Split `ConfigParser` [M]
+- By directive area, with the round-trip tests kept green.
+
+### Chunk 33. Tests and CI [M]
+- Fault injection: YAPP link drop, route aging, forwarding under loss.
+- Headless smoke test of the main window using `HeadlessApp`.
+- CI matrix: Windows and Linux, publish smoke test per RID. Keep the results of a failed
+  run (done) and add a short summary to the job output.
+
+---
+
+## M9 — On-air validation (needs hardware)
+
+### Chunk 34. Validation matrix [L]
+Two real nodes on AX.25; NET/ROM discovery and expiry; BBS send, read and kill across a
+restart; FBB forward to another implementation; YAPP both ways; two ports at once;
+Dire Wolf audio and PTT; ARDOP against Pat; APRS-IS loop suppression; recovery after a
+TNC, modem or network loss; persistence after a restart.
+
+**This chunk cannot be done here.** Record results in this file as they are done.
+
+---
+
+## M10 — Packaging and docs
+
+### Chunk 35. Docs truth pass [S]
+- Spec: remove "Not yet built: outbound NET/ROM connects".
+- README: remove "Completed Tasks (Task 4-6)"; fix `KH` (own vs any); fix "Setup →
+  Assistant" for the Dire Wolf path; refresh "What it doesn't do yet" and the test counts.
+- State that Windows and macOS have no installer.
+- Add a command reference generated from the command server.
+
+### Chunk 36. Packaging [M]
+- `/usr/bin/qspacket` entry in the `.deb`.
+- Windows installer, and a macOS bundle if wanted.
+- CI pre-releases with built packages, and screenshots in the README.
+- Callsign database auto-update with a last-updated stamp.
+
+---
+
+## Optional, low priority
+
+- Soft-modem waterfall or spectrum from the M0LTE FFT code.
+- Detachable session windows.
+- Optional SQL or history store for long-lived nodes.
+
+## Already done, kept here so no one repeats it
+
+Console and monitor virtualised with colour; append cost; keyboard shortcuts, lamp shape
+and screen reader names; minimum window size; awaited shutdown with confirm; assistant
+confirmation bar; rotating log; mailbox window; backup and restore; password redaction and
+diagnostics file; ARDOP "Windows only" note; Dire Wolf restart counter; `NodeHost` in Core;
+licence lookups off the UI thread; forwarding start bug; `FORWARDINTERVAL` and
+`DIREWOLFPATH` mapping; `.gitattributes`; CI hang timeout and results artifact.
