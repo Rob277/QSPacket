@@ -7,10 +7,10 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `506d494`.
-- **Tests:** 1282 Core, 412 App, all passing.
-- **Next chunk:** 26 (NET/ROM topology). Milestone M7.
-- **State:** M1-M6 done. M7 starts at chunk 26.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `2fb7bae`.
+- **Tests:** 1298 Core, 417 App, all passing.
+- **Next chunk:** 27 (map). Milestone M7.
+- **State:** M1-M6 done; M7: chunk 26 done.
 
 To resume in a new session:
 
@@ -93,6 +93,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | 23 | Mailbox search by call, subject and body; expiry off by default with a plan and a confirm; bulletin areas with their own days | `cfa027d` |
 | 24 | User directory: search by call or note, profile with dates and visits, block with a reason, per-day limit enforced at login and send, hash untouched | `d872961` |
 | 25 | WP White Pages: listed users only, twelve a page, call lookup, no note or limit or block ever shown, off by default | `506d494` |
+| 26 | NET/ROM topology: local node, neighbours with their port, routes with next hop, quality, hops, INP3 or broadcast, expiry; filters and a change history | `2fb7bae` |
 
 ---
 
@@ -282,7 +283,7 @@ What is in, and where it lives:
 
 ## M7 — Bigger views
 
-### Chunk 26. NET/ROM topology [L]
+### Chunk 26. NET/ROM topology [L] — done
 - Local node and neighbours, next hops, quality, INP3 times, route changes and expiry.
 - Filter by port and minimum quality.
 
@@ -349,6 +350,13 @@ TNC, modem or network loss; persistence after a restart.
 ---
 
 ## Noted during the work, for a later look
+
+- Route expiry is the obsolescence count times the NODES interval, not a timestamp: the display
+  table's `LastHeard` is the publish time and the engine counts down from OBSINIT, while Core's
+  own `RoutingTable` counts up. The window shows the count as well as the minutes. There is a
+  comment in `Topology.cs`. Unify the two counters later, carefully. (Chunk 26.)
+- The topology window is in the File menu with the other read-only windows, not in View. The
+  user directory is there too; settle the menu structure in one pass. (Chunk 24, 26.)
 
 - White Pages paging is stateless (`WP 2`) rather than a P/N prompt, so no caller can be left
   inside a sub-prompt. Keep it that way. (Chunk 25.)
