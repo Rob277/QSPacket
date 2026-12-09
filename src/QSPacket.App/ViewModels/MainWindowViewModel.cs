@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Runtime.InteropServices;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -1150,6 +1151,57 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
     [RelayCommand]
     private async Task SaveConfig() => await SaveConfigAsync();
+
+    /// <summary>
+    /// Writes a diagnostics file beside the configuration, for a support
+    /// request: the build, the machine, the configuration with every secret
+    /// removed, and the last console lines.
+    /// <para>
+    /// The Winlink password is never copied out. Sending a config to get help
+    /// must not mean sending the account as well.
+    /// </para>
+    /// </summary>
+    [RelayCommand]
+    private async Task SaveDiagnostics()
+    {
+        try
+        {
+            string dir = Path.GetDirectoryName(ConfigPath) ?? ".";
+            Directory.CreateDirectory(dir);
+            string path = Path.Combine(dir, "diagnostics.txt");
+
+            var sb = new StringBuilder();
+            sb.AppendLine("QSPacket diagnostics");
+            sb.AppendLine($"Written : {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}");
+            sb.AppendLine($"Version : {typeof(MainWindowViewModel).Assembly.GetName().Version}");
+            sb.AppendLine($"Runtime : {RuntimeInformation.FrameworkDescription}");
+            sb.AppendLine($"OS      : {RuntimeInformation.OSDescription}");
+            sb.AppendLine($"Config  : {ConfigPath}");
+            sb.AppendLine();
+            sb.AppendLine("---- Configuration, secrets hidden ----");
+            sb.AppendLine(_parser.Serialize(Config));
+            sb.AppendLine("---- Console, last 200 lines ----");
+
+            foreach (var line in Lines.TakeLast(200))
+            {
+                sb.AppendLine(
+                    $"{line.Timestamp:HH:mm:ss} {line.Kind.ToString().ToUpperInvariant(),-7} {line.Text}");
+            }
+
+            // Redacted twice on purpose: once for the config, once for the
+            // whole file, in case a console line repeated a secret.
+            string text = SecretRedaction.Redact(SecretRedaction.Redact(sb.ToString()));
+
+            await File.WriteAllTextAsync(path, text);
+
+            AppendLine(ConsoleLineKind.Info,
+                $"Diagnostics saved to {path}, with the Winlink password removed.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AppendLine(ConsoleLineKind.Error, $"Diagnostics could not be saved: {ex.Message}");
+        }
+    }
 
     [RelayCommand]
     private async Task ReloadConfig() => await ReloadConfigAsync();

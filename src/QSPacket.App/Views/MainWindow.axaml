@@ -50,6 +50,8 @@
                 <Separator />
                 <MenuItem Header="_Save Configuration" Command="{Binding SaveConfigCommand}" />
                 <MenuItem Header="Reload Configuration" Command="{Binding ReloadConfigCommand}" />
+                <MenuItem Header="Save D_iagnostics…" Command="{Binding SaveDiagnosticsCommand}"
+                          ToolTip.Tip="Write a support file beside the configuration: this build, this machine, the configuration with the Winlink password removed, and the last console lines" />
                 <Separator />
                 <MenuItem Header="E_xit" Click="OnExitClick" />
             </MenuItem>

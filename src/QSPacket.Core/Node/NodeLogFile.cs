@@ -54,7 +54,9 @@ public sealed class NodeLogFile : IDisposable
         {
             if (_disposed) return;
 
-            string text = $"{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss} {line}{Environment.NewLine}";
+            // A log is shared with other people, so a secret is never written
+            // to it even if it reached the console some other way.
+            string text = $"{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss} {SecretRedaction.Redact(line)}{Environment.NewLine}";
 
             try
             {
@@ -84,8 +86,12 @@ public sealed class NodeLogFile : IDisposable
         string? dir = System.IO.Path.GetDirectoryName(_path);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
 
+        // Shared for read and delete: a sysop can open the log in an editor
+        // while the node runs, and a cleanup can remove the file.
         _writer = new StreamWriter(
-            new FileStream(_path, FileMode.Append, FileAccess.Write, FileShare.Read),
+            new FileStream(
+                _path, FileMode.Append, FileAccess.Write,
+                FileShare.ReadWrite | FileShare.Delete),
             System.Text.Encoding.UTF8);
 
         _written = new FileInfo(_path).Exists ? new FileInfo(_path).Length : 0;
