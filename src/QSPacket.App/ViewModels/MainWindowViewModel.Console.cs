@@ -21,7 +21,7 @@ public sealed partial class MainWindowViewModel
 
         // The panel lives in the table area, so the view has to show a table for
         // it to be seen at all.
-        SelectedTableIndex = 0;
+        State.SelectedTableIndex = 0;
 
         AppendLine(ConsoleLineKind.Info, $"Station {call} opened in the Nodes view.");
     }

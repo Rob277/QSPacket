@@ -1,0 +1,144 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using QSPacket.Core.Notice;
+
+namespace QSPacket.App.ViewModels;
+
+/// <summary>
+/// One notice as the window shows it, with its own two commands.
+/// <para>
+/// The commands ride on the item rather than being found through a parent
+/// binding: a notice sits outside the panel tree, and reaching up for a command
+/// there is the kind of binding that works in a test and fails on screen.
+/// </para>
+/// </summary>
+public sealed class NoticeItem
+{
+    public NoticeItem(Notice notice, Action<NoticeItem> open, Action<NoticeItem> dismiss)
+    {
+        Notice = notice;
+
+        Open = new RelayCommand(() => open(this));
+        Dismiss = new RelayCommand(() => dismiss(this));
+    }
+
+    public Notice Notice { get; }
+
+    public string Text => Notice.Text;
+
+    public string Time => Notice.At.LocalDateTime.ToString("HH:mm:ss");
+
+    public bool OpensMailbox => Notice.Kind == NoticeKind.NewMail;
+
+    public IRelayCommand Open { get; }
+
+    public IRelayCommand Dismiss { get; }
+}
+
+/// <summary>
+/// The small notices that save a sysop from reading the console: new mail, an
+/// inbound station, a port that just went down, and a forwarding run's result.
+/// <para>
+/// The decision about what is worth a notice is in QSPacket.Core, with its own
+/// tests; this subject supplies the readings and keeps the result. Nothing here
+/// repeats a notice it was not given, and nothing fires on the first reading, so
+/// starting the node does not produce a burst of stale news.
+/// </para>
+/// </summary>
+public sealed partial class NoticesViewModel : ObservableObject
+{
+    private readonly NoticeSampler _sampler = new();
+
+    /// <summary>The settings live in the shell store, so they survive a restart.</summary>
+    private readonly Func<NoticeSettings> _settings;
+
+    private readonly Action _save;
+
+    private readonly Action _openMailbox;
+
+    public NoticesViewModel(Func<NoticeSettings> settings, Action save, Action openMailbox)
+    {
+        _settings = settings;
+        _save = save;
+        _openMailbox = openMailbox;
+    }
+
+    /// <summary>The notices still on screen, newest first, at most four.</summary>
+    public ObservableCollection<NoticeItem> Items { get; } = [];
+
+    public bool HasNotices => Items.Count > 0;
+
+    public string NewMailMenuText => MenuText("New mail", _settings().NewMail);
+
+    public string InboundMenuText => MenuText("An inbound station", _settings().InboundConnect);
+
+    public string PortDownMenuText => MenuText("A port going down", _settings().PortDown);
+
+    public string ForwardMenuText => MenuText("A forwarding run", _settings().Forward);
+
+    private static string MenuText(string what, bool on) => $"{what}: {(on ? "on" : "off")}";
+
+    [RelayCommand]
+    private void ToggleNewMail() => Set(NoticeKind.NewMail, !_settings().NewMail);
+
+    [RelayCommand]
+    private void ToggleInbound() => Set(NoticeKind.InboundConnect, !_settings().InboundConnect);
+
+    [RelayCommand]
+    private void TogglePortDown() => Set(NoticeKind.PortDown, !_settings().PortDown);
+
+    [RelayCommand]
+    private void ToggleForward() => Set(NoticeKind.Forward, !_settings().Forward);
+
+    private void Set(NoticeKind kind, bool on)
+    {
+        var settings = _settings();
+
+        switch (kind)
+        {
+            case NoticeKind.NewMail: settings.NewMail = on; break;
+            case NoticeKind.InboundConnect: settings.InboundConnect = on; break;
+            case NoticeKind.PortDown: settings.PortDown = on; break;
+            default: settings.Forward = on; break;
+        }
+
+        OnPropertyChanged(nameof(NewMailMenuText));
+        OnPropertyChanged(nameof(InboundMenuText));
+        OnPropertyChanged(nameof(PortDownMenuText));
+        OnPropertyChanged(nameof(ForwardMenuText));
+
+        _save();
+    }
+
+    /// <summary>
+    /// Takes one reading and keeps whatever the rules call news. Called from the
+    /// window's one-second refresh, so a notice appears within a second of the
+    /// thing it is about.
+    /// </summary>
+    public void Sample(NoticeSample sample, DateTimeOffset now)
+    {
+        foreach (var notice in _sampler.Sample(sample, _settings(), now))
+        {
+            Items.Insert(0, new NoticeItem(notice, Open, Dismiss));
+        }
+
+        while (Items.Count > 4) Items.RemoveAt(Items.Count - 1);
+
+        OnPropertyChanged(nameof(HasNotices));
+    }
+
+    private void Dismiss(NoticeItem item)
+    {
+        Items.Remove(item);
+        OnPropertyChanged(nameof(HasNotices));
+    }
+
+    /// <summary>A new-mail notice is the one worth a click.</summary>
+    private void Open(NoticeItem item)
+    {
+        Dismiss(item);
+
+        if (item.OpensMailbox) _openMailbox();
+    }
+}

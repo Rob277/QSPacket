@@ -1,0 +1,124 @@
+using System.Globalization;
+using QSPacket.Core.Config;
+using QSPacket.Core.Node;
+
+namespace QSPacket.App.ViewModels;
+
+/// <summary>
+/// The numbers a Dashboard refresh needs that do not come from the table state.
+/// </summary>
+public sealed record DashboardReadings(
+    int Sessions,
+    int MailHeld,
+    int MailPending,
+    string RmsState,
+    string HfState,
+    IReadOnlyList<string> FaultNotes);
+
+/// <summary>
+/// Takes the readings the Dashboard and the port details panel need, once a second.
+/// <para>
+/// This lives outside the window view model because it is arithmetic and
+/// formatting, not window wiring: the rate samplers are stateful, so they need
+/// one owner, and the snapshot is built here so a test can ask for it without a
+/// window. Nothing here waits on a port, a station or the internet.
+/// </para>
+/// </summary>
+public sealed class DashboardFeed
+{
+    /// <summary>The reading behind the traffic rate: the last minute of counters.</summary>
+    private readonly TrafficRate _traffic = new();
+
+    /// <summary>One rate sampler per port, for the details panel.</summary>
+    private readonly Dictionary<int, TrafficRate> _portRates = [];
+
+    /// <summary>Samples the per-port counters and the whole-node counters.</summary>
+    public void SampleRates(IReadOnlyList<PortStatus> ports, long totalRx, long totalTx, DateTime now)
+    {
+        _traffic.Sample(now, totalRx, totalTx);
+
+        foreach (var port in ports)
+        {
+            if (!_portRates.TryGetValue(port.PortNum, out var rate))
+            {
+                rate = new TrafficRate();
+                _portRates[port.PortNum] = rate;
+            }
+
+            rate.Sample(now, port.FramesRx, port.FramesTx);
+        }
+    }
+
+    /// <summary>The rates for one port, or null when it has not been sampled yet.</summary>
+    public TrafficRate? RateFor(int portNum) =>
+        _portRates.TryGetValue(portNum, out var rate) ? rate : null;
+
+    /// <summary>
+    /// Builds one reading of the dashboard and hands it to the view model.
+    /// Faults are built before the snapshot because the tile counts the rows on
+    /// screen, not a number kept somewhere else.
+    /// </summary>
+    public void Refresh(
+        DashboardViewModel dashboard,
+        NodeStateViewModel state,
+        DashboardReadings readings)
+    {
+        var faults = new List<ActivityRow>();
+
+        foreach (string note in readings.FaultNotes)
+        {
+            faults.Add(new ActivityRow("", "error", note, ActivityEntry.Error));
+        }
+
+        foreach (var row in state.Warnings.Where(w => w.Severity == "Error"))
+        {
+            string text = row.Where.Length == 0 ? row.Message : $"{row.Message} ({row.Where})";
+            faults.Add(new ActivityRow("", "error", text, ActivityEntry.Error));
+        }
+
+        var snapshot = new DashboardSnapshot(
+            PortsUp: state.PortsUp,
+            PortsTotal: state.PortsTotal,
+            Sessions: readings.Sessions,
+            Nodes: state.NodeCount,
+            Routes: state.RouteCount,
+            Heard: state.MheardCount,
+            MailHeld: readings.MailHeld,
+            MailPending: readings.MailPending,
+            FramesInPerMinute: _traffic.FramesInPerMinute,
+            FramesOutPerMinute: _traffic.FramesOutPerMinute,
+            Faults: faults.Count,
+            RmsState: readings.RmsState,
+            HfState: readings.HfState);
+
+        // The rows carry a time of day only, like the console. The date is added
+        // back here so the list sorts across midnight as well as within a day.
+        var activity = new List<ActivityEntry>(state.RuntimeEvents.Count);
+        foreach (var entry in state.RuntimeEvents)
+        {
+            activity.Add(new ActivityEntry(
+                DateTime.Today + ParseClock(entry.Time),
+                entry.Severity switch
+                {
+                    "ERROR" => ActivityEntry.Error,
+                    "WARNING" => ActivityEntry.Warning,
+                    _ => ActivityEntry.Info,
+                },
+                entry.Category.Length == 0 ? entry.Message : $"{entry.Category}: {entry.Message}"));
+        }
+
+        var down = state.Ports
+            .Where(port => !port.IsActive)
+            .Select(port => port.StatusMessage.Length == 0
+                ? port.Id
+                : $"{port.Id} ({port.StatusMessage})")
+            .ToList();
+
+        dashboard.Refresh(snapshot, activity, faults, down);
+    }
+
+    private static TimeSpan ParseClock(string text) =>
+        TimeSpan.TryParseExact(text, @"hh\:mm\:ss", CultureInfo.InvariantCulture, out TimeSpan time)
+            ? time
+            : TimeSpan.Zero;
+}

@@ -182,7 +182,7 @@ public class ShellViewTests
 
         await vm.RunPaletteItemAsync(vm.PaletteItems[0]);
 
-        Assert.Equal(7, vm.SelectedTableIndex);
+        Assert.Equal(7, vm.State.SelectedTableIndex);
         Assert.False(vm.IsPaletteOpen);
     }
 

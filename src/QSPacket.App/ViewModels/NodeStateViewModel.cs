@@ -420,6 +420,28 @@ public sealed partial class NodeStateViewModel : ObservableObject
             ["Since"] = u => u.ConnectedAt,
         });
 
+    /// <summary>
+    /// The tile strip's chosen index. It lives beside the tables because the
+    /// strip, the grid that shows the chosen table and the toolbar all follow
+    /// the same choice, and the window should not keep two copies in step.
+    /// </summary>
+    [ObservableProperty] private int _selectedTableIndex;
+
+    partial void OnSelectedTableIndexChanged(int value) => SetVisibleTable(value);
+
+    /// <summary>Opens a table by index, from a tile, the palette or the console.</summary>
+    public void ShowTable(int index)
+    {
+        if (index >= 0) SelectedTableIndex = index;
+    }
+
+    /// <summary>The tile's command: the index arrives from XAML, so it is parsed.</summary>
+    [RelayCommand]
+    private void SelectTable(string? index)
+    {
+        if (int.TryParse(index, out int table)) ShowTable(table);
+    }
+
     private IRowTable? _visibleTable;
 
     /// <summary>The table under the toolbar. Set when a tile is chosen.</summary>

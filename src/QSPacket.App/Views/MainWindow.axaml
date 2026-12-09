@@ -122,10 +122,10 @@
                 <!--  Each entry says whether it is on, for the same reason the
                       panel entries say what they will do.  -->
                 <MenuItem Header="_Notices">
-                    <MenuItem Header="{Binding NewMailMenuText}" Command="{Binding ToggleNoticeNewMailCommand}" />
-                    <MenuItem Header="{Binding InboundMenuText}" Command="{Binding ToggleNoticeInboundCommand}" />
-                    <MenuItem Header="{Binding PortDownMenuText}" Command="{Binding ToggleNoticePortDownCommand}" />
-                    <MenuItem Header="{Binding ForwardMenuText}" Command="{Binding ToggleNoticeForwardCommand}" />
+                    <MenuItem Header="{Binding Notices.NewMailMenuText}" Command="{Binding Notices.ToggleNewMailCommand}" />
+                    <MenuItem Header="{Binding Notices.InboundMenuText}" Command="{Binding Notices.ToggleInboundCommand}" />
+                    <MenuItem Header="{Binding Notices.PortDownMenuText}" Command="{Binding Notices.TogglePortDownCommand}" />
+                    <MenuItem Header="{Binding Notices.ForwardMenuText}" Command="{Binding Notices.ToggleForwardCommand}" />
                 </MenuItem>
             </MenuItem>
 
@@ -909,8 +909,8 @@
                           ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto,Auto,Auto"
                           ColumnSpacing="6" RowSpacing="6">
                         <Button Grid.Row="0" Grid.Column="0" Classes="statTile"
-                                Classes.active="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=0}"
-                                Command="{Binding SelectTableCommand}" CommandParameter="0"
+                                Classes.active="{Binding State.SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=0}"
+                                Command="{Binding State.SelectTableCommand}" CommandParameter="0"
                                 AutomationProperties.Name="Show the nodes table"
                                 ToolTip.Tip="Show the Nodes table">
                             <StackPanel>
@@ -921,8 +921,8 @@
                         </Button>
 
                         <Button Grid.Row="0" Grid.Column="1" Classes="statTile"
-                                Classes.active="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=1}"
-                                Command="{Binding SelectTableCommand}" CommandParameter="1"
+                                Classes.active="{Binding State.SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=1}"
+                                Command="{Binding State.SelectTableCommand}" CommandParameter="1"
                                 ToolTip.Tip="Show the Routes table">
                             <StackPanel>
                                 <TextBlock Classes="statValue" Text="{Binding State.RouteCount}" />
@@ -932,8 +932,8 @@
                         </Button>
 
                         <Button Grid.Row="0" Grid.Column="2" Classes="statTile"
-                                Classes.active="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=2}"
-                                Command="{Binding SelectTableCommand}" CommandParameter="2"
+                                Classes.active="{Binding State.SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=2}"
+                                Command="{Binding State.SelectTableCommand}" CommandParameter="2"
                                 ToolTip.Tip="Show the Links table">
                             <StackPanel>
                                 <TextBlock Classes="statValue" Text="{Binding State.LinkCount}" />
@@ -943,8 +943,8 @@
                         </Button>
 
                         <Button Grid.Row="1" Grid.Column="0" Classes="statTile"
-                                Classes.active="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=3}"
-                                Command="{Binding SelectTableCommand}" CommandParameter="3"
+                                Classes.active="{Binding State.SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=3}"
+                                Command="{Binding State.SelectTableCommand}" CommandParameter="3"
                                 ToolTip.Tip="Show the Heard table">
                             <StackPanel>
                                 <TextBlock Classes="statValue" Text="{Binding State.MheardCount}" />
@@ -954,8 +954,8 @@
                         </Button>
 
                         <Button Grid.Row="1" Grid.Column="1" Classes="statTile"
-                                Classes.active="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=4}"
-                                Command="{Binding SelectTableCommand}" CommandParameter="4"
+                                Classes.active="{Binding State.SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=4}"
+                                Command="{Binding State.SelectTableCommand}" CommandParameter="4"
                                 ToolTip.Tip="Show the Users table">
                             <StackPanel>
                                 <TextBlock Classes="statValue" Text="{Binding State.UserCount}" />
@@ -965,8 +965,8 @@
                         </Button>
 
                         <Button Grid.Row="1" Grid.Column="2" Classes="statTile"
-                                Classes.active="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=5}"
-                                Command="{Binding SelectTableCommand}" CommandParameter="5"
+                                Classes.active="{Binding State.SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=5}"
+                                Command="{Binding State.SelectTableCommand}" CommandParameter="5"
                                 ToolTip.Tip="Show the Warnings table">
                             <StackPanel>
                                 <TextBlock Classes="statValue" Text="{Binding State.WarningCount}"
@@ -981,8 +981,8 @@
                              than a box. -->
                         <Button Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3"
                                 Classes="statTile" Height="28" Padding="9,2"
-                                Classes.active="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=6}"
-                                Command="{Binding SelectTableCommand}" CommandParameter="6"
+                                Classes.active="{Binding State.SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=6}"
+                                Command="{Binding State.SelectTableCommand}" CommandParameter="6"
                                 ToolTip.Tip="Live trace of every frame on every port">
                             <Grid ColumnDefinitions="*,Auto">
                                 <TextBlock Grid.Column="0" Text="Traffic monitor"
@@ -999,8 +999,8 @@
                              among counts, which would read as one more count. -->
                         <Button Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="3"
                                 Classes="statTile" Height="28" Padding="9,2"
-                                Classes.active="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=7}"
-                                Command="{Binding SelectTableCommand}" CommandParameter="7"
+                                Classes.active="{Binding State.SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=7}"
+                                Command="{Binding State.SelectTableCommand}" CommandParameter="7"
                                 AutomationProperties.Name="Show the dashboard"
                                 ToolTip.Tip="Ports, stations, mail, traffic and faults in one place">
                             <Grid ColumnDefinitions="*,Auto">
@@ -1151,7 +1151,7 @@
                                  CanUserSortColumns="False"
                                  Sorting="OnTableSorting"
                                  SelectedItem="{Binding State.NodeTable.Selected, Mode=TwoWay}"
-                                 IsVisible="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=0}">
+                                 IsVisible="{Binding State.SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=0}">
                             <dg:DataGrid.Columns>
                                 <dg:DataGridTextColumn Header="Call" Binding="{Binding Callsign}" Width="105" />
                                 <dg:DataGridTextColumn Header="Alias" Binding="{Binding Alias}" Width="90" />
@@ -1164,7 +1164,7 @@
                                  Classes="station"
                                  CanUserSortColumns="False" Sorting="OnTableSorting"
                                  SelectedItem="{Binding State.RouteTable.Selected, Mode=TwoWay}"
-                                 IsVisible="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=1}">
+                                 IsVisible="{Binding State.SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=1}">
                             <dg:DataGrid.Columns>
                                 <dg:DataGridTextColumn Header="Dest" Binding="{Binding DestinationCall}" Width="105" />
                                 <dg:DataGridTextColumn Header="Via" Binding="{Binding NeighbourCall}" Width="105" />
@@ -1178,7 +1178,7 @@
                                  Classes="station"
                                  CanUserSortColumns="False" Sorting="OnTableSorting"
                                  SelectedItem="{Binding State.LinkTable.Selected, Mode=TwoWay}"
-                                 IsVisible="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=2}">
+                                 IsVisible="{Binding State.SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=2}">
                             <dg:DataGrid.Columns>
                                 <dg:DataGridTextColumn Header="Remote" Binding="{Binding RemoteCall}" Width="105" />
                                 <dg:DataGridTextColumn Header="Port" Binding="{Binding Port}" Width="60" />
@@ -1191,7 +1191,7 @@
                                  Classes="station"
                                  CanUserSortColumns="False" Sorting="OnTableSorting"
                                  SelectedItem="{Binding State.MheardTable.Selected, Mode=TwoWay}"
-                                 IsVisible="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=3}">
+                                 IsVisible="{Binding State.SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=3}">
                             <dg:DataGrid.Columns>
                                 <dg:DataGridTextColumn Header="Call" Binding="{Binding Call}" Width="105" />
                                 <dg:DataGridTextColumn Header="Port" Binding="{Binding Port}" Width="60" />
@@ -1205,7 +1205,7 @@
                                  Classes="station"
                                  CanUserSortColumns="False" Sorting="OnTableSorting"
                                  SelectedItem="{Binding State.UserTable.Selected, Mode=TwoWay}"
-                                 IsVisible="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=4}">
+                                 IsVisible="{Binding State.SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=4}">
                             <dg:DataGrid.Columns>
                                 <dg:DataGridTextColumn Header="Call" Binding="{Binding Call}" Width="105" />
                                 <dg:DataGridTextColumn Header="Port" Binding="{Binding Port}" Width="55" />
@@ -1222,7 +1222,7 @@
                               looks for both in the same place: the warnings the config
                               carries, and what the node did since it started.  -->
                         <DockPanel
-                                 IsVisible="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=5}">
+                                 IsVisible="{Binding State.SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=5}">
 
                             <StackPanel DockPanel.Dock="Top" Orientation="Horizontal"
                                         Spacing="4" Margin="8,6,8,4">
@@ -1305,7 +1305,7 @@
 
                         <!-- The monitor is the seventh view. It is a trace rather
                              than a table, so it is the only non-grid here. -->
-                        <DockPanel IsVisible="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=6}">
+                        <DockPanel IsVisible="{Binding State.SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=6}">
                             <StackPanel DockPanel.Dock="Top" Margin="8,6,8,4" Spacing="4">
                                 <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*">
                                     <Button Grid.Column="0"
@@ -1451,7 +1451,7 @@
                         <!-- The Dashboard: the summaries as words, then what is
                              wrong, then what just happened. Faults above activity
                              because a sysop opens this to find a fault. -->
-                        <DockPanel IsVisible="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=7}">
+                        <DockPanel IsVisible="{Binding State.SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=7}">
                             <StackPanel DockPanel.Dock="Top" Margin="8,6,8,4" Spacing="5">
                                 <Grid ColumnDefinitions="*,Auto">
                                     <TextBlock Grid.Column="0" Classes="sectionHeading"
@@ -1650,8 +1650,8 @@
 
     <!--  Notices: the four things worth a glance while the console keeps
           scrolling. Dismissed one by one, newest on top.  -->
-    <ItemsControl ItemsSource="{Binding Notices}"
-                  IsVisible="{Binding HasNotices}"
+    <ItemsControl ItemsSource="{Binding Notices.Items}"
+                  IsVisible="{Binding Notices.HasNotices}"
                   HorizontalAlignment="Right" VerticalAlignment="Bottom"
                   Margin="0,0,20,56" MaxWidth="380">
         <ItemsControl.ItemTemplate>

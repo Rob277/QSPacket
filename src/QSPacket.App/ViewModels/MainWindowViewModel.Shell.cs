@@ -259,7 +259,7 @@ public sealed partial class MainWindowViewModel
         if (key.StartsWith("table:", StringComparison.Ordinal))
         {
             // The tiles and the palette share one index, so they cannot drift.
-            SelectTableCommand.Execute(key["table:".Length..]);
+            State.SelectTableCommand.Execute(key["table:".Length..]);
             return;
         }
 

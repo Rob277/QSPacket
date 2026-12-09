@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Net;
@@ -57,13 +57,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     {
         StatusBar = new StatusBarViewModel();
         State = new NodeStateViewModel(_runtime, statusBar: StatusBar);
-        State.SetVisibleTable(SelectedTableIndex);
+        Notices = new NoticesViewModel(() => _shell.Notices, SaveShell, () => ShowMailbox());
         State.AppStatusProvider = ApplicationStatus;
         Monitor = new TrafficMonitorViewModel(PortIdFor);
 
         // "Show warnings" on the Dashboard opens the Warnings table, which is
         // where the detail behind a fault is written down.
-        Dashboard = new DashboardViewModel(() => SelectTable("5"));
+        Dashboard = new DashboardViewModel(() => State.ShowTable(5));
 
         // The port rows can act on a port. The window supplies the confirm
         // dialog and the restart itself, so this class never reaches for one.
@@ -111,11 +111,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// <summary>One page that answers "is the node all right?" without reading four tables.</summary>
     public DashboardViewModel Dashboard { get; }
 
-    /// <summary>The reading behind the traffic rate: the last minute of counters.</summary>
-    private readonly TrafficRate _traffic = new();
-
-    /// <summary>One rate sampler per port, for the details panel. Filled once a second.</summary>
-    private readonly Dictionary<int, TrafficRate> _portRates = [];
+    /// <summary>The dashboard's sampler and snapshot builder. Filled once a second.</summary>
+    public DashboardFeed Feed { get; } = new();
 
     /// <summary>
     /// Set by the window: asks the sysop before a port drops its link. Null in a
@@ -289,16 +286,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// <summary>The whole console as text, for copying to a file.</summary>
     public string OutputText => Console.OutputText;
     [ObservableProperty] private string _statusMessage = "Ready";
-
-    /// <summary>Selected real node-table tab, shared with the desktop view.</summary>
-    [ObservableProperty] private int _selectedTableIndex;
-
-    /// <summary>
-    /// Keeps the table toolbar pointed at the table the tiles just chose. The
-    /// index lives here because the tiles are bound to it, but the toolbar and
-    /// the rows belong to the state view model.
-    /// </summary>
-    partial void OnSelectedTableIndexChanged(int value) => State?.SetVisibleTable(value);
 
     /// <summary>True once the config has been read and ports have been started.</summary>
     [ObservableProperty] private bool _isRunning;
@@ -1215,19 +1202,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             _ => (-1, ""),
         };
         if (index < 0) return false;
-        SelectedTableIndex = index;
+        State.ShowTable(index);
         table = name;
         return true;
-    }
-
-    /// <summary>
-    /// Opens a table from its summary tile on the right. The parameter comes
-    /// from XAML, so it is parsed rather than trusted.
-    /// </summary>
-    [RelayCommand]
-    private void SelectTable(string? index)
-    {
-        if (int.TryParse(index, out int table) && table >= 0) SelectedTableIndex = table;
     }
 
     /// <summary>Recalls a previous command, for the up/down arrow keys.</summary>
@@ -1522,88 +1499,26 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// </summary>
     public void RefreshDashboard()
     {
-        _traffic.Sample(DateTime.UtcNow, State.TotalFramesRx, State.TotalFramesTx);
-
         // Per-port rates and the session durations ride on the same tick: both
         // are readings of now, and neither belongs on a faster timer.
-        SamplePortRates();
+        Feed.SampleRates(_runtime.Ports, State.TotalFramesRx, State.TotalFramesTx, DateTime.UtcNow);
         StatusBar.PendingMail = Mailbox?.Store?.PendingForward.Count ?? 0;
         State.TickSessions(DateTimeOffset.Now);
 
-        // Faults are built first, because the tile counts the rows on screen.
-        var faults = new List<ActivityRow>();
-
-        foreach (var note in Notes.Where(n => n.Severity == NoteSeverity.Error))
-        {
-            faults.Add(new ActivityRow("", "error", note.Text, ActivityEntry.Error));
-        }
-
-        foreach (var row in State.Warnings.Where(w => w.Severity == "Error"))
-        {
-            string text = row.Where.Length == 0 ? row.Message : $"{row.Message} ({row.Where})";
-            faults.Add(new ActivityRow("", "error", text, ActivityEntry.Error));
-        }
-
-        var snapshot = new DashboardSnapshot(
-            PortsUp: State.PortsUp,
-            PortsTotal: State.PortsTotal,
+        Feed.Refresh(Dashboard, State, new DashboardReadings(
             Sessions: Sessions?.ActiveSessionCount ?? 0,
-            Nodes: State.NodeCount,
-            Routes: State.RouteCount,
-            Heard: State.MheardCount,
             MailHeld: Mailbox?.MessageCount ?? 0,
             MailPending: Mailbox?.Store?.PendingForward.Count ?? 0,
-            FramesInPerMinute: _traffic.FramesInPerMinute,
-            FramesOutPerMinute: _traffic.FramesOutPerMinute,
-            Faults: faults.Count,
             RmsState: RmsStatus,
-            HfState: HfState);
-
-        // The rows carry a time of day only, like the console. The date is added
-        // back here so the list sorts across midnight as well as within a day.
-        var activity = new List<ActivityEntry>(State.RuntimeEvents.Count);
-        foreach (var entry in State.RuntimeEvents)
-        {
-            activity.Add(new ActivityEntry(
-                DateTime.Today + ParseClock(entry.Time),
-                entry.Severity switch
-                {
-                    "ERROR" => ActivityEntry.Error,
-                    "WARNING" => ActivityEntry.Warning,
-                    _ => ActivityEntry.Info,
-                },
-                entry.Category.Length == 0 ? entry.Message : $"{entry.Category}: {entry.Message}"));
-        }
-
-        var down = State.Ports
-            .Where(port => !port.IsActive)
-            .Select(port => port.StatusMessage.Length == 0
-                ? port.Id
-                : $"{port.Id} ({port.StatusMessage})")
-            .ToList();
-
-        Dashboard.Refresh(snapshot, activity, faults, down);
+            HfState: HfState,
+            FaultNotes: Notes
+                .Where(n => n.Severity == NoteSeverity.Error)
+                .Select(n => n.Text)
+                .ToList()));
 
         // The notices read the same state one second later, so a port going down
         // or mail arriving is on screen before the sysop reads the console.
         SampleNotices();
-    }
-
-    /// <summary>Takes one frame reading per port for the details panel's rates.</summary>
-    private void SamplePortRates()
-    {
-        DateTime now = DateTime.UtcNow;
-
-        foreach (var port in _runtime.Ports)
-        {
-            if (!_portRates.TryGetValue(port.PortNum, out var rate))
-            {
-                rate = new TrafficRate();
-                _portRates[port.PortNum] = rate;
-            }
-
-            rate.Sample(now, port.FramesRx, port.FramesTx);
-        }
     }
 
     /// <summary>
@@ -1616,7 +1531,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         if (status is null) return null;
 
         var config = Config.Ports.FirstOrDefault(p => p.PortNum == portNum);
-        _portRates.TryGetValue(portNum, out var rate);
+        var rate = Feed.RateFor(portNum);
 
         return PortDiagnostics.Build(
             status,
@@ -1665,15 +1580,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     private void ShowTrafficForPort(int portNum)
     {
         Monitor.PortFilter = portNum.ToString(CultureInfo.InvariantCulture);
-        SelectTable("6");
+        State.ShowTable(6);
     }
 
-    private static TimeSpan ParseClock(string text) =>
-        TimeSpan.TryParseExact(text, "hh\\:mm\\:ss", CultureInfo.InvariantCulture, out TimeSpan time)
-            ? time
-            : TimeSpan.Zero;
-
-    // -------------------------------------------------------------- notes
 
     /// <summary>
     /// The note the banner shows: the worst one that has not been dismissed.

@@ -18,7 +18,7 @@ public class ConsoleNavigationTests
         await using var vm = new MainWindowViewModel();
         vm.CommandInput = input;
         await vm.SendCommandCoreAsync();
-        Assert.Equal(index, vm.SelectedTableIndex);
+        Assert.Equal(index, vm.State.SelectedTableIndex);
         Assert.Contains(vm.Lines, line => line.Text == $"Opened the {title} tab.");
         Assert.Empty(vm.State.Ports);
     }
@@ -29,9 +29,10 @@ public class ConsoleNavigationTests
     [InlineData("NODES open ports")]
     public async Task Direct_commands_keep_precedence(string input)
     {
-        await using var vm = new MainWindowViewModel { SelectedTableIndex = 4, CommandInput = input };
+        await using var vm = new MainWindowViewModel { CommandInput = input };
+        vm.State.SelectedTableIndex = 4;
         await vm.SendCommandCoreAsync();
-        Assert.Equal(4, vm.SelectedTableIndex);
+        Assert.Equal(4, vm.State.SelectedTableIndex);
         Assert.DoesNotContain(vm.Lines, line => line.Text.StartsWith("Opened the "));
     }
 
@@ -42,9 +43,10 @@ public class ConsoleNavigationTests
     [InlineData("ask open ports")]
     public async Task Other_requests_do_not_navigate(string input)
     {
-        await using var vm = new MainWindowViewModel { SelectedTableIndex = 4, CommandInput = input };
+        await using var vm = new MainWindowViewModel { CommandInput = input };
+        vm.State.SelectedTableIndex = 4;
         await vm.SendCommandCoreAsync();
-        Assert.Equal(4, vm.SelectedTableIndex);
+        Assert.Equal(4, vm.State.SelectedTableIndex);
         Assert.DoesNotContain(vm.Lines, line => line.Text.StartsWith("Opened the "));
     }
 }
