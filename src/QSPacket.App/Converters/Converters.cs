@@ -6,6 +6,24 @@ using QSPacket.App.ViewModels;
 namespace QSPacket.App.Converters;
 
 /// <summary>
+/// Palette brushes for the converters below.
+/// <para>
+/// Looked up on every call rather than cached: a theme change has to repaint
+/// the lamps without a restart, and a cached brush would keep the old colour.
+/// The fallback is the shipped palette, which is what a unit test with no
+/// application resources gets.
+/// </para>
+/// </summary>
+internal static class ThemedBrushes
+{
+    public static IBrush Get(string key, string fallback) =>
+        Avalonia.Application.Current?.Resources.TryGetValue(key, out object? value) == true
+        && value is IBrush brush
+            ? brush
+            : new SolidColorBrush(Color.Parse(fallback));
+}
+
+/// <summary>
 /// A port's state dot: green when up, red when down.
 /// <para>
 /// The dot is the one thing a sysop should be able to read at a glance from
@@ -14,11 +32,10 @@ namespace QSPacket.App.Converters;
 /// </summary>
 public sealed class BoolToStateBrushConverter : IValueConverter
 {
-    private static readonly SolidColorBrush Up = new(Color.Parse("#5FB878"));
-    private static readonly SolidColorBrush Down = new(Color.Parse("#D16B6B"));
-
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        value is true ? Up : Down;
+        value is true
+            ? ThemedBrushes.Get("UpBrush", "#5FB878")
+            : ThemedBrushes.Get("DownBrush", "#D16B6B");
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();
@@ -71,16 +88,12 @@ public sealed class IndexMatchConverter : IValueConverter
 /// </summary>
 public sealed class SeverityBrushConverter : IValueConverter
 {
-    private static readonly SolidColorBrush Info = new(Color.Parse("#8A9199"));
-    private static readonly SolidColorBrush Warning = new(Color.Parse("#D1A85F"));
-    private static readonly SolidColorBrush Error = new(Color.Parse("#D16B6B"));
-
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         value?.ToString() switch
         {
-            "Error" => Error,
-            "Warning" => Warning,
-            _ => Info,
+            "Error" => ThemedBrushes.Get("DownBrush", "#D16B6B"),
+            "Warning" => ThemedBrushes.Get("WarnBrush", "#D1A85F"),
+            _ => ThemedBrushes.Get("MutedBrush", "#8A9199"),
         };
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>

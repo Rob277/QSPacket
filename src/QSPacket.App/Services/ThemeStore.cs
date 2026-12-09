@@ -56,6 +56,41 @@ public static class ThemePresets
             Down = "#D1786B",
             Warn = "#D1C25F",
         }),
+
+        // Red on black, for a shack lit by a red lamp or a night watch where
+        // white light costs the operator's dark adaptation. Text is a warm
+        // off-white-red rather than pure red, because a page of saturated red
+        // at 12 point is hard to read for long. The up shade is amber so a
+        // healthy lamp stays distinct from the red of a fault.
+        new("Night", new ThemePalette
+        {
+            Surface = "#0A0405",
+            Panel = "#160A0C",
+            Border = "#5A2A2C",
+            Text = "#F2B0A8",
+            Muted = "#C08079",
+            Accent = "#FF7A5C",
+            Up = "#FFA552",
+            Down = "#FF6B6B",
+            Warn = "#FFC46B",
+        }),
+
+        // The opposite trade: no subtlety at all, for a bright room, a small
+        // screen or a sysop who needs the difference between a lamp that is on
+        // and one that is off to be unmistakable. Black, white, and one strong
+        // colour per meaning.
+        new("Shack", new ThemePalette
+        {
+            Surface = "#000000",
+            Panel = "#0A0A0A",
+            Border = "#7A7A7A",
+            Text = "#FFFFFF",
+            Muted = "#C8C8C8",
+            Accent = "#FFD400",
+            Up = "#00E676",
+            Down = "#FF5252",
+            Warn = "#FFC400",
+        }),
     ];
 }
 

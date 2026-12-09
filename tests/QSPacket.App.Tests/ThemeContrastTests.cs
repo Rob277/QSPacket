@@ -74,6 +74,17 @@ public sealed class ThemeContrastTests
             BodyText, "button text on the accent");
     }
 
+    /// <summary>
+    /// The two themes added for the shack: one for a dark room, one for a bright
+    /// one. Named here so a rename cannot quietly drop them from the list.
+    /// </summary>
+    [Fact]
+    public void TheNightAndShackThemesAreOffered()
+    {
+        Assert.Contains(ThemePresets.All, preset => preset.Name == "Night");
+        Assert.Contains(ThemePresets.All, preset => preset.Name == "Shack");
+    }
+
     private static Avalonia.Media.Color ParseHex(string hex) =>
         Avalonia.Media.Color.TryParse(hex, out var colour)
             ? colour
