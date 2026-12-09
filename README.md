@@ -64,6 +64,8 @@ The Start tab offers starting points for a node that answers at once: one VHF po
 
 The same tab imports an existing node. A `bpq32.cfg` from another BPQ node is read with the parser this program uses at load, and you see what would change, plus any line the parser could not use, before you accept it. The old file is kept as a backup and the imported one is written in QSPacket's own form.
 
+The **Dashboard** bar at the bottom of the right column answers "is the node all right?" in one place. It shows ports up out of total, stations connected, nodes and routes known, mail held and waiting, the frame rate over the last minute in and out, the Winlink and HF gateway states, and the count of faults. Under it are the faults themselves - an error note from the banner, or an error the config carried - and the recent activity list, newest first, taken from what the node did since it started. The list holds 200 rows and can show all of them, only warnings and worse, or errors only. It refreshes once a second; a silent port reads "idle" rather than a lifetime total.
+
 The main window shows a note for a condition that stays true and needs a decision: the last run did not stop cleanly, the node has no callsign, there are no ports, a listener answers on an address other than loopback, or the assistant's model file is missing. Errors come first. **Show warnings** opens the Warnings table and **Dismiss** hides that note, on this run and the next; a new condition still shows itself.
 
 1. **Station** — callsign, alias, locator

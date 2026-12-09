@@ -594,7 +594,7 @@
                          underneath. The strip stays visible, because a tab strip
                          that moves as you use it is worse than a fixed grid. -->
                     <Grid DockPanel.Dock="Top" Margin="8,8,8,4"
-                          ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto,Auto"
+                          ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto,Auto,Auto"
                           ColumnSpacing="6" RowSpacing="6">
                         <Button Grid.Row="0" Grid.Column="0" Classes="statTile"
                                 Classes.active="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=0}"
@@ -679,6 +679,25 @@
                                 <TextBlock Grid.Column="1" Classes="statNote"
                                            VerticalAlignment="Center"
                                            Text="{Binding Monitor.FramesSeen, StringFormat='{}{0} frames'}" />
+                            </Grid>
+                        </Button>
+
+                        <!-- The Dashboard is the whole node in one place, so it
+                             gets the same bar as the monitor rather than a tile
+                             among counts, which would read as one more count. -->
+                        <Button Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="3"
+                                Classes="statTile" Height="28" Padding="9,2"
+                                Classes.active="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=7}"
+                                Command="{Binding SelectTableCommand}" CommandParameter="7"
+                                AutomationProperties.Name="Show the dashboard"
+                                ToolTip.Tip="Ports, stations, mail, traffic and faults in one place">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Grid.Column="0" Text="Dashboard"
+                                           FontSize="11.5" Foreground="{DynamicResource TextBrush}"
+                                           VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Classes="statNote"
+                                           VerticalAlignment="Center"
+                                           Text="{Binding Dashboard.PortsText}" />
                             </Grid>
                         </Button>
                     </Grid>
@@ -906,6 +925,187 @@
                                         </DataTemplate>
                                     </ListBox.ItemTemplate>
                                 </ListBox>
+                            </Grid>
+                        </DockPanel>
+
+                        <!-- The Dashboard: the summaries as words, then what is
+                             wrong, then what just happened. Faults above activity
+                             because a sysop opens this to find a fault. -->
+                        <DockPanel IsVisible="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=7}">
+                            <StackPanel DockPanel.Dock="Top" Margin="8,6,8,4" Spacing="5">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Grid.Column="0" Classes="sectionHeading"
+                                               Text="NOW" VerticalAlignment="Center" />
+                                    <Button Grid.Column="1" Content="Show warnings"
+                                            Command="{Binding Dashboard.ShowWarningsCommand}"
+                                            FontSize="11" MinWidth="104"
+                                            ToolTip.Tip="Open the Warnings table" />
+                                </Grid>
+
+                                <WrapPanel Orientation="Horizontal">
+                                    <Border Classes="card" Padding="8,5" Margin="0,0,5,5" Width="118">
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Text="{Binding Dashboard.PortsText}"
+                                                       FontSize="12.5" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextBrush}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Classes="statLabel" Text="Ports" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Classes="card" Padding="8,5" Margin="0,0,5,5" Width="118">
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Text="{Binding Dashboard.SessionsText}"
+                                                       FontSize="12.5" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextBrush}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Classes="statLabel" Text="Stations" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Classes="card" Padding="8,5" Margin="0,0,5,5" Width="118">
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Text="{Binding Dashboard.NodesText}"
+                                                       FontSize="12.5" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextBrush}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Classes="statLabel" Text="Nodes" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Classes="card" Padding="8,5" Margin="0,0,5,5" Width="118">
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Text="{Binding Dashboard.RoutesText}"
+                                                       FontSize="12.5" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextBrush}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Classes="statLabel" Text="Routes" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Classes="card" Padding="8,5" Margin="0,0,5,5" Width="118">
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Text="{Binding Dashboard.MailText}"
+                                                       FontSize="12.5" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextBrush}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Classes="statLabel" Text="Mail" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Classes="card" Padding="8,5" Margin="0,0,5,5" Width="150">
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Text="{Binding Dashboard.TrafficText}"
+                                                       FontSize="12.5" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextBrush}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Classes="statLabel" Text="Traffic, last minute" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Classes="card" Padding="8,5" Margin="0,0,5,5" Width="118">
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Text="{Binding Dashboard.RmsText}"
+                                                       FontSize="12.5" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextBrush}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Classes="statLabel" Text="Winlink" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Classes="card" Padding="8,5" Margin="0,0,5,5" Width="130">
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Text="{Binding Dashboard.HfText}"
+                                                       FontSize="12.5" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextBrush}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Classes="statLabel" Text="HF gateway" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Classes="card" Padding="8,5" Margin="0,0,5,5" Width="118">
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Text="{Binding Dashboard.FaultsText}"
+                                                       FontSize="12.5" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource WarnBrush}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Classes="statLabel" Text="Faults" />
+                                        </StackPanel>
+                                    </Border>
+                                </WrapPanel>
+
+                                <TextBlock Text="{Binding Dashboard.DownText}"
+                                           IsVisible="{Binding Dashboard.HasDownPorts}"
+                                           Foreground="{DynamicResource WarnBrush}"
+                                           FontSize="11" TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <Grid RowDefinitions="Auto,*,Auto,*" Margin="8,0,8,8">
+                                <TextBlock Grid.Row="0" Classes="sectionHeading"
+                                           Text="FAULTS" Margin="0,0,0,3" />
+
+                                <TextBlock Grid.Row="1"
+                                           Text="{Binding Dashboard.FaultsEmptyText}"
+                                           IsVisible="{Binding !Dashboard.HasFaults}"
+                                           Foreground="{DynamicResource GhostBrush}"
+                                           FontSize="11.5" Margin="2,0,0,0" />
+
+                                <ScrollViewer Grid.Row="1"
+                                              IsVisible="{Binding Dashboard.HasFaults}"
+                                              VerticalScrollBarVisibility="Auto"
+                                              HorizontalScrollBarVisibility="Disabled">
+                                    <ItemsControl ItemsSource="{Binding Dashboard.Faults}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Spacing="1" Margin="0,0,0,4">
+                                                    <TextBlock Text="{Binding Severity}"
+                                                               Foreground="{DynamicResource WarnBrush}"
+                                                               FontSize="10" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding Text}"
+                                                               TextWrapping="Wrap"
+                                                               Foreground="{DynamicResource TextBrush}"
+                                                               FontSize="11.5" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+
+                                <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,6,0,3">
+                                    <TextBlock Grid.Column="0" Classes="sectionHeading"
+                                               Text="RECENT ACTIVITY" VerticalAlignment="Center" />
+                                    <ComboBox Grid.Column="1"
+                                              ItemsSource="{Binding Dashboard.FilterChoices}"
+                                              SelectedItem="{Binding Dashboard.SelectedFilter, Mode=TwoWay}"
+                                              FontSize="11" MinWidth="140"
+                                              ToolTip.Tip="Show everything, or only the rows that went wrong" />
+                                </Grid>
+
+                                <TextBlock Grid.Row="3"
+                                           Text="{Binding Dashboard.ActivityEmptyText}"
+                                           IsVisible="{Binding !Dashboard.HasActivity}"
+                                           Foreground="{DynamicResource GhostBrush}"
+                                           FontSize="11.5" Margin="2,0,0,0" />
+
+                                <ScrollViewer Grid.Row="3"
+                                              IsVisible="{Binding Dashboard.HasActivity}"
+                                              VerticalScrollBarVisibility="Auto"
+                                              HorizontalScrollBarVisibility="Disabled">
+                                    <ItemsControl ItemsSource="{Binding Dashboard.Activity}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid ColumnDefinitions="58,58,*" Margin="0,0,0,3">
+                                                    <TextBlock Grid.Column="0"
+                                                               Text="{Binding Time}"
+                                                               Foreground="{DynamicResource MutedBrush}"
+                                                               FontFamily="Cascadia Mono,Consolas,monospace"
+                                                               FontSize="10.5" />
+                                                    <TextBlock Grid.Column="1"
+                                                               Text="{Binding Severity}"
+                                                               Foreground="{Binding Severity, Converter={StaticResource SeverityBrush}}"
+                                                               FontSize="10.5" FontWeight="SemiBold" />
+                                                    <TextBlock Grid.Column="2"
+                                                               Text="{Binding Text}"
+                                                               TextWrapping="Wrap"
+                                                               Foreground="{DynamicResource TextBrush}"
+                                                               FontSize="11.5" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
                             </Grid>
                         </DockPanel>
                     </Grid>

@@ -187,11 +187,18 @@ public sealed record DashboardSnapshot(
     public string TrafficText =>
         $"in {RateText(FramesInPerMinute)}, out {RateText(FramesOutPerMinute)}";
 
-    public string FaultsText => Faults switch
+    public string FaultsText => FaultsWord(Faults);
+
+    /// <summary>
+    /// The fault count in words, for a caller that holds its own list of faults
+    /// rather than a snapshot: the Dashboard shows the rows, so the count and the
+    /// rows must come from the same place.
+    /// </summary>
+    public static string FaultsWord(int faults) => faults switch
     {
         0 => "nothing to fix",
         1 => "1 fault",
-        _ => $"{Faults} faults",
+        _ => $"{faults} faults",
     };
 
     public bool IsHealthy => Faults == 0 && PortsTotal > 0 && PortsUp == PortsTotal;

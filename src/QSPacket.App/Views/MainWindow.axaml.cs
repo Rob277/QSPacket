@@ -39,16 +39,30 @@ public partial class MainWindow : Window
             (_, _) => FlushTerminals());
         _terminalTimer.Start();
 
+        // The Dashboard refreshes itself, because a tile that only changes when
+        // something else happens is a tile a sysop stops trusting.
+        _dashboardTimer.Tick += (_, _) => ViewModel?.RefreshDashboard();
+        _dashboardTimer.Start();
+
         Closed += (_, _) =>
         {
             _yappTimer.Stop();
             _terminalTimer.Stop();
+            _dashboardTimer.Stop();
         };
 
         Closing += OnClosingAsync;
     }
 
     private readonly DispatcherTimer _terminalTimer;
+
+    /// <summary>
+    /// The Dashboard's reading. One second is fast enough to watch a rate move and
+    /// slow enough that the copy of a few counters costs nothing; the view model
+    /// does no waiting, so a slow port cannot hold the tick.
+    /// </summary>
+    private readonly DispatcherTimer _dashboardTimer =
+        new(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => { });
 
     /// <summary>Publishes any echo a session is holding back.</summary>
     private void FlushTerminals()
