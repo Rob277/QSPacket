@@ -7,10 +7,10 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `80ea826`.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `PENDING`.
 - **Tests:** 1393 Core, 439 App, all passing.
-- **Next chunk:** 32 (split ConfigParser). Milestone M8.
-- **State:** M1-M7 done; M8: chunks 30 and 31 done.
+- **Next chunk:** 33 (tests and CI). Milestone M8.
+- **State:** M1-M7 done; M8: chunks 30, 31 and 32 done.
 
 To resume in a new session:
 
@@ -320,8 +320,11 @@ What is in, and where it lives:
 - The move was made by method span with a throwaway script, then checked by a build and the full test counts, because a hand move of this size loses comments.
 - `NodeCommandServer.Apps.cs` is still the largest at 694 lines; the chunk did not ask for it.
 
-### Chunk 32. Split `ConfigParser` [M]
-- By directive area, with the round-trip tests kept green.
+### Chunk 32. Split `ConfigParser` [M] — done
+- Nine partial files by area: station 7, links 12, network 17, mail and forwarding 26, callsigns 3, assistant 3, services 4, port core 23, port access 8. The main file went from 2047 to 1565 lines and keeps `Parse`, the writers, the diagnostics and the helpers.
+- The move was scripted and checked twice: every entry line present, and each comment block above the directive it explains (the first attempt had the FORWARD comment on the wrong entry, found and fixed).
+- `Parse`, `Serialize` and the canonical writer are the next natural split if this continues.
+- The RMS self-test tests now retry once on a loopback timeout (chunk 32). It was failing in about one full run in two on this machine and said nothing about the gateway. A real protocol failure is returned at once and still fails.
 
 ### Chunk 33. Tests and CI [M]
 - Fault injection: YAPP link drop, route aging, forwarding under loss.
