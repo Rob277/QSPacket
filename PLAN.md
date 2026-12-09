@@ -8,9 +8,9 @@ finished is left out, and listed at the end for reference.
 
 - **Last updated:** 9 December 2026.
 - **Repository:** `Rob277/QSPacket`, branch `main`, commit `f28f9d0`.
-- **Tests:** 1003 Core, 273 App, all passing.
-- **Next chunk:** 13. Milestone M4 (visibility).
-- **State:** M1, M2 and M3 done; M4 starts at chunk 13.
+- **Tests:** 1016 Core, 273 App, all passing.
+- **Next chunk:** finish 13 (the view), then 14. Milestone M4.
+- **State:** M1, M2, M3 done; M4 chunk 13 half done: arithmetic and tests in, view to do.
 
 To resume in a new session:
 
@@ -168,7 +168,25 @@ Three settings show in Setup but never reach the file: `SysopPassword`, `Connect
 
 ## M4 — Visibility
 
-### Chunk 13. Dashboard and activity [L]
+### Chunk 13. Dashboard and activity [L] — IN PROGRESS
+
+Done in this pass: `src/QSPacket.Core/Node/Dashboard.cs` (rolling one-minute frame
+rate, activity rows with severity filter and 200-row cap, and the tile sentences)
+with 13 tests in `tests/QSPacket.Core.Tests/DashboardTests.cs`. Committed on its own.
+
+Still to do, and the design note that saves the reading time:
+
+- **The app has no tab strip.** The six tiles plus the Traffic-monitor bar at
+  `MainWindow.axaml` lines ~590-680 replaced it: a `Button Classes="statTile"` sets
+  `SelectedTableIndex`, and a `dg:DataGrid` panel below shows for its index. So a
+  "dashboard tab" is a **seventh tile or a second full-width bar at grid row 3** (add
+  a row to `RowDefinitions="Auto,Auto,Auto"`), with its panel at index 7. Keep that
+  shape; do not add a TabControl.
+- `DashboardViewModel` with observable text properties filled from a
+  `DashboardSnapshot`, a 1 s `DispatcherTimer` in the App layer, the faults list
+  (error ConfigNotes plus error rows from the Warnings table), and the activity list
+  fed from `RuntimeEventLog` (map its entries into `ActivityEntry`).
+- Buttons: "Show warnings" selects table 5. Keep the existing tile style.
 - A dashboard tab: ports up/total, sessions, nodes and routes, mail held and pending,
   traffic rate, RMS and ARDOP state, unresolved faults.
 - The health feed (chunk 3) shown as a recent-activity list.
