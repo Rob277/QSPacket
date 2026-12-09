@@ -7,10 +7,10 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `64da62f`.
-- **Tests:** 1164 Core, 373 App, all passing.
-- **Next chunk:** 21. Milestone M6.
-- **State:** M1-M5 done. M6 starts at chunk 21.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `67bab78`.
+- **Tests:** 1184 Core, 378 App, all passing.
+- **Next chunk:** 22 (forwarding controls). Milestone M6.
+- **State:** M1-M5 done; M6: chunk 21 done.
 
 To resume in a new session:
 
@@ -87,6 +87,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | 18 | Tab colour by state with a word for screen readers, close with a confirm for a live session, header naming call, application, port and state | `a302531` |
 | 19 | Collapsible panels, remembered and clamped widths in `shell.json`, Ctrl+K palette over screens and HELP commands, text scale | `66346c3` |
 | 20 | Log viewer with severity, category, search and follow; port stats and trace in the diagnostics file; change-driven notices | `64da62f` |
+| 21 | Forwarding window: per-peer queue, next attempt, why it waits, retry state, counts, transcript | `67bab78` |
 
 ---
 
@@ -252,7 +253,7 @@ What is in, and where it lives:
 
 ## M6 — Mail and forwarding
 
-### Chunk 21. Forwarding view [L]
+### Chunk 21. Forwarding view [L] — done
 - A queue per peer: pending, next attempt, retry state, last error, why a message waits,
   sent and received counts, a transcript.
 
@@ -343,6 +344,13 @@ TNC, modem or network loss; persistence after a restart.
 ---
 
 ## Noted during the work, for a later look
+
+- The forwarding view's attempt and sent/received counts are read back from the retained
+  runtime log (200 events), so they roll off on a busy node. A real counter per peer would
+  be better; add it with chunk 22. (Chunk 21.)
+- "A session with this peer is open" is judged from the main window's own session tabs, not
+  the node's session table, so a peer reached from elsewhere is not seen as busy. (Chunk 21.)
+- A message's size in the forwarding view counts subject and body, not an attachment. (Chunk 21.)
 
 - The log has no category field, so the log viewer groups a line by the first word of its
   message ("Port 2 down" → Port). If the writer ever gains a category, use it and drop the
