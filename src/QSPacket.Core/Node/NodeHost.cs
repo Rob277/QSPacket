@@ -31,6 +31,10 @@ public sealed class NodeHost : IAsyncDisposable
     private readonly NodeHostOptions _options;
     private BeaconService? _beacon;
     private HttpClient? _http;
+    private HttpClient? _llmHttp;
+    private LlmCommandService? _llmService;
+    private ILlmProvider? _llmProvider;
+    private string? _activeLlmModel;
     private TelnetServer? _telnetConsole;
     private AprsIsClient? _aprsIs;
     private AprsBridge? _aprsBridge;
@@ -97,6 +101,9 @@ public sealed class NodeHost : IAsyncDisposable
 
     /// <summary>The SNMP agent, or null when it is off.</summary>
     public SnmpAgent? Snmp => _snmp;
+
+    /// <summary>The assistant, or null when it is off or has no model.</summary>
+    public LlmCommandService? Llm => _llmService;
 
     public bool IsRunning => Ports is not null;
 
@@ -269,13 +276,19 @@ public sealed class NodeHost : IAsyncDisposable
             // Routing is already running when the command server is built, so
             // the RF commands report the live table instead of an empty one.
             NetRom = NetRom,
-            Llm = _options.Llm?.Invoke(),
             InfoText = _options.InfoText,
             LicenseLookup = _options.LicenseLookup,
             AccessCheck = _options.AccessCheck,
         };
 
         commands.Logged += (_, e) => Log(DiagnosticSeverity.Info, $"[RF] {e.Callsign} {e.Message}");
+
+        // The assistant is built here, on the command server it serves.
+        // An externally supplied service (the old Llm hook) still wins:
+        // it is given to the server as it is, and the host does not own it.
+        _llmService = _options.Llm?.Invoke();
+        if (_llmService is not null) commands.Llm = _llmService;
+        else StartLlm(commands);
 
         sessions.ConnectionDecided += (_, e) =>
         {
@@ -357,6 +370,11 @@ public sealed class NodeHost : IAsyncDisposable
     /// </summary>
     public async Task StopSessionsAsync()
     {
+        // The assistant serves the command server below, so it lets go
+        // before the server does. An externally supplied service is not
+        // owned here, so it is left alone.
+        if (_llmProvider is not null) StopLlm(Commands);
+
         // The network services hold sockets of their own and the APRS bridge
         // holds a subscription to the ports, so they let go first.
         await StopNetServicesAsync().ConfigureAwait(false);
@@ -404,6 +422,127 @@ public sealed class NodeHost : IAsyncDisposable
             NetRom = null;
             await netRom.DisposeAsync().ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Starts the assistant if configured and enabled, and hands it to the
+    /// command server. A reload calls this again, so the same model stays
+    /// loaded and its weights are not read from disk a second time.
+    /// </summary>
+    private void StartLlm(NodeCommandServer commands)
+    {
+        QspacketConfig config = _config();
+        if (!config.LlmEnabled)
+        {
+            StopLlm(commands);
+            return;
+        }
+
+        // A configured path wins; otherwise a GGUF dropped in a models
+        // folder is used, beside the executable first and beside the
+        // configuration second. Nothing here touches the network.
+        var location = ModelResolver.Resolve(
+            config,
+            _options.AssistantBaseDirectory ?? AppContext.BaseDirectory,
+            _options.AssistantDataDirectory);
+
+        if (!location.IsAvailable)
+        {
+            StopLlm(commands);
+            Log(DiagnosticSeverity.Info, location.Ambiguous
+                ? "Several GGUF files are in the models folder, so none was chosen. " +
+                  "Set LLMMODEL to the one to use."
+                : "No assistant model is installed, so the assistant is off. The node and " +
+                  "its commands are unaffected. Put a GGUF in the models folder, or set " +
+                  "LLMMODEL to a model file or a remote endpoint.");
+            return;
+        }
+
+        string path = location.Path!;
+        // Keep the existing weights resident when unrelated settings change.
+        if (_llmProvider is { IsAvailable: true } &&
+            string.Equals(_activeLlmModel, path, StringComparison.Ordinal))
+        {
+            commands.Llm = _llmService;
+            _options.AssistantChanged?.Invoke(_llmService);
+            return;
+        }
+
+        StopLlm(commands);
+        try
+        {
+            ILlmProvider provider;
+            string displayModel;
+
+            if (location.IsRemote)
+            {
+                // HTTP endpoint: OpenAI-compatible API.
+                var parts = path.Split('|');
+                string endpoint = parts[0];
+                string model = parts.Length > 1 ? parts[1] : "default";
+                string? apiKey = parts.Length > 2 ? parts[2] : null;
+                _llmHttp ??= new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+                provider = new OpenAiLlmProvider(_llmHttp, endpoint, model, apiKey);
+                displayModel = model;
+            }
+            else if (File.Exists(path))
+            {
+                // Local GGUF file.
+                var local = new LocalLlmProvider(path);
+                provider = local;
+                displayModel = Path.GetFileName(path);
+            }
+            else
+            {
+                Log(DiagnosticSeverity.Warning,
+                    $"LLM model path '{path}' is not a URL and no file was found there. " +
+                    "The assistant will not start.");
+                commands.Llm = null;
+                _options.AssistantChanged?.Invoke(null);
+                return;
+            }
+
+            _llmProvider = provider;
+            _activeLlmModel = path;
+            _llmService = new LlmCommandService(
+                provider,
+                () => _config(),
+                _runtime,
+                _options.AssistantExecute ?? (_ => null));
+            _llmService.UseConcisePrompt = !location.IsRemote;
+            commands.Llm = _llmService;
+            _options.AssistantChanged?.Invoke(_llmService);
+
+            // Say once, where the assistant announces itself, what a floor-tier
+            // model will not do well. A caveat repeated on every request would
+            // be noise; said once at startup it sets the expectation.
+            string caution = location.Source == ModelSource.Remote
+                ? ""
+                : ModelCatalog.CautionForFileName(Path.GetFileName(path)) is { Length: > 0 } limited
+                    ? " " + limited
+                    : "";
+
+            Log(DiagnosticSeverity.Info, $"LLM assistant ready ({(location.IsRemote ? "remote" : "local, model loaded")}: {displayModel}).{caution}");
+        }
+        catch (Exception ex)
+        {
+            Log(DiagnosticSeverity.Warning, $"Could not start LLM assistant: {ex.Message}");
+            StopLlm(commands);
+        }
+    }
+
+    /// <summary>
+    /// Stops the assistant and clears it from the command server and from the
+    /// caller's slot, so neither side can answer with a dead service.
+    /// </summary>
+    private void StopLlm(NodeCommandServer? commands = null)
+    {
+        if (commands is not null) commands.Llm = null;
+        _llmService = null;
+        _llmProvider?.Dispose();
+        _llmProvider = null;
+        _activeLlmModel = null;
+        _options.AssistantChanged?.Invoke(null);
     }
 
     /// <summary>
@@ -755,6 +894,13 @@ public sealed class NodeHost : IAsyncDisposable
             _http.Dispose();
             _http = null;
         }
+
+        // The assistant's client goes with the assistant that used it.
+        if (_llmHttp is not null)
+        {
+            _llmHttp.Dispose();
+            _llmHttp = null;
+        }
     }
 
     public ValueTask DisposeAsync() => new(StopAsync());
@@ -795,8 +941,38 @@ public sealed record NodeHostOptions
     /// <summary>Checks a callsign against a port before a command runs.</summary>
     public Func<string, PortConfig, AccessDecision>? AccessCheck { get; init; }
 
-    /// <summary>The LLM assistant, when it is running.</summary>
+    /// <summary>
+    /// An assistant the caller already built, or null when the host builds
+    /// its own from the configuration. Kept for a caller that hands in a
+    /// service of its own; the host does not own or stop it.
+    /// </summary>
     public Func<LlmCommandService?>? Llm { get; init; }
+
+    /// <summary>
+    /// Runs a command the assistant resolved, for the assistant the host
+    /// builds. Null runs nothing, so the assistant can only answer, never
+    /// act. The desktop passes its own command processor here.
+    /// </summary>
+    public Func<string, string?>? AssistantExecute { get; init; }
+
+    /// <summary>
+    /// Told when the assistant the host built starts or stops, so the
+    /// caller can point its own command surface at the same service. Null
+    /// when the caller does not need it.
+    /// </summary>
+    public Action<LlmCommandService?>? AssistantChanged { get; init; }
+
+    /// <summary>
+    /// Where the program sits, for the models folder beside the
+    /// executable. Null uses the running program's own folder.
+    /// </summary>
+    public string? AssistantBaseDirectory { get; init; }
+
+    /// <summary>
+    /// Where the configuration sits, for the models folder beside it.
+    /// Null searches no second folder.
+    /// </summary>
+    public string? AssistantDataDirectory { get; init; }
 
     /// <summary>
     /// Called once per attached port, so the application can register the

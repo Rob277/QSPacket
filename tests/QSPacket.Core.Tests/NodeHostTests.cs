@@ -1,6 +1,7 @@
 using QSPacket.Core.Config;
 using QSPacket.Core.Licensing;
 using QSPacket.Core.Node;
+using QSPacket.Core.Services;
 using Xunit;
 
 namespace QSPacket.Core.Tests;
@@ -679,6 +680,198 @@ public class NodeHostTests
         messageBody.AddRange(Tlv(0x04, System.Text.Encoding.ASCII.GetBytes(community)));
         messageBody.AddRange(pdu);
         return Tlv(0x30, [.. messageBody]);
+    }
+
+    // ---------------------------------------------------------------- assistant
+
+    private sealed class StubAssistantProvider : QSPacket.Core.Services.ILlmProvider
+    {
+        public bool IsAvailable => true;
+        public LlmResponse? NextResponse { get; set; }
+        public bool Disposed { get; private set; }
+
+        public void Dispose() => Disposed = true;
+
+        Task<LlmResponse> QSPacket.Core.Services.ILlmProvider.AskAsync(
+            IReadOnlyList<LlmMessage> messages,
+            IReadOnlyList<LlmToolDef>? tools,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(NextResponse ?? new LlmResponse { Text = "stub answer" });
+    }
+
+    /// <summary>
+    /// With a remote endpoint configured the host builds the assistant itself
+    /// and hands the same service to the command server and to the caller.
+    /// Nothing is asked of the endpoint at start, so no network is used.
+    /// </summary>
+    [Fact]
+    public async Task The_assistant_starts_from_a_remote_endpoint()
+    {
+        var config = Config(InternalPort());
+        config.LlmEnabled = true;
+        config.LlmModelPath = "http://127.0.0.1:1/v1/chat/completions|test-model";
+
+        var runtime = new NodeRuntime();
+        var logs = new List<NodeHostLogEventArgs>();
+        LlmCommandService? told = null;
+        var toldCount = 0;
+
+        var options = new NodeHostOptions
+        {
+            AssistantChanged = service =>
+            {
+                told = service;
+                toldCount++;
+            },
+        };
+
+        await using var host = new NodeHost(runtime, () => config, options);
+        host.Logged += (_, e) => logs.Add(e);
+
+        await host.StartAsync();
+
+        Assert.NotNull(host.Llm);
+        Assert.True(host.Llm!.IsAvailable);
+        Assert.False(host.Llm.UseConcisePrompt);
+        Assert.Same(host.Llm, host.Commands!.Llm);
+        Assert.Same(host.Llm, told);
+        Assert.Contains(logs, line => line.Message.Contains("LLM assistant ready (remote: test-model)"));
+
+        var telling = toldCount;
+        await host.StopSessionsAsync();
+
+        Assert.Null(host.Llm);
+        Assert.Null(told);
+        Assert.True(toldCount > telling);
+        Assert.True(host.Ports!.IsPortRunning(1));
+    }
+
+    /// <summary>
+    /// The other case: the old hook hands in a service, and the host serves
+    /// that one and does not own it. Stopping the host leaves it alone.
+    /// </summary>
+    [Fact]
+    public async Task A_supplied_assistant_is_served_and_left_alone()
+    {
+        var provider = new StubAssistantProvider();
+        var supplied = new LlmCommandService(provider, () => Config(InternalPort()), new NodeRuntime(), _ => null);
+
+        var config = Config(InternalPort());
+        config.LlmEnabled = false;
+
+        var runtime = new NodeRuntime();
+        var options = new NodeHostOptions { Llm = () => supplied };
+        await using var host = new NodeHost(runtime, () => config, options);
+
+        await host.StartAsync();
+
+        Assert.Same(supplied, host.Commands!.Llm);
+        Assert.Same(supplied, host.Llm);
+
+        await host.StopSessionsAsync();
+
+        Assert.False(provider.Disposed);
+    }
+
+    /// <summary>
+    /// A local model path that is not there is said once, and the node runs
+    /// without an assistant. The explicit path wins over the models folder,
+    /// so an empty folder cannot hide the fault.
+    /// </summary>
+    [Fact]
+    public async Task A_missing_local_model_is_reported_and_the_node_runs()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "qspacket-llm-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+
+        try
+        {
+            var config = Config(InternalPort());
+            config.LlmEnabled = true;
+            config.LlmModelPath = Path.Combine(dir, "no-such-model.gguf");
+
+            var runtime = new NodeRuntime();
+            var logs = new List<NodeHostLogEventArgs>();
+            var options = new NodeHostOptions { AssistantDataDirectory = dir };
+            await using var host = new NodeHost(runtime, () => config, options);
+            host.Logged += (_, e) => logs.Add(e);
+
+            await host.StartAsync();
+
+            Assert.Null(host.Llm);
+            Assert.Null(host.Commands!.Llm);
+            Assert.True(host.IsRunning);
+            Assert.Contains(logs, line =>
+                line.Severity == DiagnosticSeverity.Info &&
+                line.Message.Contains("No assistant model is installed"));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// With the switch off the host starts nothing and says nothing about a
+    /// model, even when one is named.
+    /// </summary>
+    [Fact]
+    public async Task The_assistant_stays_off_when_its_switch_is_off()
+    {
+        var config = Config(InternalPort());
+        config.LlmEnabled = false;
+        config.LlmModelPath = "http://127.0.0.1:1/v1/chat/completions|test-model";
+
+        var runtime = new NodeRuntime();
+        var logs = new List<NodeHostLogEventArgs>();
+        await using var host = new NodeHost(runtime, () => config);
+        host.Logged += (_, e) => logs.Add(e);
+
+        await host.StartAsync();
+
+        Assert.Null(host.Llm);
+        Assert.Null(host.Commands!.Llm);
+        Assert.DoesNotContain(logs, line => line.Message.Contains("LLM assistant"));
+        Assert.DoesNotContain(logs, line => line.Message.Contains("assistant model"));
+    }
+
+    /// <summary>
+    /// The greeting is answered without the model, and a resolved command
+    /// runs through the runner the caller gave the host. That is the path the
+    /// desktop uses, so the test proves the hook reaches the service.
+    /// </summary>
+    [Fact]
+    public async Task The_assistant_runs_commands_through_the_given_runner()
+    {
+        var config = Config(InternalPort());
+        config.LlmEnabled = true;
+        config.LlmModelPath = "http://127.0.0.1:1/v1/chat/completions|test-model";
+
+        var runtime = new NodeRuntime();
+        string? ran = null;
+
+        var options = new NodeHostOptions
+        {
+            AssistantExecute = cmd =>
+            {
+                ran = cmd;
+                return "Port 1 (2m)  UP";
+            },
+        };
+
+        await using var host = new NodeHost(runtime, () => config, options);
+        await host.StartAsync();
+
+        Assert.NotNull(host.Llm);
+
+        var greeting = await host.Llm!.ProcessAsync("hello");
+        Assert.False(greeting.RequiresConfirmation);
+        Assert.Contains("node assistant", greeting.Explanation);
+
+        var ports = await host.Llm!.ProcessAsync("give me details about the ports");
+        Assert.Equal("PORTS", ran);
+        Assert.Equal("PORTS", ports.Command);
+        Assert.Contains("Port 1 (2m)", ports.CommandResult ?? "");
     }
 
     /// <summary>

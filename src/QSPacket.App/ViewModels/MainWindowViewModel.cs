@@ -51,16 +51,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// <summary>The mailbox and Winlink gateway, owned by the node host.</summary>
     private MailboxHost? Mailbox => _host?.Mailbox;
 
-    /// <summary>Shared HTTP client for the LLM assistant.</summary>
-    private readonly HttpClient _llmHttp = new() { Timeout = TimeSpan.FromSeconds(30) };
-
     /// <summary>Shared client for the internet-backed applications (WX, PROP).</summary>
 
     private ArdopGateway? _ardop;
     private ArdopSoundcardStation? _ardopStation;
-    private LlmCommandService? _llmService;
-    private ILlmProvider? _llmProvider;
-    private string? _activeLlmModel;
 
     public MainWindowViewModel()
     {
@@ -350,7 +344,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         }
 
         await LoadLicenseDatabaseAsync();
-        StartLlm();
         await StartPortsAsync();
 
         // Traffic counters are bumped without a state change, so the TX and RX
@@ -360,119 +353,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         IsRunning = true;
         StatusMessage = "Running";
         AppendLine(ConsoleLineKind.Info, "Type HELP for the command list.");
-    }
-
-    // --------------------------------------------------------------- LLM
-
-    /// <summary>
-    /// Starts the LLM assistant if configured and enabled.
-    /// </summary>
-    private void StartLlm()
-    {
-        if (!Config.LlmEnabled)
-        {
-            StopLlm();
-            return;
-        }
-
-        // A configured path wins; otherwise a GGUF dropped in a models
-        // folder is used, beside the executable first and beside the
-        // configuration second. Nothing here touches the network.
-        var location = ModelResolver.Resolve(
-            Config, AppContext.BaseDirectory, Path.GetDirectoryName(ConfigPath) ?? ".");
-
-        if (!location.IsAvailable)
-        {
-            StopLlm();
-            AppendLine(ConsoleLineKind.Info, location.Ambiguous
-                ? "Several GGUF files are in the models folder, so none was chosen. " +
-                  "Set LLMMODEL to the one to use."
-                : "No assistant model is installed, so the assistant is off. The node and " +
-                  "its commands are unaffected. Put a GGUF in the models folder, or set " +
-                  "LLMMODEL to a model file or a remote endpoint.");
-            return;
-        }
-
-        string path = location.Path!;
-        // Keep the existing weights resident when unrelated settings change.
-        if (_llmProvider is { IsAvailable: true } &&
-            string.Equals(_activeLlmModel, path, StringComparison.Ordinal))
-            return;
-
-        StopLlm();
-        try
-        {
-            ILlmProvider provider;
-            string displayModel;
-
-            if (path.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
-                path.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-            {
-                // HTTP endpoint: OpenAI-compatible API.
-                var parts = path.Split('|');
-                string endpoint = parts[0];
-                string model = parts.Length > 1 ? parts[1] : "default";
-                string? apiKey = parts.Length > 2 ? parts[2] : null;
-                provider = new OpenAiLlmProvider(_llmHttp, endpoint, model, apiKey);
-                displayModel = model;
-            }
-            else if (File.Exists(path))
-            {
-                // Local GGUF file.
-                var local = new LocalLlmProvider(path);
-                provider = local;
-                displayModel = Path.GetFileName(path);
-            }
-            else
-            {
-                AppendLine(ConsoleLineKind.Warning,
-                    $"LLM model path '{path}' is not a URL and no file was found there. " +
-                    "The assistant will not start.");
-                _commands.Llm = null;
-                return;
-            }
-
-            _llmProvider = provider;
-            _activeLlmModel = path;
-            _llmService = new LlmCommandService(
-                provider,
-                () => Config,
-                _runtime,
-                cmd => _commands.ExecuteAsync(cmd).GetAwaiter().GetResult());
-            _llmService.UseConcisePrompt = !path.StartsWith("http");
-            _commands.Llm = _llmService;
-
-            if (RfCommands is not null) RfCommands.Llm = _llmService;
-
-            // Say once, where the assistant announces itself, what a floor-tier
-            // model will not do well. A caveat repeated on every request would
-            // be noise; said once at startup it sets the expectation.
-            string caution = location.Source == ModelSource.Remote
-                ? ""
-                : ModelCatalog.CautionForFileName(Path.GetFileName(path)) is { Length: > 0 } limited
-                    ? " " + limited
-                    : "";
-
-            AppendLine(ConsoleLineKind.Info, $"LLM assistant ready ({(File.Exists(path) ? "local, model loaded" : "remote")}: {displayModel}).{caution}");
-        }
-        catch (Exception ex)
-        {
-            AppendLine(ConsoleLineKind.Warning, $"Could not start LLM assistant: {ex.Message}");
-            StopLlm();
-        }
-    }
-
-    /// <summary>
-    /// Stops the LLM assistant on shutdown.
-    /// </summary>
-    private void StopLlm()
-    {
-        _commands.Llm = null;
-        if (RfCommands is not null) RfCommands.Llm = null;
-        _llmService = null;
-        _llmProvider?.Dispose();
-        _llmProvider = null;
-        _activeLlmModel = null;
     }
 
     private async Task LoadLicenseDatabaseAsync()
@@ -548,7 +428,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
                 _licenses is null
                     ? AccessDecision.Allow("No licence database is loaded.")
                     : new AccessPolicy(_licenses).CheckAsync(call, port).GetAwaiter().GetResult(),
-            Llm = () => _llmService,
+            // The assistant is built by the host. It runs commands through
+            // this processor, and tells this window when it starts or stops
+            // so the console has the same service the RF prompt has.
+            AssistantExecute = cmd => _commands.ExecuteAsync(cmd).GetAwaiter().GetResult(),
+            AssistantChanged = service => _commands.Llm = service,
+            AssistantDataDirectory = Path.GetDirectoryName(ConfigPath) ?? ".",
 
             // A station dialling an application's own call must be answered by
             // that application, not by the node prompt.
@@ -1499,13 +1384,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
         if (!IsFirstRun)
         {
-            StartLlm();
             await StartPortsAsync();
             IsRunning = true;
         }
         else
         {
-            StopLlm();
             IsRunning = false;
         }
 
@@ -1816,11 +1699,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     public async ValueTask DisposeAsync()
     {
         State.StopActivityTimer();
-        StopLlm();
         await StopArdopAsync();
 
-        // The host stops the network services and the chat room and the DX
-        // feed, then the mailbox, then the command server and the session
+        // The host stops the assistant, the network services, the chat room
+        // and the DX feed, then the mailbox, then the command server and the session
         // layer, then NET/ROM and the beacons, then the ports: each holds a
         // subscription to the one below and sends through it.
         if (_host is not null)
