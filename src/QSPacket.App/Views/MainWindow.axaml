@@ -949,7 +949,7 @@
                              than a table, so it is the only non-grid here. -->
                         <DockPanel IsVisible="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=6}">
                             <StackPanel DockPanel.Dock="Top" Margin="8,6,8,4" Spacing="4">
-                                <Grid ColumnDefinitions="Auto,Auto,Auto,*">
+                                <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*">
                                     <Button Grid.Column="0"
                                             Content="{Binding Monitor.PauseLabel}"
                                             Command="{Binding Monitor.TogglePauseCommand}"
@@ -961,7 +961,11 @@
                                             Command="{Binding Monitor.SaveTraceCommand}"
                                             Margin="6,0,0,0" MinWidth="86" FontSize="11"
                                             ToolTip.Tip="Write the rows on screen to a text file" />
-                                    <StackPanel Grid.Column="3" Margin="8,0,0,0" VerticalAlignment="Center">
+                                    <Button Grid.Column="3" Content="Save pcap..."
+                                            Command="{Binding Monitor.SavePcapCommand}"
+                                            Margin="6,0,0,0" MinWidth="82" FontSize="11"
+                                            ToolTip.Tip="Write the rows on screen as a pcap file for Wireshark" />
+                                    <StackPanel Grid.Column="4" Margin="8,0,0,0" VerticalAlignment="Center">
                                         <TextBlock Text="{Binding Monitor.StateText}"
                                                    FontSize="10.5"
                                                    Foreground="{DynamicResource MutedBrush}" />
@@ -984,10 +988,23 @@
                                     <TextBox Text="{Binding Monitor.CallFilter}" Width="82" Margin="4,0,0,0"
                                              FontSize="11" Padding="4,2"
                                              ToolTip.Tip="Text that must appear in the source or destination. Blank shows every station." />
+                                    <ComboBox ItemsSource="{Binding Monitor.FlowChoices}"
+                                              SelectedItem="{Binding Monitor.FlowFilter, Mode=TwoWay}"
+                                              Width="62" Margin="8,0,0,0" FontSize="11"
+                                              ToolTip.Tip="Show both directions, or only one" />
                                     <ComboBox ItemsSource="{Binding Monitor.FrameTypeChoices}"
                                               SelectedItem="{Binding Monitor.FrameTypeFilter, Mode=TwoWay}"
-                                              Width="82" Margin="8,0,0,0" FontSize="11"
+                                              Width="82" Margin="6,0,0,0" FontSize="11"
                                               ToolTip.Tip="Show one frame type, or all of them" />
+                                    <TextBlock Text="PID" FontSize="10.5" VerticalAlignment="Center" Margin="8,0,0,0"
+                                               Foreground="{DynamicResource MutedBrush}" />
+                                    <TextBox Text="{Binding Monitor.PidFilter}" Width="52" Margin="4,0,0,0"
+                                             FontSize="11" Padding="4,2"
+                                             ToolTip.Tip="A protocol id as 0xF0, F0 or 240. Blank shows every PID." />
+                                    <TextBlock Classes="hint" Text="Find" Margin="8,0,4,0" VerticalAlignment="Center" />
+                                    <TextBox Text="{Binding Monitor.SearchFilter}" Width="120"
+                                             FontSize="11" Padding="4,2"
+                                             ToolTip.Tip="Text that must appear anywhere in the line. Blank shows everything." />
                                     <Button Content="All" Command="{Binding Monitor.ClearFiltersCommand}"
                                             Margin="6,0,0,0" MinWidth="40" FontSize="11"
                                             ToolTip.Tip="Remove every filter" />
@@ -1001,6 +1018,50 @@
                                            Foreground="{DynamicResource MutedBrush}" />
                             </StackPanel>
 
+                            <!-- The frame under the cursor, field by field. It comes
+                                 from the frame the row stands for, so the sheet and
+                                 the line cannot disagree. -->
+                            <Border DockPanel.Dock="Bottom"
+                                    IsVisible="{Binding Monitor.HasSelection}"
+                                    Margin="8,0,8,6" Padding="8,6"
+                                    Background="{DynamicResource InsetBrush}"
+                                    BorderBrush="{DynamicResource BorderBrush}"
+                                    BorderThickness="1">
+                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                                    <StackPanel Grid.Row="0" Grid.Column="0" Spacing="1">
+                                        <TextBlock Classes="sectionHeading"
+                                                   Text="{Binding Monitor.DetailHeading}" />
+                                        <SelectableTextBlock Text="{Binding Monitor.DetailAddresses}"
+                                                             FontSize="11"
+                                                             Foreground="{DynamicResource TextBrush}"
+                                                             TextWrapping="Wrap" />
+                                        <SelectableTextBlock Text="{Binding Monitor.DetailType}"
+                                                             FontSize="11"
+                                                             Foreground="{DynamicResource MutedBrush}" />
+                                        <SelectableTextBlock Text="{Binding Monitor.DetailSequence}"
+                                                             FontSize="11"
+                                                             Foreground="{DynamicResource MutedBrush}" />
+                                        <TextBlock Text="{Binding Monitor.DetailProblem}"
+                                                   IsVisible="{Binding Monitor.HasProblem}"
+                                                   FontSize="11"
+                                                   Foreground="{DynamicResource WarnBrush}"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <ToggleButton Grid.Row="0" Grid.Column="1"
+                                                  Content="{Binding Monitor.HexLabel}"
+                                                  Command="{Binding Monitor.ToggleHexCommand}"
+                                                  FontSize="11" MinWidth="52"
+                                                  Margin="6,0,0,0" VerticalAlignment="Top"
+                                                  ToolTip.Tip="Show the information field as bytes" />
+                                    <SelectableTextBlock Grid.Row="1" Grid.ColumnSpan="2"
+                                                         Text="{Binding Monitor.InfoView}"
+                                                         FontFamily="monospace" FontSize="11"
+                                                         Margin="0,4,0,0" MaxHeight="120"
+                                                         TextWrapping="Wrap"
+                                                         Foreground="{DynamicResource TextBrush}" />
+                                </Grid>
+                            </Border>
+
                             <Grid>
                                 <TextBlock IsVisible="{Binding !Monitor.HasLines}"
                                            Text="{Binding Monitor.EmptyState}"
@@ -1012,6 +1073,7 @@
                                 <ListBox x:Name="MonitorOutput"
                                          Classes="trace"
                                          ItemsSource="{Binding Monitor.Lines}"
+                                         SelectedItem="{Binding Monitor.SelectedLine, Mode=TwoWay}"
                                          Background="{DynamicResource InsetBrush}"
                                          Padding="6"
                                          ScrollViewer.VerticalScrollBarVisibility="Auto"

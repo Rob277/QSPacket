@@ -1,42 +1,36 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Text;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Packet.Ax25;
+using QSPacket.Core.Node;
 using QSPacket.Core.Ports;
 
 namespace QSPacket.App.ViewModels;
 
-/// <summary>Which way a traced frame went.</summary>
-public enum MonitorDirection
-{
-    Received,
-    Transmitted,
-}
-
 /// <summary>
-/// One line of the trace: what it says, which way it went, and what the filters
-/// need to know about it. The view colours the line from these, so the same
-/// frame reads the same way every time it crosses a port.
+/// One row of the trace: the frame it stands for, and the line it draws. The
+/// row keeps the frame, so selecting it can show the fields the parser read
+/// rather than re-reading the text.
 /// </summary>
-public sealed record MonitorLine(
-    string Text,
-    MonitorDirection Direction,
-    bool IsInformationFrame,
-    int PortNum,
-    string PortId,
-    string Source,
-    string Destination,
-    string FrameType)
+public sealed record MonitorLine(MonitorFrame Frame, string Text)
 {
     /// <summary>Bound to the row's tx class, so the colour comes from the theme.</summary>
-    public bool IsTransmitted => Direction == MonitorDirection.Transmitted;
+    public bool IsTransmitted => Frame.IsTransmitted;
 
-    /// <summary>True when either address contains the search text.</summary>
-    public bool Mentions(string call) =>
-        Source.Contains(call, StringComparison.OrdinalIgnoreCase) ||
-        Destination.Contains(call, StringComparison.OrdinalIgnoreCase);
+    /// <summary>An I-frame carries a send sequence number; the view marks it.</summary>
+    public bool IsInformationFrame => Frame.Ns is not null;
+
+    public int PortNum => Frame.PortNum;
+
+    public string PortId => Frame.PortId;
+
+    public string Source => Frame.Source;
+
+    public string Destination => Frame.Destination;
+
+    public string FrameType => Frame.FrameType;
 }
 
 /// <summary>
@@ -48,10 +42,10 @@ public sealed record MonitorLine(
 /// the trace shows which.
 /// </para>
 /// <para>
-/// Lines are formatted on the thread that receives the frame and appended on the
-/// UI thread, because a port's receive loop must never wait for the display.
-/// The trace keeps the newest few hundred rows, and the display is a filtered
-/// view of them, so neither appending nor filtering rebuilds the text.
+/// Frames are parsed once, when they arrive, and kept as <see cref="MonitorFrame"/>.
+/// The display, the count, the search and both exports then read the same
+/// object, so a filter cannot disagree with the line it belongs to and a saved
+/// trace is the trace that was on screen.
 /// </para>
 /// </summary>
 public sealed partial class TrafficMonitorViewModel : ObservableObject
@@ -63,16 +57,13 @@ public sealed partial class TrafficMonitorViewModel : ObservableObject
     /// </summary>
     private const int MaxLines = 500;
 
-    /// <summary>How much of a frame's payload is shown before it is elided.</summary>
-    private const int MaxInfoLength = 160;
+    /// <summary>The direction filter's "anything" entry.</summary>
+    public const string AnyDirection = "All";
 
     /// <summary>The frame-type filter's "anything" entry.</summary>
-    public const string AnyFrameType = "All";
+    public const string AnyFrameType = MonitorFilter.AnyType;
 
-    /// <summary>Frame type for a frame that does not parse as AX.25.</summary>
-    private const string OtherFrameType = "Other";
-
-    private readonly List<MonitorLine> _all = [];
+    private readonly List<MonitorFrame> _all = [];
     private readonly Func<int, string> _portIdFor;
     private readonly Action<Action> _dispatch;
 
@@ -140,23 +131,49 @@ public sealed partial class TrafficMonitorViewModel : ObservableObject
     /// <summary>Port number or port id. Empty shows every port.</summary>
     [ObservableProperty] private string _portFilter = "";
 
-    /// <summary>Text that must appear in either address. Empty shows every station.</summary>
+    /// <summary>All, TX or RX.</summary>
+    [ObservableProperty] private string _flowFilter = AnyDirection;
+
+    /// <summary>
+    /// Text that must appear in an address, or in the digipeater path. Empty
+    /// shows every station.
+    /// </summary>
     [ObservableProperty] private string _callFilter = "";
 
     /// <summary>One frame type, or <see cref="AnyFrameType"/>.</summary>
     [ObservableProperty] private string _frameTypeFilter = AnyFrameType;
 
+    /// <summary>A protocol id as <c>0xF0</c>, <c>F0</c> or <c>240</c>. Empty shows every PID.</summary>
+    [ObservableProperty] private string _pidFilter = "";
+
+    /// <summary>Text that must appear anywhere in the line. Empty shows everything.</summary>
+    [ObservableProperty] private string _searchFilter = "";
+
+    /// <summary>The direction choices the filter offers.</summary>
+    public static IReadOnlyList<string> FlowChoices { get; } = [AnyDirection, "TX", "RX"];
+
     /// <summary>The frame types the filter offers.</summary>
     public static IReadOnlyList<string> FrameTypeChoices { get; } =
     [
         AnyFrameType, "I", "UI", "SABM", "DISC", "UA", "DM", "RR", "RNR", "REJ",
-        "FRMR", "XID", "TEST", OtherFrameType,
+        "FRMR", "XID", "TEST", MonitorFilter.OtherType,
     ];
 
-    public bool IsFiltered =>
-        PortFilter.Trim().Length > 0 ||
-        CallFilter.Trim().Length > 0 ||
-        !FrameTypeFilter.Equals(AnyFrameType, StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// The filters as the node sees them. One record, so the filter, the count
+    /// and a saved trace all describe the same selection.
+    /// </summary>
+    public MonitorFilter CurrentFilter => new(
+        PortFilter,
+        FlowFilter.Equals("TX", StringComparison.OrdinalIgnoreCase) ? MonitorFlow.Transmitted
+            : FlowFilter.Equals("RX", StringComparison.OrdinalIgnoreCase) ? MonitorFlow.Received
+            : null,
+        CallFilter,
+        FrameTypeFilter,
+        PidFilter,
+        SearchFilter);
+
+    public bool IsFiltered => CurrentFilter.IsSet;
 
     /// <summary>How many of the held rows the filter leaves, for the header.</summary>
     public string CountsText => IsFiltered ? $"{Lines.Count} of {_all.Count}" : "";
@@ -176,45 +193,110 @@ public sealed partial class TrafficMonitorViewModel : ObservableObject
 
     partial void OnPortFilterChanged(string value) => ApplyFilter();
 
+    partial void OnFlowFilterChanged(string value) => ApplyFilter();
+
     partial void OnCallFilterChanged(string value) => ApplyFilter();
 
     partial void OnFrameTypeFilterChanged(string value) => ApplyFilter();
 
-    /// <summary>True when a line passes every filter that is set.</summary>
-    public bool Matches(MonitorLine line)
-    {
-        string port = PortFilter.Trim();
-        if (port.Length > 0)
-        {
-            bool byNumber = int.TryParse(port, out int portNum);
+    partial void OnPidFilterChanged(string value) => ApplyFilter();
 
-            if (byNumber
-                    ? line.PortNum != portNum
-                    : !line.PortId.Contains(port, StringComparison.OrdinalIgnoreCase))
-            {
-                return false;
-            }
-        }
+    partial void OnSearchFilterChanged(string value) => ApplyFilter();
 
-        string call = CallFilter.Trim();
-        if (call.Length > 0 && !line.Mentions(call)) return false;
+    /// <summary>True when a frame passes every filter that is set.</summary>
+    public bool Matches(MonitorFrame frame) => CurrentFilter.Matches(frame);
 
-        return FrameTypeFilter.Equals(AnyFrameType, StringComparison.OrdinalIgnoreCase) ||
-               line.FrameType.Equals(FrameTypeFilter, StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>Rebuilds the visible trace from the held rows.</summary>
+    /// <summary>Rebuilds the visible trace from the held frames.</summary>
     private void ApplyFilter()
     {
         Lines.Clear();
 
-        foreach (var line in _all)
+        foreach (var frame in _all)
         {
-            if (Matches(line)) Lines.Add(line);
+            if (Matches(frame)) Lines.Add(new MonitorLine(frame, frame.Summary));
         }
 
         RaiseCounts();
     }
+
+    // --------------------------------------------------------------- selection
+
+    /// <summary>The row the sysop picked, if any.</summary>
+    [ObservableProperty] private MonitorLine? _selectedLine;
+
+    /// <summary>True when a frame is selected and the decoder has something to show.</summary>
+    public bool HasSelection => SelectedLine is not null;
+
+    /// <summary>
+    /// True when the information field is drawn as bytes rather than as text.
+    /// The hex view is the only place a control character is visible at all.
+    /// </summary>
+    [ObservableProperty] private bool _showHex;
+
+    public string HexLabel => ShowHex ? "Text" : "Hex";
+
+    private MonitorFrame? SelectedFrame => SelectedLine?.Frame;
+
+    public string DetailHeading => SelectedFrame is not { } frame
+        ? ""
+        : $"{frame.Time.ToString("HH:mm:ss", CultureInfo.InvariantCulture)}  {frame.PortId}  {frame.Direction}";
+
+    public string DetailAddresses => SelectedFrame is not { } frame || !frame.Parsed
+        ? ""
+        : $"{frame.Destination}>{frame.Source}  via {PathText(frame)}";
+
+    public string DetailType => SelectedFrame is not { } frame || !frame.Parsed
+        ? ""
+        : $"type {frame.FrameType}   control 0x{frame.Control:X2}"
+          + (frame.FrameType == "UI" ? $"   pid 0x{frame.Pid:X2}" : "");
+
+    public string DetailSequence => SelectedFrame switch
+    {
+        null => "",
+        { Parsed: false } => "",
+        { Ns: int ns, Nr: int nr } => $"ns {ns}   nr {nr}",
+        { Nr: int nr } => $"nr {nr}",
+        _ => "",
+    };
+
+    public string DetailProblem => SelectedFrame is { Parsed: false } frame ? frame.Problem : "";
+
+    public bool HasProblem => DetailProblem.Length > 0;
+
+    /// <summary>The information field, as text or as bytes, per the toggle.</summary>
+    public string InfoView => SelectedFrame is not { } frame
+        ? ""
+        : ShowHex
+            ? MonitorText.Hex(frame.Info)
+            : frame.Info.Length == 0 ? "(no information field)" : MonitorText.Printable(frame.Info);
+
+    private static string PathText(MonitorFrame frame) =>
+        frame.Path.Count == 0
+            ? "direct"
+            : string.Join(',', frame.Path.Select(hop => hop.Call + (hop.Repeated ? "*" : "")));
+
+    partial void OnSelectedLineChanged(MonitorLine? value) => RaiseDetails();
+
+    partial void OnShowHexChanged(bool value)
+    {
+        OnPropertyChanged(nameof(HexLabel));
+        OnPropertyChanged(nameof(InfoView));
+    }
+
+    private void RaiseDetails()
+    {
+        OnPropertyChanged(nameof(HasSelection));
+        OnPropertyChanged(nameof(DetailHeading));
+        OnPropertyChanged(nameof(DetailAddresses));
+        OnPropertyChanged(nameof(DetailType));
+        OnPropertyChanged(nameof(DetailSequence));
+        OnPropertyChanged(nameof(DetailProblem));
+        OnPropertyChanged(nameof(HasProblem));
+        OnPropertyChanged(nameof(InfoView));
+    }
+
+    [RelayCommand]
+    private void ToggleHex() => ShowHex = !ShowHex;
 
     // ------------------------------------------------------------- commands
 
@@ -227,23 +309,27 @@ public sealed partial class TrafficMonitorViewModel : ObservableObject
     {
         _all.Clear();
         Lines.Clear();
+        SelectedLine = null;
         FramesSeen = 0;
         Notice = "";
         RaiseCounts();
     }
 
-    /// <summary>Removes the filters, showing every held row again.</summary>
+    /// <summary>Removes the filters, showing every held frame again.</summary>
     [RelayCommand]
     private void ClearFilters()
     {
         PortFilter = "";
+        FlowFilter = AnyDirection;
         CallFilter = "";
         FrameTypeFilter = AnyFrameType;
+        PidFilter = "";
+        SearchFilter = "";
     }
 
     /// <summary>
-    /// Set by the window, so "Save trace" can ask for a file. The argument is a
-    /// suggested name; null means the sysop cancelled.
+    /// Set by the window, so "Save trace" and "Save pcap" can ask for a file.
+    /// The argument is a suggested name; null means the sysop cancelled.
     /// </summary>
     public Func<string, Task<string?>>? RequestSavePathAsync { get; set; }
 
@@ -272,8 +358,49 @@ public sealed partial class TrafficMonitorViewModel : ObservableObject
 
         try
         {
-            await File.WriteAllLinesAsync(path, Lines.Select(line => line.Text));
-            Notice = $"Saved {Lines.Count} line(s) to {path}";
+            var frames = Lines.Select(line => line.Frame).ToList();
+
+            await File.WriteAllTextAsync(
+                path,
+                MonitorExport.ToText(frames, DateTimeOffset.Now, CurrentFilter),
+                Encoding.ASCII);
+
+            Notice = $"Saved {frames.Count} frame(s) to {path}";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Notice = $"Could not save the trace: {ex.Message}";
+        }
+    }
+
+    /// <summary>
+    /// Writes the rows on screen as a pcap file, which Wireshark reads as AX.25.
+    /// The frames are the bytes the port carried, so nothing is made up on the
+    /// way out.
+    /// </summary>
+    [RelayCommand]
+    private async Task SavePcapAsync()
+    {
+        if (RequestSavePathAsync is null) return;
+
+        if (Lines.Count == 0)
+        {
+            Notice = "There is nothing to save.";
+            return;
+        }
+
+        string? path = await RequestSavePathAsync(
+            $"monitor-{DateTime.Now:yyyyMMdd-HHmmss}.pcap");
+
+        if (path is null) return;
+
+        try
+        {
+            var frames = Lines.Select(line => line.Frame).ToList();
+
+            await File.WriteAllBytesAsync(path, MonitorExport.ToPcap(frames));
+
+            Notice = $"Saved {frames.Count} frame(s) to {path}";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -315,45 +442,40 @@ public sealed partial class TrafficMonitorViewModel : ObservableObject
         Record(e.PortNum, transmitted: true, e.Frame);
 
     /// <summary>
-    /// Formats and appends one frame. Separate from the event handlers so a test
+    /// Parses and appends one frame. Separate from the event handlers so a test
     /// can drive the display without a live port.
     /// </summary>
     public void Record(int portNum, bool transmitted, byte[] frame) =>
-        _dispatch(() => Append(Describe(portNum, transmitted, frame)));
+        _dispatch(() => Append(Decode(portNum, transmitted, frame)));
 
-    /// <summary>
-    /// One frame as a row the view can colour and filter. The direction, the
-    /// type and the addresses come from the parse, not from the text, so a
-    /// filter cannot disagree with what the line says.
-    /// </summary>
-    public MonitorLine Describe(int portNum, bool transmitted, byte[] frame)
-    {
-        string text = FormatLine(portNum, transmitted, frame, out bool information,
-            out string source, out string destination, out string frameType);
-
-        return new MonitorLine(
-            text,
-            transmitted ? MonitorDirection.Transmitted : MonitorDirection.Received,
-            information,
+    /// <summary>One frame, with the fields a filter or a decoder wants.</summary>
+    public MonitorFrame Decode(int portNum, bool transmitted, byte[] frame) =>
+        MonitorFrame.Decode(
             portNum,
             _portIdFor(portNum),
-            source,
-            destination,
-            frameType);
+            transmitted ? MonitorFlow.Transmitted : MonitorFlow.Received,
+            frame,
+            DateTimeOffset.Now);
+
+    /// <summary>One frame as a row the view can colour.</summary>
+    public MonitorLine Describe(int portNum, bool transmitted, byte[] frame)
+    {
+        var decoded = Decode(portNum, transmitted, frame);
+        return new MonitorLine(decoded, decoded.Summary);
     }
 
-    private void Append(MonitorLine line)
+    private void Append(MonitorFrame frame)
     {
         FramesSeen++;
 
         if (IsPaused) return;
 
-        _all.Add(line);
+        _all.Add(frame);
         while (_all.Count > MaxLines) _all.RemoveAt(0);
 
-        if (Matches(line))
+        if (Matches(frame))
         {
-            Lines.Add(line);
+            Lines.Add(new MonitorLine(frame, frame.Summary));
             while (Lines.Count > MaxLines) Lines.RemoveAt(0);
         }
 
@@ -367,90 +489,7 @@ public sealed partial class TrafficMonitorViewModel : ObservableObject
         OnPropertyChanged(nameof(EmptyState));
     }
 
-    /// <summary>
-    /// One line, in the order a packet sysop reads it: time, port, direction,
-    /// addresses, frame type, then the sequence fields and any payload.
-    /// </summary>
+    /// <summary>One line, in the order a packet sysop reads it.</summary>
     public string FormatLine(int portNum, bool transmitted, byte[] frame) =>
-        FormatLine(portNum, transmitted, frame, out _, out _, out _, out _);
-
-    private string FormatLine(
-        int portNum,
-        bool transmitted,
-        byte[] frame,
-        out bool information,
-        out string source,
-        out string destination,
-        out string frameType)
-    {
-        information = false;
-        source = "";
-        destination = "";
-        frameType = OtherFrameType;
-
-        string time = DateTimeOffset.Now.ToString("HH:mm:ss");
-        string port = _portIdFor(portNum);
-        string direction = transmitted ? "TX" : "RX";
-
-        if (!Ax25Frame.TryParse(frame, Packet.Core.Ax25ParseOptions.Lenient, out var parsed))
-            return $"{time}  {port,-8} {direction}  ({frame.Length} bytes, not AX.25)";
-
-        source = parsed.Source.Callsign.ToString();
-        destination = parsed.Destination.Callsign.ToString();
-        frameType = parsed.FrameType.Mnemonic();
-
-        // Addresses wrap a callsign plus the command/repeated bits, so the
-        // callsign is what gets printed. A digipeater with its repeated bit set
-        // is marked with an asterisk, as every packet display does.
-        var addresses = new StringBuilder();
-        addresses.Append(destination).Append('>').Append(source);
-
-        foreach (var digipeater in parsed.Digipeaters)
-            addresses.Append(',').Append(digipeater.Callsign).Append(digipeater.CrhBit ? "*" : "");
-
-        var details = new StringBuilder();
-
-        if (parsed.IsUi && parsed.Pid != 0)
-            details.Append($"pid=0x{parsed.Pid:X2}  ");
-
-        if (parsed.FrameType.IsInformation())
-        {
-            information = true;
-            details.Append($"ns={parsed.Ns} nr={parsed.Nr}  ");
-        }
-        else if (parsed.FrameType.CarriesNr())
-        {
-            details.Append($"nr={parsed.Nr}  ");
-        }
-
-        if (parsed.Info.Length > 0)
-            details.Append("> ").Append(Printable(parsed.Info.Span));
-
-        string line = $"{time}  {port,-8} {direction}  {addresses}  {frameType}";
-
-        string tail = details.ToString().TrimEnd();
-        return tail.Length == 0 ? line : $"{line}  {tail}";
-    }
-
-    /// <summary>
-    /// A frame's payload is bytes, not text: anything non-printable is shown as
-    /// a dot so a binary payload cannot scramble the display.
-    /// </summary>
-    private static string Printable(ReadOnlySpan<byte> info)
-    {
-        var text = new StringBuilder(Math.Min(info.Length, MaxInfoLength));
-
-        foreach (byte b in info)
-        {
-            if (text.Length >= MaxInfoLength)
-            {
-                text.Append('\u2026');
-                break;
-            }
-
-            text.Append(b is >= 0x20 and < 0x7F ? (char)b : '.');
-        }
-
-        return text.ToString();
-    }
+        Decode(portNum, transmitted, frame).Summary;
 }

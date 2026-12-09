@@ -144,7 +144,7 @@ public class TrafficMonitorTests
 
         MonitorLine line = NewMonitor().Describe(1, transmitted: false, frame.ToBytes());
 
-        Assert.Equal(MonitorDirection.Received, line.Direction);
+        Assert.Equal(MonitorFlow.Received, line.Frame.Flow);
         Assert.False(line.IsTransmitted);
         Assert.False(line.IsInformationFrame);
     }
@@ -160,7 +160,7 @@ public class TrafficMonitorTests
 
         MonitorLine line = NewMonitor().Describe(1, transmitted: true, frame);
 
-        Assert.Equal(MonitorDirection.Transmitted, line.Direction);
+        Assert.Equal(MonitorFlow.Transmitted, line.Frame.Flow);
         Assert.True(line.IsInformationFrame);
         Assert.Contains("I", line.Text);
     }
@@ -361,8 +361,10 @@ public class TrafficMonitorTests
             await monitor.SaveTraceCommand.ExecuteAsync(null);
 
             Assert.True(File.Exists(path));
-            Assert.Contains("APRS>W1ABC", await File.ReadAllTextAsync(path));
-            Assert.Contains("Saved 1 line", monitor.Notice);
+            string text = await File.ReadAllTextAsync(path);
+
+            Assert.Contains("from W1ABC to APRS", text);
+            Assert.Contains("Saved 1 frame(s)", monitor.Notice);
         }
         finally
         {
@@ -385,8 +387,13 @@ public class TrafficMonitorTests
 
             await monitor.SaveTraceCommand.ExecuteAsync(null);
 
-            string[] lines = await File.ReadAllLinesAsync(path);
-            Assert.Single(lines);
+            // The header names the filter; only one frame block follows it.
+            string text = await File.ReadAllTextAsync(path);
+
+            Assert.Contains("Filters: port=1", text);
+            Assert.Contains("Frames: 1", text);
+            Assert.Equal(1, text.Split("[1] ").Length - 1);
+            Assert.DoesNotContain("[2] ", text);
         }
         finally
         {
