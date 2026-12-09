@@ -125,4 +125,96 @@ public class TrafficMonitorTests
         Assert.Contains("TX", line);
         Assert.Contains("not AX.25", line);
     }
+
+    /// <summary>
+    /// A UI frame carries no sequence numbers, so it is not an I-frame and must
+    /// not be painted as one.
+    /// </summary>
+    [Fact]
+    public void A_received_ui_frame_is_marked_rx_and_not_an_information_frame()
+    {
+        var frame = Ax25Frame.Ui(
+            Callsign.Parse("APRS"),
+            Callsign.Parse("W1ABC-7"),
+            "hello"u8,
+            Ax25Pid.NoLayer3,
+            isCommand: true,
+            pollFinal: false,
+            digipeaters: []);
+
+        MonitorLine line = NewMonitor().Describe(1, transmitted: false, frame.ToBytes());
+
+        Assert.Equal(MonitorDirection.Received, line.Direction);
+        Assert.False(line.IsTransmitted);
+        Assert.False(line.IsInformationFrame);
+    }
+
+    /// <summary>
+    /// The I-frame is the frame that carries data, so the trace has to say so
+    /// for the view to colour it.
+    /// </summary>
+    [Fact]
+    public void An_information_frame_is_marked_as_one()
+    {
+        byte[] frame = InformationFrame("APRS", "W1ABC-7");
+
+        MonitorLine line = NewMonitor().Describe(1, transmitted: true, frame);
+
+        Assert.Equal(MonitorDirection.Transmitted, line.Direction);
+        Assert.True(line.IsInformationFrame);
+        Assert.Contains("I", line.Text);
+    }
+
+    /// <summary>
+    /// Takes a real UI frame and makes the one byte that turns it into an
+    /// I-frame, so the trace is fed bytes a port could actually deliver.
+    /// </summary>
+    private static byte[] InformationFrame(string destination, string source)
+    {
+        var ui = Ax25Frame.Ui(
+            Callsign.Parse(destination),
+            Callsign.Parse(source),
+            "hi"u8,
+            Ax25Pid.NoLayer3,
+            isCommand: true,
+            pollFinal: false,
+            digipeaters: []);
+
+        byte[] bytes = ui.ToBytes();
+
+        // No digipeaters: two 7-byte addresses, then the control byte.
+        bytes[14] = 0x00;
+
+        Assert.True(Ax25Frame.TryParse(bytes, Ax25ParseOptions.Lenient, out var parsed));
+        Assert.Equal(Ax25FrameType.I, parsed.FrameType);
+
+        return bytes;
+    }
+
+    /// <summary>
+    /// A moving window: the newest rows stay and the oldest go, one at a time,
+    /// so a long night costs no more than the window shows.
+    /// </summary>
+    [Fact]
+    public void The_trace_keeps_only_the_newest_rows()
+    {
+        var monitor = new TrafficMonitorViewModel(_ => "VHF", action => action());
+
+        for (int i = 0; i < 600; i++) monitor.Record(1, transmitted: false, [0x01]);
+
+        Assert.Equal(500, monitor.Lines.Count);
+        Assert.True(monitor.HasLines);
+    }
+
+    [Fact]
+    public void Clearing_removes_every_row()
+    {
+        var monitor = new TrafficMonitorViewModel(_ => "VHF", action => action());
+        monitor.Record(1, transmitted: false, [0x01]);
+
+        monitor.ClearCommand.Execute(null);
+
+        Assert.Empty(monitor.Lines);
+        Assert.False(monitor.HasLines);
+    }
 }

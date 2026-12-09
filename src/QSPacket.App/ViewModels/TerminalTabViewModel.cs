@@ -30,6 +30,13 @@ public sealed partial class TerminalTabViewModel : ObservableObject
     private readonly StringBuilder _buffer = new();
     private readonly object _gate = new();
 
+    /// <summary>
+    /// Set when text arrived without a line ending: typed echo, one character
+    /// at a time. It is held until the next flush, because rebuilding a long
+    /// conversation for every character is what made a busy session crawl.
+    /// </summary>
+    private bool _pending;
+
     public TerminalTabViewModel(int slot, string title, bool isConsole)
     {
         Slot = slot;
@@ -67,20 +74,45 @@ public sealed partial class TerminalTabViewModel : ObservableObject
 
     partial void OnTitleChanged(string value) => OnPropertyChanged(nameof(TabLabel));
 
-    /// <summary>Appends text to the conversation, keeping the buffer bounded.</summary>
+    /// <summary>
+    /// Appends text to the conversation, keeping the buffer bounded. A complete
+    /// line goes straight to the view; text without a line ending waits for
+    /// <see cref="Flush"/>, so echo cannot rebuild the conversation once per
+    /// character.
+    /// </summary>
     public void Append(string text)
     {
         if (string.IsNullOrEmpty(text)) return;
 
         lock (_gate)
         {
-            _buffer.Append(text.Replace("\r\n", "\n").Replace('\r', '\n'));
+            string normalised = text.Replace("\r\n", "\n").Replace('\r', '\n');
+            _buffer.Append(normalised);
 
             if (_buffer.Length > MaxCharacters)
                 _buffer.Remove(0, _buffer.Length - MaxCharacters);
 
-            Output = _buffer.ToString();
+            if (normalised.Contains('\n')) Publish();
+            else _pending = true;
         }
+    }
+
+    /// <summary>
+    /// Hands any held-back text to the view. The window calls this a few times a
+    /// second, so echo still appears as it is typed.
+    /// </summary>
+    public void Flush()
+    {
+        lock (_gate)
+        {
+            if (_pending) Publish();
+        }
+    }
+
+    /// <summary>True while text is waiting for the next flush.</summary>
+    public bool HasPendingOutput
+    {
+        get { lock (_gate) return _pending; }
     }
 
     /// <summary>Empties this conversation.</summary>
@@ -89,7 +121,15 @@ public sealed partial class TerminalTabViewModel : ObservableObject
         lock (_gate)
         {
             _buffer.Clear();
+            _pending = false;
             Output = "";
         }
+    }
+
+    /// <summary>Publishes the buffer. Called with the lock held.</summary>
+    private void Publish()
+    {
+        _pending = false;
+        Output = _buffer.ToString();
     }
 }

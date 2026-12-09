@@ -29,9 +29,36 @@ public partial class MainWindow : Window
             (_, _) => ViewModel?.TickYapp(TimeSpan.FromSeconds(1)));
 
         _yappTimer.Start();
-        Closed += (_, _) => _yappTimer.Stop();
+
+        // Typed echo collects in a session's buffer until it is published. A
+        // few times a second is fast enough to read as typing, and far cheaper
+        // than rebuilding the conversation for every character.
+        _terminalTimer = new DispatcherTimer(
+            TimeSpan.FromMilliseconds(100),
+            DispatcherPriority.Background,
+            (_, _) => FlushTerminals());
+        _terminalTimer.Start();
+
+        Closed += (_, _) =>
+        {
+            _yappTimer.Stop();
+            _terminalTimer.Stop();
+        };
 
         Closing += OnClosingAsync;
+    }
+
+    private readonly DispatcherTimer _terminalTimer;
+
+    /// <summary>Publishes any echo a session is holding back.</summary>
+    private void FlushTerminals()
+    {
+        if (ViewModel is not { } vm) return;
+
+        foreach (var tab in vm.Terminals.ToList())
+        {
+            if (tab.HasPendingOutput) tab.Flush();
+        }
     }
 
     /// <summary>Set once the sysop has agreed to end the live work.</summary>
@@ -103,18 +130,19 @@ public partial class MainWindow : Window
     {
         if (DataContext is not MainWindowViewModel vm) return;
 
-        vm.Monitor.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(TrafficMonitorViewModel.Text)) ScrollMonitorToEnd();
-        };
+        // Both traces follow their newest row. Watching the collections rather
+        // than a display string means nothing has to be rebuilt to notice.
+        vm.Monitor.Lines.CollectionChanged += (_, _) => ScrollMonitorToEnd();
+        vm.Lines.CollectionChanged += (_, _) => ScrollConsoleToEnd();
     }
 
     public void ScrollMonitorToEnd()
     {
         Dispatcher.UIThread.Post(() =>
         {
-            var output = this.FindControl<TextBox>("MonitorOutput");
-            if (output is not null) output.CaretIndex = output.Text?.Length ?? 0;
+            var output = this.FindControl<ListBox>("MonitorOutput");
+            if (output?.ItemsSource is IReadOnlyList<MonitorLine> { Count: > 0 } lines)
+                output.ScrollIntoView(lines[^1]);
         }, DispatcherPriority.Background);
     }
 
@@ -327,8 +355,9 @@ public partial class MainWindow : Window
     {
         Dispatcher.UIThread.Post(() =>
         {
-            var output = this.FindControl<TextBox>("ConsoleOutput");
-            if (output is not null) output.CaretIndex = output.Text?.Length ?? 0;
+            var output = this.FindControl<ListBox>("ConsoleOutput");
+            if (output?.ItemsSource is IReadOnlyList<ConsoleLine> { Count: > 0 } lines)
+                output.ScrollIntoView(lines[^1]);
         }, DispatcherPriority.Background);
     }
 }

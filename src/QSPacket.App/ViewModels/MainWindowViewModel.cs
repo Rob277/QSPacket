@@ -217,7 +217,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
     [ObservableProperty] private string _configPath = "";
     [ObservableProperty] private string _commandInput = "";
-    [ObservableProperty] private string _outputText = "";
+
+    /// <summary>
+    /// The whole console as text, for copying to a file. Built on demand: the
+    /// view draws <see cref="Lines"/> directly, so appending a line no longer
+    /// rebuilds a 5,000-line string.
+    /// </summary>
+    public string OutputText =>
+        string.Join(Environment.NewLine, Lines.Select(line => $"[{line.Timestamp}] {line.Text}"));
     [ObservableProperty] private string _statusMessage = "Ready";
 
     /// <summary>Selected real node-table tab, shared with the desktop view.</summary>
@@ -2351,11 +2358,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         Lines.Add(new ConsoleLine(kind, text, DateTimeOffset.Now));
 
         // Cap the console so a long-running node does not grow without bound.
+        // The view is a virtualised list, so adding a line costs one row.
         while (Lines.Count > 5_000) Lines.RemoveAt(0);
-
-        var sb = new StringBuilder();
-        foreach (var line in Lines) sb.Append('[').Append(line.Time).Append("] ").AppendLine(line.Text);
-        OutputText = sb.ToString();
     }
 
     private static ConsoleLineKind SeverityToKind(DiagnosticSeverity severity) => severity switch
@@ -2441,4 +2445,11 @@ public enum ConsoleLineKind
 public sealed record ConsoleLine(ConsoleLineKind Kind, string Text, DateTimeOffset Timestamp)
 {
     public string Time => Timestamp.ToString("HH:mm:ss");
+
+    // Bound straight to the style classes in the console's row template, so a
+    // line's colour comes from its kind.
+    public bool IsInfo => Kind == ConsoleLineKind.Info;
+    public bool IsCommand => Kind == ConsoleLineKind.Command;
+    public bool IsWarning => Kind == ConsoleLineKind.Warning;
+    public bool IsError => Kind == ConsoleLineKind.Error;
 }

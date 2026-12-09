@@ -55,33 +55,75 @@
         <SolidColorBrush x:Key="TabItemHeaderSelectedPipeFill" Color="Transparent" />
     </Styles.Resources>
 
-    <!-- Console line styles, chosen by the line's kind. -->
+    <!-- Console line styles, chosen by the line's kind. The rows are
+         SelectableTextBlock so a sysop can select and copy a diagnostic. -->
 
-    <Style Selector="TextBlock.console">
+    <Style Selector="SelectableTextBlock.console">
         <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,DejaVu Sans Mono,monospace" />
         <Setter Property="FontSize" Value="12.5" />
         <Setter Property="TextWrapping" Value="NoWrap" />
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     </Style>
 
-    <Style Selector="TextBlock.console.info">
+    <Style Selector="SelectableTextBlock.console.info">
         <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     </Style>
 
-    <Style Selector="TextBlock.console.command">
+    <Style Selector="SelectableTextBlock.console.command">
         <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
 
-    <Style Selector="TextBlock.console.warning">
+    <Style Selector="SelectableTextBlock.console.warning">
         <Setter Property="Foreground" Value="{DynamicResource WarnBrush}" />
     </Style>
 
-    <Style Selector="TextBlock.console.error">
+    <Style Selector="SelectableTextBlock.console.error">
         <Setter Property="Foreground" Value="{DynamicResource DownBrush}" />
     </Style>
 
+    <!-- Monitor rows: TX in the accent, RX in the text colour, and an I-frame
+         in green whichever way it went, because that is the frame carrying
+         data. The order matters: iframe is declared last so it wins. -->
+
+    <Style Selector="SelectableTextBlock.monitor">
+        <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,DejaVu Sans Mono,monospace" />
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style Selector="SelectableTextBlock.monitor.tx">
+        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
+
+    <Style Selector="SelectableTextBlock.monitor.iframe">
+        <Setter Property="Foreground" Value="{DynamicResource UpBrush}" />
+    </Style>
+
+    <!-- The console and the monitor are traces, not choosers: their rows are
+         zero-padded lines in a virtualised list. -->
+
+    <Style Selector="ListBox.trace">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+    </Style>
+
+    <Style Selector="ListBox.trace ListBoxItem">
+        <Setter Property="Padding" Value="2,0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+
+    <Style Selector="ListBox.trace ListBoxItem:selected">
+        <Setter Property="Background" Value="{DynamicResource SelectedBrush}" />
+    </Style>
+
+    <!-- The time column is a plain TextBlock, so it needs the console's font
+         of its own. -->
     <Style Selector="TextBlock.console.timestamp">
+        <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,DejaVu Sans Mono,monospace" />
+        <Setter Property="FontSize" Value="12.5" />
         <Setter Property="Foreground" Value="{DynamicResource GhostBrush}" />
     </Style>
 

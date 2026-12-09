@@ -51,4 +51,50 @@ public class TerminalTabTests
         tab.Clear();
         Assert.Equal("", tab.Output);
     }
+
+    /// <summary>
+    /// A complete line is published at once, so console output never waits.
+    /// </summary>
+    [Fact]
+    public void A_complete_line_reaches_the_view_immediately()
+    {
+        var tab = new TerminalTabViewModel(2, "W1ABC-7", isConsole: false);
+
+        tab.Append("hello\n");
+
+        Assert.Equal("hello\n", tab.Output);
+        Assert.False(tab.HasPendingOutput);
+    }
+
+    /// <summary>
+    /// Echo arrives a character at a time. Holding it until the next flush is
+    /// what stops a busy session rebuilding the whole conversation per key.
+    /// </summary>
+    [Fact]
+    public void Echo_waits_for_a_flush_and_then_appears()
+    {
+        var tab = new TerminalTabViewModel(2, "W1ABC-7", isConsole: false);
+
+        tab.Append("h");
+        tab.Append("i");
+
+        Assert.Equal("", tab.Output);
+        Assert.True(tab.HasPendingOutput);
+
+        tab.Flush();
+
+        Assert.Equal("hi", tab.Output);
+        Assert.False(tab.HasPendingOutput);
+    }
+
+    [Fact]
+    public void Flushing_with_nothing_pending_changes_nothing()
+    {
+        var tab = new TerminalTabViewModel(2, "W1ABC-7", isConsole: false);
+        tab.Append("done\n");
+
+        tab.Flush();
+
+        Assert.Equal("done\n", tab.Output);
+    }
 }

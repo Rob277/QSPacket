@@ -12,7 +12,6 @@
         Background="{DynamicResource SurfaceBrush}">
 
     <Window.Resources>
-        <conv:ConsoleLineBrushConverter x:Key="LineBrush" />
         <conv:BoolToStateBrushConverter x:Key="StateBrush" />
         <conv:BoolToOpacityConverter x:Key="LampOpacity" />
         <conv:IndexMatchConverter x:Key="IndexMatch" />
@@ -413,19 +412,32 @@
                         </ItemsControl>
                     </Border>
 
-                    <!-- A read-only text surface supports selection across lines
-                         and the standard platform copy shortcuts. Lines wrap to
-                         the panel width instead of scrolling sideways. -->
-                    <TextBox x:Name="ConsoleOutput"
+                    <!-- One row per line, in a virtualised list: a busy node
+                         adds rows, and only the visible ones are drawn. Each
+                         line is selectable, so a diagnostic can be copied. -->
+                    <ListBox x:Name="ConsoleOutput"
+                             Classes="trace"
                              IsVisible="{Binding SelectedTerminal.IsConsole}"
-                             Text="{Binding OutputText, Mode=OneWay}"
-                             IsReadOnly="True"
-                             AcceptsReturn="True"
-                             TextWrapping="Wrap"
-                             FontFamily="monospace"
-                             Padding="10"
+                             ItemsSource="{Binding Lines}"
+                             Padding="6,4"
                              ScrollViewer.VerticalScrollBarVisibility="Auto"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ConsoleLine">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                    <TextBlock Classes="console timestamp" Text="{Binding Time}" />
+                                    <SelectableTextBlock Grid.Column="1"
+                                                         Classes="console"
+                                                         Classes.info="{Binding IsInfo}"
+                                                         Classes.command="{Binding IsCommand}"
+                                                         Classes.warning="{Binding IsWarning}"
+                                                         Classes.error="{Binding IsError}"
+                                                         Text="{Binding Text}"
+                                                         TextWrapping="Wrap" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
 
                     <TextBox x:Name="SessionOutput"
                              IsVisible="{Binding !SelectedTerminal.IsConsole}"
@@ -642,24 +654,41 @@
                                 <Button Grid.Column="1" Content="Clear"
                                         Command="{Binding Monitor.ClearCommand}"
                                         Margin="6,0,0,0" MinWidth="56" FontSize="11" />
-                                <TextBlock Grid.Column="2" Text="{Binding Monitor.StateText}"
-                                           Margin="8,0,0,0" VerticalAlignment="Center"
-                                           FontSize="10.5"
-                                           Foreground="{DynamicResource MutedBrush}" />
+                                <StackPanel Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Monitor.StateText}"
+                                               FontSize="10.5"
+                                               Foreground="{DynamicResource MutedBrush}" />
+                                    <TextBlock Text="{Binding Monitor.Legend}"
+                                               FontSize="9.5"
+                                               Foreground="{DynamicResource GhostBrush}" />
+                                </StackPanel>
                             </Grid>
 
-                            <TextBox x:Name="MonitorOutput"
-                                     Text="{Binding Monitor.Text, Mode=OneWay}"
-                                     IsReadOnly="True"
-                                     AcceptsReturn="True"
-                                     TextWrapping="Wrap"
-                                     FontFamily="Cascadia Mono,Consolas,monospace"
-                                     FontSize="11.5"
-                                     Background="{DynamicResource InsetBrush}"
-                                     BorderThickness="0"
-                                     Padding="8"
-                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
-                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+                            <Grid>
+                                <TextBlock IsVisible="{Binding !Monitor.HasLines}"
+                                           Text="{Binding Monitor.EmptyState}"
+                                           Margin="10"
+                                           TextWrapping="Wrap"
+                                           FontSize="11.5"
+                                           Foreground="{DynamicResource GhostBrush}" />
+
+                                <ListBox x:Name="MonitorOutput"
+                                         Classes="trace"
+                                         ItemsSource="{Binding Monitor.Lines}"
+                                         Background="{DynamicResource InsetBrush}"
+                                         Padding="6"
+                                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:MonitorLine">
+                                            <SelectableTextBlock Classes="monitor"
+                                                                 Classes.tx="{Binding IsTransmitted}"
+                                                                 Classes.iframe="{Binding IsInformationFrame}"
+                                                                 Text="{Binding Text}" />
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </Grid>
                         </DockPanel>
                     </Grid>
                 </DockPanel>

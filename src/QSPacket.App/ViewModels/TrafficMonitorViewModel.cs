@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Text;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -6,6 +7,24 @@ using Packet.Ax25;
 using QSPacket.Core.Ports;
 
 namespace QSPacket.App.ViewModels;
+
+/// <summary>Which way a traced frame went.</summary>
+public enum MonitorDirection
+{
+    Received,
+    Transmitted,
+}
+
+/// <summary>
+/// One line of the trace: the text, which way it went, and whether it carried
+/// data. The view colours the line from these, so the same frame reads the same
+/// way every time it crosses a port.
+/// </summary>
+public sealed record MonitorLine(string Text, MonitorDirection Direction, bool IsInformationFrame)
+{
+    /// <summary>Bound to the row's tx class, so the colour comes from the theme.</summary>
+    public bool IsTransmitted => Direction == MonitorDirection.Transmitted;
+}
 
 /// <summary>
 /// A live trace of every frame on every port, in the manner of BPQ's monitor.
@@ -18,21 +37,22 @@ namespace QSPacket.App.ViewModels;
 /// <para>
 /// Lines are formatted on the thread that receives the frame and appended on the
 /// UI thread, because a port's receive loop must never wait for the display.
+/// The view keeps the newest few hundred rows and drops the oldest, so appending
+/// costs one row rather than a rebuild of the whole trace.
 /// </para>
 /// </summary>
 public sealed partial class TrafficMonitorViewModel : ObservableObject
 {
     /// <summary>
     /// Lines retained. A monitor is a moving window, not a log: enough to scroll
-    /// back through the last exchange, not so much that rebuilding the display
-    /// text costs more than the radio traffic that feeds it.
+    /// back through the last exchange, not so much that a long night costs more
+    /// memory than the radio traffic that feeds it.
     /// </summary>
     private const int MaxLines = 500;
 
     /// <summary>How much of a frame's payload is shown before it is elided.</summary>
     private const int MaxInfoLength = 160;
 
-    private readonly Queue<string> _lines = new();
     private readonly Func<int, string> _portIdFor;
     private readonly Action<Action> _dispatch;
 
@@ -44,9 +64,9 @@ public sealed partial class TrafficMonitorViewModel : ObservableObject
     /// commands transmit nothing — the most common reason someone sees a blank
     /// trace is that nothing has gone on the air yet.
     /// </summary>
-    private const string EmptyState =
+    public string EmptyState { get; } =
         "Waiting for traffic. Frames crossing a port appear here as they happen, in both directions.\n"
-        + "Local console commands do not transmit: beacons, NODES broadcasts and station connections do.\n";
+        + "Local console commands do not transmit: beacons, NODES broadcasts and station connections do.";
 
     /// <param name="portIdFor">Port id by port number, for the trace's column.</param>
     /// <param name="dispatch">
@@ -58,7 +78,12 @@ public sealed partial class TrafficMonitorViewModel : ObservableObject
     {
         _portIdFor = portIdFor ?? throw new ArgumentNullException(nameof(portIdFor));
         _dispatch = dispatch ?? DispatchToUiThread;
-        Text = EmptyState;
+
+        Lines.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(HasLines));
+            OnPropertyChanged(nameof(Text));
+        };
     }
 
     private static void DispatchToUiThread(Action action)
@@ -68,7 +93,16 @@ public sealed partial class TrafficMonitorViewModel : ObservableObject
     }
 
     /// <summary>The trace, oldest line first and newest last.</summary>
-    [ObservableProperty] private string _text = "";
+    public ObservableCollection<MonitorLine> Lines { get; } = [];
+
+    /// <summary>False only before the first frame or after a clear.</summary>
+    public bool HasLines => Lines.Count > 0;
+
+    /// <summary>
+    /// The trace as one string. Built when something asks for it, which is a
+    /// copy or a test, never the display.
+    /// </summary>
+    public string Text => string.Join('\n', Lines.Select(line => line.Text));
 
     /// <summary>Frames seen since the monitor was attached.</summary>
     [ObservableProperty] private long _framesSeen;
@@ -84,6 +118,9 @@ public sealed partial class TrafficMonitorViewModel : ObservableObject
 
     public string StateText => IsPaused ? "paused — frames are counted but not shown" : "live";
 
+    /// <summary>What the colours mean, shown beside the state.</summary>
+    public string Legend => "TX blue · RX plain · I-frames green";
+
     partial void OnIsPausedChanged(bool value)
     {
         OnPropertyChanged(nameof(PauseLabel));
@@ -97,9 +134,8 @@ public sealed partial class TrafficMonitorViewModel : ObservableObject
     [RelayCommand]
     private void Clear()
     {
-        _lines.Clear();
+        Lines.Clear();
         FramesSeen = 0;
-        Text = EmptyState;
     }
 
     /// <summary>
@@ -137,35 +173,47 @@ public sealed partial class TrafficMonitorViewModel : ObservableObject
     /// Formats and appends one frame. Separate from the event handlers so a test
     /// can drive the display without a live port.
     /// </summary>
-    public void Record(int portNum, bool transmitted, byte[] frame)
+    public void Record(int portNum, bool transmitted, byte[] frame) =>
+        _dispatch(() => Append(Describe(portNum, transmitted, frame)));
+
+    /// <summary>
+    /// One frame as a row the view can colour. The direction and the frame type
+    /// come from the parse, not from the text, so the colour cannot disagree
+    /// with what the line says.
+    /// </summary>
+    public MonitorLine Describe(int portNum, bool transmitted, byte[] frame)
     {
-        string line = FormatLine(portNum, transmitted, frame);
-        _dispatch(() => Append(line));
+        string text = FormatLine(portNum, transmitted, frame, out bool information);
+
+        return new MonitorLine(
+            text,
+            transmitted ? MonitorDirection.Transmitted : MonitorDirection.Received,
+            information);
     }
 
-    private void Append(string line)
+    private void Append(MonitorLine line)
     {
         FramesSeen++;
 
         if (IsPaused) return;
 
-        _lines.Enqueue(line);
-        while (_lines.Count > MaxLines) _lines.Dequeue();
+        Lines.Add(line);
 
-        // One string for the view. The console is built the same way, and at
-        // packet-radio frame rates a few hundred lines is far cheaper to rebuild
-        // than a change notification per line would be.
-        var text = new StringBuilder(_lines.Count * 72);
-        foreach (var entry in _lines) text.Append(entry).Append('\n');
-        Text = text.ToString();
+        // One removal per frame at most, and nothing is reformatted.
+        while (Lines.Count > MaxLines) Lines.RemoveAt(0);
     }
 
     /// <summary>
     /// One line, in the order a packet sysop reads it: time, port, direction,
     /// addresses, frame type, then the sequence fields and any payload.
     /// </summary>
-    public string FormatLine(int portNum, bool transmitted, byte[] frame)
+    public string FormatLine(int portNum, bool transmitted, byte[] frame) =>
+        FormatLine(portNum, transmitted, frame, out _);
+
+    private string FormatLine(int portNum, bool transmitted, byte[] frame, out bool information)
     {
+        information = false;
+
         string time = DateTimeOffset.Now.ToString("HH:mm:ss");
         string port = _portIdFor(portNum);
         string direction = transmitted ? "TX" : "RX";
@@ -188,9 +236,14 @@ public sealed partial class TrafficMonitorViewModel : ObservableObject
             details.Append($"pid=0x{parsed.Pid:X2}  ");
 
         if (parsed.FrameType.IsInformation())
+        {
+            information = true;
             details.Append($"ns={parsed.Ns} nr={parsed.Nr}  ");
+        }
         else if (parsed.FrameType.CarriesNr())
+        {
             details.Append($"nr={parsed.Nr}  ");
+        }
 
         if (parsed.Info.Length > 0)
             details.Append("> ").Append(Printable(parsed.Info.Span));
