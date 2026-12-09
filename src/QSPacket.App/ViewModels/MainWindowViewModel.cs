@@ -1466,6 +1466,42 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         // Cap the console so a long-running node does not grow without bound.
         // The view is a virtualised list, so adding a line costs one row.
         while (Lines.Count > 5_000) Lines.RemoveAt(0);
+
+        // The screen is not a record: it is capped and it dies with the window.
+        // The same line goes to the log beside the configuration, so a sysop
+        // can send the lines from before a fault.
+        WriteToLog(kind, text);
+    }
+
+    private NodeLogFile? _logFile;
+    private string? _logPath;
+
+    /// <summary>
+    /// Appends one console line to the log beside the configuration. The file is
+    /// opened on the first line and follows the configuration path, so a test or
+    /// a moved config writes its log in the right place. A log fault is never
+    /// shown on screen: it would be one line per line, for ever.
+    /// </summary>
+    private void WriteToLog(ConsoleLineKind kind, string text)
+    {
+        try
+        {
+            string path = Path.Combine(Path.GetDirectoryName(ConfigPath) ?? ".", "qspacket.log");
+
+            if (_logFile is null || !string.Equals(_logPath, path, StringComparison.OrdinalIgnoreCase))
+            {
+                _logFile?.Dispose();
+                _logFile = new NodeLogFile(path);
+                _logPath = path;
+            }
+
+            _logFile.Write($"{kind.ToString().ToUpperInvariant(),-7} {text}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                                   or ArgumentException or NotSupportedException)
+        {
+            // A log that cannot be written must not stop the node.
+        }
     }
 
     private static ConsoleLineKind SeverityToKind(DiagnosticSeverity severity) => severity switch
@@ -1531,6 +1567,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         }
 
         _commands.NetRom = null;
+
+        _logFile?.Dispose();
+        _logFile = null;
     }
 }
 

@@ -455,7 +455,7 @@
                                      PlaceholderText="2000" />
                             <CheckBox IsChecked="{Binding ArdopBusyBlock}" Content="Wait while the channel is busy" />
                             <TextBlock Classes="hint" TextWrapping="Wrap"
-                                       Text="INTERNAL runs the modem in this program: name the 12 kHz capture and playback devices (an index or part of the name) and how it keys the radio. EXTERNAL hosts ardopcf over TCP at the address and command/data ports below. ARQ bandwidth is 200, 500, 1000 or 2000 Hz, and the callsign must match the one clients dial, usually the RMS call with -10." />
+                                       Text="INTERNAL runs the modem in this program: name the 12 kHz capture and playback devices (an index or part of the name) and how it keys the radio. It needs Windows soundcard access, so on Linux and macOS use EXTERNAL. EXTERNAL hosts ardopcf over TCP at the address and command/data ports below. ARQ bandwidth is 200, 500, 1000 or 2000 Hz, and the callsign must match the one clients dial, usually the RMS call with -10." />
                         </StackPanel>
 
                         <CheckBox IsChecked="{Binding DxCluster}" Content="DX cluster" />
