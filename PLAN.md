@@ -7,7 +7,7 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `dbe0c66`.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `b2c47e6`.
 - **Tests:** 1401 Core, 440 App, all passing.
 - **Next chunk:** 34 (on-air validation). Milestone M9 — needs hardware.
 - **State:** M1-M8 done except the on-air matrix.
@@ -328,6 +328,7 @@ What is in, and where it lives:
 - The RMS self-test tests now retry once on a loopback timeout (chunk 32). It was failing in about one full run in two on this machine and said nothing about the gateway. A real protocol failure is returned at once and still fails.
 
 ### Chunk 33. Tests and CI [M] — done
+- CI, run for real: the first matrix run (`e987877`) was green on Windows and failed on `ubuntu-latest` at `Test core`. Its log is admin-only, so the same push made CI name a failed test in an annotation and in the job summary, and the next run (`b2c47e6`) was green on both operating systems. The Ubuntu failure has not reproduced and matched no Linux assumption found in an audit of the new tests, so treat it as a load flake until the annotation names one.
 - Fault injection, 8 Core tests: a YAPP drop with the partial file kept and no `Done`, a resume that joins the halves byte for byte, a route that survives the limit and dies one interval later, a re-heard route that resets, a fixed route that never ages, and forwarding under two failed attempts (backoff, no loss, no duplicate, the third attempt drains in order, the retry limit sticks). No production branch was added for the tests.
 - Fault injection: YAPP link drop, route aging, forwarding under loss.
 - Headless smoke test of the main window using `HeadlessApp`.
@@ -367,10 +368,9 @@ TNC, modem or network loss; persistence after a restart.
 
 ## Noted during the work, for a later look
 
-- The CI workflow has never run: it was written and parsed locally, and the Linux publish cannot
-  be produced on this Windows machine. Push, watch the first run, and fix what it reports.
-  The CI logs were unreadable anonymously (403) in earlier sessions; use the status API.
-  (Chunk 33.)
+- CI is green on `ubuntu-latest` and `windows-latest` at `b2c47e6`. Job logs still need admin
+  (403 without it), so use the failed-test annotation or the job summary, both of which are
+  readable through the public API. (Chunk 33.)
 - The headless smoke test lives in the exclusive Avalonia collection. Any new headless test must
   join that collection, or the suite will hang on a second session. (Chunk 33.)
 
