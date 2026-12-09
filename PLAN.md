@@ -7,10 +7,10 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `87390e6`.
-- **Tests:** 1225 Core, 387 App, all passing.
-- **Next chunk:** 23 (mail search and housekeeping). Milestone M6.
-- **State:** M1-M5 done; M6: chunks 21 and 22 done.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `cfa027d`.
+- **Tests:** 1248 Core, 400 App, all passing.
+- **Next chunk:** 24 (user directory). Milestone M6.
+- **State:** M1-M5 done; M6: chunks 21, 22 and 23 done.
 
 To resume in a new session:
 
@@ -89,6 +89,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | 20 | Log viewer with severity, category, search and follow; port stats and trace in the diagnostics file; change-driven notices | `64da62f` |
 | 21 | Forwarding window: per-peer queue, next attempt, why it waits, retry state, counts, transcript | `67bab78` |
 | 22 | Bounded backoff and a try limit with held mail, one session per peer, Forward now/Retry/Hold/Release/Priority, per-peer schedule editor | `87390e6` |
+| 23 | Mailbox search by call, subject and body; expiry off by default with a plan and a confirm; bulletin areas with their own days | `cfa027d` |
 
 ---
 
@@ -263,7 +264,7 @@ What is in, and where it lives:
 - Bounded backoff, a maximum retry count, one session per peer at a time.
 - Per-peer schedule and window editor.
 
-### Chunk 23. Mail search and housekeeping [M]
+### Chunk 23. Mail search and housekeeping [M] — done
 - Search the mailbox by call, subject and text.
 - Message expiry, with a bulletin area manager.
 
@@ -345,6 +346,14 @@ TNC, modem or network loss; persistence after a restart.
 ---
 
 ## Noted during the work, for a later look
+
+- Expiry spares almost all private mail on a node with no forwarding peers, because the
+  `Forwarded` marker is the "forwarding finished" test. That is the safe reading, and it
+  means expiry mostly clears old bulletins. Revisit if it surprises a sysop. (Chunk 23.)
+- New directives: `MAILEXPIRY` (off by default) and `AREAEXPIRY=AREA,days|AREA,days`.
+  A pipe is the separator because a semicolon starts a comment in the file. (Chunk 23.)
+- The mailbox window's housekeeping plan was never seen on screen. Open it once with a held
+  peer to check the spared lines read correctly. (Chunk 23.)
 
 - The FORWARD line gained parts (`FORWARD=GB7ABC,PERSONAL,2,INTERVAL=20,RETRY=7,WINDOW=22-6`).
   A LinBPQ line with extra trailing parts may now read differently. Check a real bpq32.cfg
