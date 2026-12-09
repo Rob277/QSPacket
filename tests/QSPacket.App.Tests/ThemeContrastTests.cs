@@ -1,0 +1,81 @@
+using QSPacket.App.Services;
+using Xunit;
+
+namespace QSPacket.App.Tests;
+
+/// <summary>
+/// Every palette has to stay readable. The numbers are WCAG contrast ratios,
+/// measured against the surface each shade is drawn on. Text a sysop reads is
+/// held to 4.5, and the quiet shades to 3, which is the floor for large or
+/// secondary text.
+/// </summary>
+public sealed class ThemeContrastTests
+{
+    private const double BodyText = 4.5;
+    private const double QuietText = 3.0;
+
+    public static TheoryData<string> Presets =>
+        new(ThemePresets.All.Select(preset => preset.Name));
+
+    private static ThemePalette Palette(string name) =>
+        ThemePresets.All.First(preset => preset.Name == name).Palette;
+
+    private static void Check(string name, double ratio, double floor, string what) =>
+        Assert.True(ratio >= floor,
+            $"{name}: {what} has a contrast of {ratio:0.0}:1, below the {floor:0.0}:1 floor");
+
+    [Theory]
+    [MemberData(nameof(Presets))]
+    public void BodyTextReadsOnTheSurfaceAndThePanel(string name)
+    {
+        var palette = Palette(name);
+
+        Check(name, ThemePalette.ContrastOf(palette.Text, palette.Surface), BodyText, "text on surface");
+        Check(name, ThemePalette.ContrastOf(palette.Text, palette.Panel), BodyText, "text on panel");
+    }
+
+    [Theory]
+    [MemberData(nameof(Presets))]
+    public void MutedAndWarningTextReadWhereTheyAreDrawn(string name)
+    {
+        var palette = Palette(name);
+
+        Check(name, ThemePalette.ContrastOf(palette.Muted, palette.Panel), QuietText, "muted on panel");
+        Check(name, ThemePalette.ContrastOf(palette.Warn, palette.Surface), BodyText, "warning on surface");
+        Check(name, ThemePalette.ContrastOf(palette.Down, palette.Surface), BodyText, "error on surface");
+        Check(name, ThemePalette.ContrastOf(palette.Accent, palette.Surface), QuietText, "accent on surface");
+    }
+
+    [Theory]
+    [MemberData(nameof(Presets))]
+    public void TheDerivedQuietShadesAreLiftedToBeSeen(string name)
+    {
+        var palette = Palette(name);
+        var derived = palette.Derived();
+
+        var surface = palette.Derived().Count > 0
+            ? ParseHex(palette.Surface)
+            : ParseHex("#000000");
+
+        Check(name, ThemePalette.Contrast(derived["GhostBrush"], surface), QuietText,
+            "the ghost shade (timestamps, stat notes)");
+        Check(name, ThemePalette.Contrast(derived["DisabledBrush"], surface), QuietText,
+            "the disabled shade");
+    }
+
+    [Theory]
+    [MemberData(nameof(Presets))]
+    public void ButtonTextReadsOnTheAccent(string name)
+    {
+        var palette = Palette(name);
+        var derived = palette.Derived();
+
+        Check(name, ThemePalette.Contrast(derived["AccentTextBrush"], ParseHex(palette.Accent)),
+            BodyText, "button text on the accent");
+    }
+
+    private static Avalonia.Media.Color ParseHex(string hex) =>
+        Avalonia.Media.Color.TryParse(hex, out var colour)
+            ? colour
+            : throw new InvalidOperationException($"{hex} is not a colour");
+}

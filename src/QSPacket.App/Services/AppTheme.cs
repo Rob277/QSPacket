@@ -73,13 +73,20 @@ public sealed class ThemePalette
 
             ["HoverBrush"] = Mix(panel, text, 0.08),
             ["LineBrush"] = Mix(surface, border, 0.55),
-            ["GhostBrush"] = Mix(surface, muted, 0.55),
+
+            // Quiet text is still text. The ghost and disabled shades are
+            // lifted until they can be read on the surface: a few shades of
+            // difference is none at all on a dim screen in a dark room.
+            ["GhostBrush"] = AtLeast(Mix(surface, muted, 0.72), surface, 4.0),
+            ["DisabledBrush"] = AtLeast(Mix(muted, surface, 0.45), surface, 3.0),
 
             // Text on an accent button has to stay readable whatever the
             // accent is, so it takes the opposite of the accent's brightness.
-            ["AccentTextBrush"] = Luminance(accent) > 0.5
-                ? Mix(accent, Colors.Black, 0.85)
-                : Mix(accent, Colors.White, 0.85),
+            ["AccentTextBrush"] = AtLeast(
+                Luminance(accent) > 0.5
+                    ? Mix(accent, Colors.Black, 0.85)
+                    : Mix(accent, Colors.White, 0.85),
+                accent, 4.5),
         };
     }
 
@@ -102,6 +109,47 @@ public sealed class ThemePalette
     /// <summary>Perceived brightness, 0 for black and 1 for white.</summary>
     private static double Luminance(Color colour) =>
         (0.2126 * colour.R + 0.7152 * colour.G + 0.0722 * colour.B) / 255.0;
+
+    /// <summary>
+    /// The WCAG contrast ratio of two colours: 1 for identical colours, 21 for
+    /// black on white. 4.5 is the usual floor for body text.
+    /// </summary>
+    public static double Contrast(Color a, Color b)
+    {
+        double la = RelativeLuminance(a), lb = RelativeLuminance(b);
+        double high = Math.Max(la, lb), low = Math.Min(la, lb);
+
+        return (high + 0.05) / (low + 0.05);
+    }
+
+    /// <summary>Contrast of two colours written as hex, for the tests and the docs.</summary>
+    public static double ContrastOf(string a, string b) =>
+        Contrast(Parse(a, "#000000"), Parse(b, "#FFFFFF"));
+
+    /// <summary>
+    /// Lifts a colour toward white until it reads against its background. The
+    /// palette keeps the sysop's choices; only a shade that could not be seen
+    /// is moved, and only as far as it has to be.
+    /// </summary>
+    private static Color AtLeast(Color colour, Color background, double target)
+    {
+        for (int step = 0; step < 12 && Contrast(colour, background) < target; step++)
+            colour = Mix(colour, Colors.White, 0.08);
+
+        return colour;
+    }
+
+    /// <summary>WCAG's luminance: channels are linearised before weighting.</summary>
+    private static double RelativeLuminance(Color colour)
+    {
+        static double Channel(byte value)
+        {
+            double c = value / 255.0;
+            return c <= 0.03928 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+        }
+
+        return 0.2126 * Channel(colour.R) + 0.7152 * Channel(colour.G) + 0.0722 * Channel(colour.B);
+    }
 
     /// <summary>Writes one colour by its resource key, e.g. AccentBrush.</summary>
     public void Set(string key, string hex)
@@ -173,13 +221,22 @@ public static class AppTheme
 
         foreach (var entry in palette.Entries())
         {
-            if (Color.TryParse(entry.Hex, out Color colour))
-                application.Resources[entry.Key] = new SolidColorBrush(colour);
+            if (!Color.TryParse(entry.Hex, out Color colour)) continue;
+
+            application.Resources[entry.Key] = new SolidColorBrush(colour);
+
+            // The colour behind each brush is set too. A style, a lamp or a
+            // drawing that asks for the colour rather than the brush must
+            // follow the palette as well, or it keeps the shipped shade.
+            application.Resources[entry.Key.Replace("Brush", "Color")] = colour;
         }
 
         // The shades that follow the palette are rebuilt on every apply, so a
         // colour the sysop changes reaches the cards and tab highlights too.
         foreach (var (key, colour) in palette.Derived())
+        {
             application.Resources[key] = new SolidColorBrush(colour);
+            application.Resources[key.Replace("Brush", "Color")] = colour;
+        }
     }
 }

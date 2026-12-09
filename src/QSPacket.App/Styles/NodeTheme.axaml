@@ -36,7 +36,8 @@
         <Color x:Key="ActiveTileColor">#283038</Color>
         <Color x:Key="HoverColor">#2B2F35</Color>
         <Color x:Key="LineColor">#292C32</Color>
-        <Color x:Key="GhostColor">#5A6068</Color>
+        <Color x:Key="GhostColor">#767D85</Color>
+        <Color x:Key="DisabledColor">#8A9199</Color>
         <Color x:Key="AccentTextColor">#0E1418</Color>
 
         <SolidColorBrush x:Key="CardBrush" Color="{StaticResource CardColor}" />
@@ -47,6 +48,7 @@
         <SolidColorBrush x:Key="HoverBrush" Color="{StaticResource HoverColor}" />
         <SolidColorBrush x:Key="LineBrush" Color="{StaticResource LineColor}" />
         <SolidColorBrush x:Key="GhostBrush" Color="{StaticResource GhostColor}" />
+        <SolidColorBrush x:Key="DisabledBrush" Color="{StaticResource DisabledColor}" />
         <SolidColorBrush x:Key="AccentTextBrush" Color="{StaticResource AccentTextColor}" />
 
         <!-- The theme draws a bar along the selected tab, filled from the system
@@ -125,6 +127,18 @@
         <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,DejaVu Sans Mono,monospace" />
         <Setter Property="FontSize" Value="12.5" />
         <Setter Property="Foreground" Value="{DynamicResource GhostBrush}" />
+    </Style>
+
+    <!-- A disabled control still has to say what it is. The default theme
+         fades the whole control, which on this surface leaves a word nobody
+         can read; these keep a legible shade instead. -->
+
+    <Style Selector="TextBlock:disabled">
+        <Setter Property="Foreground" Value="{DynamicResource DisabledBrush}" />
+    </Style>
+
+    <Style Selector="Button:disabled /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Foreground" Value="{DynamicResource DisabledBrush}" />
     </Style>
 
     <!-- Quiet one-line explanations under a setting in the setup menu. -->
