@@ -1,0 +1,129 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:QSPacket.App.ViewModels"
+        xmlns:node="using:QSPacket.Core.Node"
+        x:Class="QSPacket.App.Views.TopologyWindow"
+        x:DataType="vm:TopologyWindowViewModel"
+        Title="QSPacket NET/ROM topology"
+        Width="980" Height="720"
+        MinWidth="700" MinHeight="440"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource SurfaceBrush}">
+
+    <DockPanel LastChildFill="True">
+
+        <Border DockPanel.Dock="Top"
+                Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="12,8">
+            <StackPanel Spacing="3">
+                <TextBlock Text="{Binding LocalLine}" FontSize="13.5" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextBrush}" />
+                <TextBlock Text="{Binding SummaryLine}" FontSize="11.5" TextWrapping="Wrap"
+                           Foreground="{DynamicResource MutedBrush}" />
+                <TextBlock Text="{Binding SummarySecondLine}" FontSize="11" TextWrapping="Wrap"
+                           Foreground="{DynamicResource MutedBrush}" />
+            </StackPanel>
+        </Border>
+
+        <!--  A filter can only narrow what the table already holds; nothing here changes a route.  -->
+        <Border DockPanel.Dock="Top"
+                Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="12,6">
+            <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*,Auto" ColumnSpacing="6">
+                <TextBlock Grid.Column="0" Text="Port" FontSize="11" VerticalAlignment="Center"
+                           Foreground="{DynamicResource MutedBrush}" />
+                <ComboBox Grid.Column="1" ItemsSource="{Binding Ports}"
+                          SelectedItem="{Binding SelectedPort}"
+                          MinWidth="110" FontSize="11"
+                          AutomationProperties.Name="Filter by port" />
+                <TextBlock Grid.Column="2" Text="Quality" FontSize="11" VerticalAlignment="Center"
+                           Margin="8,0,0,0"
+                           Foreground="{DynamicResource MutedBrush}" />
+                <ComboBox Grid.Column="3" ItemsSource="{Binding Qualities}"
+                          SelectedItem="{Binding SelectedQuality}"
+                          MinWidth="140" FontSize="11"
+                          AutomationProperties.Name="Minimum quality" />
+                <TextBlock Grid.Column="4" Text="Search" FontSize="11" VerticalAlignment="Center"
+                           Margin="8,0,0,0"
+                           Foreground="{DynamicResource MutedBrush}" />
+                <TextBox Grid.Column="5" Text="{Binding Search}" MinWidth="160" FontSize="11"
+                         Watermark="call or alias"
+                         AutomationProperties.Name="Search a call or alias" />
+                <TextBlock Grid.Column="6" Text="{Binding RouteCountLine}" FontSize="11"
+                           VerticalAlignment="Center" Margin="10,0,0,0"
+                           Foreground="{DynamicResource MutedBrush}" />
+                <Button Grid.Column="7" Content="Clear" FontSize="11"
+                        Command="{Binding ClearFilterCommand}"
+                        ToolTip.Tip="Show every route again" />
+            </Grid>
+        </Border>
+
+        <Border DockPanel.Dock="Bottom"
+                Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="12,6">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0" FontSize="11" TextWrapping="Wrap"
+                           Text="Read only: this window changes no route and sends no broadcast."
+                           Foreground="{DynamicResource MutedBrush}" />
+                <TextBlock Grid.Column="1" Text="{Binding UpdatedAt, StringFormat='read at {0}'}"
+                           FontSize="10.5" VerticalAlignment="Center"
+                           Foreground="{DynamicResource MutedBrush}" />
+            </Grid>
+        </Border>
+
+        <ScrollViewer Padding="12,10" VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="12">
+
+                <TextBlock Classes="sectionHeading" Text="ROUTES" />
+                <TextBlock Text="{Binding RoutesEmpty}" FontSize="11.5"
+                           Foreground="{DynamicResource MutedBrush}"
+                           IsVisible="{Binding !AnyRoutes}" />
+                <ItemsControl ItemsSource="{Binding Routes}" IsVisible="{Binding AnyRoutes}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="node:TopologyRouteRow">
+                            <TextBlock Text="{Binding Text}" FontSize="11.5"
+                                       TextWrapping="Wrap" Margin="0,1,0,1"
+                                       Foreground="{DynamicResource TextBrush}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Classes="sectionHeading" Text="NEXT HOPS AND NEIGHBOURS" Margin="0,8,0,0" />
+                <TextBlock Text="{Binding NeighboursEmpty}" FontSize="11.5"
+                           Foreground="{DynamicResource MutedBrush}"
+                           IsVisible="{Binding !AnyNeighbours}" />
+                <ItemsControl ItemsSource="{Binding Neighbours}" IsVisible="{Binding AnyNeighbours}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="node:TopologyNeighbourRow">
+                            <TextBlock Text="{Binding Text}" FontSize="11.5"
+                                       TextWrapping="Wrap" Margin="0,1,0,1"
+                                       Foreground="{DynamicResource TextBrush}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Classes="sectionHeading" Text="ROUTE CHANGES, LAST HOUR" Margin="0,8,0,0" />
+                <TextBlock Text="{Binding ChangesEmpty}" FontSize="11.5"
+                           Foreground="{DynamicResource MutedBrush}"
+                           IsVisible="{Binding !AnyChanges}" />
+                <ItemsControl ItemsSource="{Binding Changes}" IsVisible="{Binding AnyChanges}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="node:TopologyChangeRow">
+                            <TextBlock Text="{Binding Text}" FontSize="10.5"
+                                       TextWrapping="Wrap" Margin="0,1,0,1"
+                                       Foreground="{DynamicResource MutedBrush}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+            </StackPanel>
+        </ScrollViewer>
+
+    </DockPanel>
+</Window>

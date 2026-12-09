@@ -452,6 +452,70 @@ public sealed class NetRomService : IAsyncDisposable
     }
 
     /// <summary>
+    /// Routes and their next hops, for the topology view.
+    /// <para>
+    /// This is a reading with nothing filtered out and nothing invented: the
+    /// INP3 metric is taken from the route it was measured for, so a classic
+    /// broadcast route shows "not measured" instead of borrowing its
+    /// neighbour's time. The caller adds the local identity, the interval and
+    /// the log, because those come from the config and the runtime log.
+    /// </para>
+    /// </summary>
+    public (IReadOnlyList<TopologyRouteInput> Routes, IReadOnlyList<TopologyNeighbourInput> Neighbours)
+        ReadTopology()
+    {
+        NetRomRoutingSnapshot snapshot;
+        lock (_gate) snapshot = _table.Snapshot();
+
+        var routes = new List<TopologyRouteInput>();
+
+        foreach (var destination in snapshot.Destinations)
+        {
+            foreach (var route in destination.Routes)
+            {
+                Inp3RouteMetric? metric = route.Inp3;
+
+                routes.Add(new TopologyRouteInput(
+                    destination.Destination.ToString(),
+                    destination.Alias,
+                    route.Neighbour.ToString(),
+                    PortNumberFor(route.PortId),
+                    route.PortId,
+                    route.Quality,
+                    route.Obsolescence,
+                    metric is { } m ? (uint)Math.Max(0, m.TargetTimeMs) : null,
+                    metric?.HopCount));
+            }
+        }
+
+        // A neighbour is a call the table routes through. The heard list is the
+        // only place with a port and a time for it, and a neighbour that is not
+        // in it is real and must read as "not heard", not as "now".
+        var heard = _runtime.Mheard.Entries;
+
+        var neighbours = routes
+            .GroupBy(r => (r.Neighbour, r.PortId))
+            .Select(group =>
+            {
+                var first = group.First();
+                var entry = heard.FirstOrDefault(m =>
+                    string.Equals(m.Call, first.Neighbour, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(m.PortId, first.PortId, StringComparison.OrdinalIgnoreCase));
+
+                return new TopologyNeighbourInput(
+                    first.Neighbour,
+                    first.Port,
+                    first.PortId,
+                    group.Max(r => r.Quality),
+                    NeighbourTimeMs(first.Neighbour),
+                    entry?.LastHeard);
+            })
+            .ToList();
+
+        return (routes, neighbours);
+    }
+
+    /// <summary>
     /// Maps a port id back to its number, for display. Returns 0 when the port
     /// is no longer configured, which the UI shows as an unattached route
     /// rather than a wrong port number.

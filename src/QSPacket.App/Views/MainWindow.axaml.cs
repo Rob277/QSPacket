@@ -110,6 +110,37 @@ public partial class MainWindow : Window
         }
     }
 
+    private TopologyWindow? _topology;
+
+    /// <summary>
+    /// The topology window is another reading of the live table, refreshed once
+    /// a second, so it can never show a route the engine has already dropped.
+    /// </summary>
+    private void ShowTopology(MainWindowViewModel vm)
+    {
+        if (_topology is { IsVisible: true })
+        {
+            _topology.Activate();
+            return;
+        }
+
+        try
+        {
+            _topology = new TopologyWindow
+            {
+                DataContext = new TopologyWindowViewModel(vm.BuildTopologyReport),
+            };
+
+            _topology.Closed += (_, _) => _topology = null;
+            _topology.Show(this);
+        }
+        catch (Exception ex)
+        {
+            _topology = null;
+            vm.AppendLine(ConsoleLineKind.Error, $"Could not open the topology: {ex.Message}");
+        }
+    }
+
     private AboutWindow? _about;
     private readonly DispatcherTimer _yappTimer;
 
@@ -776,6 +807,9 @@ public partial class MainWindow : Window
                 break;
             case "forwarding":
                 ShowForwarding(vm);
+                break;
+            case "topology":
+                ShowTopology(vm);
                 break;
             case "users":
                 ShowUsers(vm);
