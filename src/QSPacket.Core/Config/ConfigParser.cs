@@ -220,6 +220,10 @@ public sealed class ConfigParser
 
                 bool personal = false;
                 int port = 0;
+                int peerInterval = 0;
+                int windowStart = 0;
+                int windowEnd = 0;
+                int retryLimit = 0;
 
                 foreach (string part in parts.Skip(1))
                 {
@@ -227,6 +231,24 @@ public sealed class ConfigParser
                         part.Equals("YES", StringComparison.OrdinalIgnoreCase))
                     {
                         personal = true;
+                    }
+                    else if (part.StartsWith("INTERVAL=", StringComparison.OrdinalIgnoreCase)
+                             && int.TryParse(part[9..], out int interval)
+                             && interval is >= 0 and <= Bbs.ForwardPolicies.MaxIntervalMinutes)
+                    {
+                        peerInterval = interval;
+                    }
+                    else if (part.StartsWith("RETRY=", StringComparison.OrdinalIgnoreCase)
+                             && int.TryParse(part[6..], out int retry)
+                             && retry is >= 1 and <= Bbs.ForwardPolicies.MaxRetryLimit)
+                    {
+                        retryLimit = retry;
+                    }
+                    else if (part.StartsWith("WINDOW=", StringComparison.OrdinalIgnoreCase)
+                             && TryParseWindow(part[7..], out int start, out int end))
+                    {
+                        windowStart = start;
+                        windowEnd = end;
                     }
                     else if (int.TryParse(part, out int number) && number is >= 0 and <= 64)
                     {
@@ -236,7 +258,8 @@ public sealed class ConfigParser
                     {
                         c.Diagnostics.Add(new ConfigDiagnostic(
                             DiagnosticSeverity.Warning,
-                            $"FORWARD {call}: did not understand '{part}' (expected PERSONAL or a port number).",
+                            $"FORWARD {call}: did not understand '{part}' " +
+                            "(expected PERSONAL, a port number, INTERVAL=, RETRY= or WINDOW=hh-hh).",
                             line, v));
                     }
                 }
@@ -254,6 +277,10 @@ public sealed class ConfigParser
                     Callsign = call,
                     ForwardPersonalMail = personal,
                     PortNum = port,
+                    ForwardIntervalMinutes = peerInterval,
+                    WindowStartHour = windowStart,
+                    WindowEndHour = windowEnd,
+                    RetryLimit = retryLimit,
                 });
             },
 
@@ -1077,6 +1104,23 @@ public sealed class ConfigParser
     /// value-by-value writer because a peer list is not a single value, and a
     /// peer added at the node prompt has no line in the source layout at all.
     /// </summary>
+    /// <summary>
+    /// Splits a window written as "22-6" into two hours. A start below the end
+    /// runs inside one day; a start above it wraps past midnight.
+    /// </summary>
+    private static bool TryParseWindow(string text, out int start, out int end)
+    {
+        start = 0;
+        end = 0;
+
+        string[] halves = text.Split('-', StringSplitOptions.TrimEntries);
+        return halves.Length == 2
+            && int.TryParse(halves[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out start)
+            && start is >= 0 and <= 23
+            && int.TryParse(halves[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out end)
+            && end is >= 0 and <= 23;
+    }
+
     private static void AppendForwardPeers(StringBuilder sb, QspacketConfig config, string nl)
     {
         foreach (var peer in config.ForwardPeers)
@@ -1087,6 +1131,15 @@ public sealed class ConfigParser
             sb.Append("FORWARD=").Append(call);
             if (peer.ForwardPersonalMail) sb.Append(",PERSONAL");
             if (peer.PortNum > 0) sb.Append(',').Append(peer.PortNum);
+            if (peer.ForwardIntervalMinutes > 0) sb.Append(",INTERVAL=").Append(peer.ForwardIntervalMinutes);
+            if (peer.RetryLimit > 0) sb.Append(",RETRY=").Append(peer.RetryLimit);
+            if (peer.WindowStartHour != peer.WindowEndHour)
+            {
+                sb.Append(",WINDOW=")
+                  .Append(peer.WindowStartHour.ToString(CultureInfo.InvariantCulture)).Append('-')
+                  .Append(peer.WindowEndHour.ToString(CultureInfo.InvariantCulture));
+            }
+
             sb.Append(nl);
         }
     }

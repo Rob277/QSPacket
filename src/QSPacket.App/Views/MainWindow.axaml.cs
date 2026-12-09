@@ -59,7 +59,7 @@ public partial class MainWindow : Window
         {
             _forwarding = new ForwardingWindow
             {
-                DataContext = new ForwardingWindowViewModel(vm.BuildForwardingReport),
+                DataContext = new ForwardingWindowViewModel(vm.BuildForwardingReport, vm.ForwardingControls()),
             };
 
             _forwarding.Closed += (_, _) => _forwarding = null;

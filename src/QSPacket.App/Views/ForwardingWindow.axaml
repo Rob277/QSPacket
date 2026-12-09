@@ -40,6 +40,74 @@
             </Grid>
         </Border>
 
+        <!--  The controls act on one peer at a time. Nothing here sends: every button changes what the next cycle will do.  -->
+        <Border DockPanel.Dock="Bottom"
+                Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="12,8">
+            <StackPanel Spacing="6">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
+                    <TextBlock Grid.Column="0" Text="Peer" FontSize="11.5"
+                               VerticalAlignment="Center"
+                               Foreground="{DynamicResource MutedBrush}" />
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding Peers}"
+                              SelectedItem="{Binding Selected}"
+                              HorizontalAlignment="Stretch"
+                              MaxWidth="240"
+                              AutomationProperties.Name="Choose a peer to act on">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="bbs:ForwardingPeer">
+                                <TextBlock Text="{Binding Callsign}" FontSize="11.5" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Button Grid.Column="2" Content="Forward now" FontSize="11"
+                            Command="{Binding ForwardNowCommand}"
+                            IsEnabled="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}"
+                            ToolTip.Tip="Try this peer at the next cycle, without waiting for its interval or backoff" />
+                    <Button Grid.Column="3" Content="Retry" FontSize="11"
+                            Command="{Binding RetryCommand}"
+                            IsEnabled="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}"
+                            ToolTip.Tip="Clear the failures and the hold so the peer is tried again" />
+                    <Button Grid.Column="4" Content="Hold" FontSize="11"
+                            Command="{Binding HoldCommand}"
+                            IsEnabled="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}"
+                            ToolTip.Tip="Stop trying this peer until it is released" />
+                    <Button Grid.Column="5" Content="Release" FontSize="11"
+                            Command="{Binding ReleaseCommand}"
+                            IsEnabled="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}"
+                            ToolTip.Tip="Let the node try this peer again" />
+                </Grid>
+
+                <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,*" ColumnSpacing="6">
+                    <TextBlock Grid.Column="0" Text="Every (min)" FontSize="11" VerticalAlignment="Center"
+                               Foreground="{DynamicResource MutedBrush}" />
+                    <TextBox Grid.Column="1" Text="{Binding EditInterval}" Width="64" FontSize="11"
+                             AutomationProperties.Name="Forward interval in minutes" />
+                    <TextBlock Grid.Column="2" Text="Window" FontSize="11" VerticalAlignment="Center"
+                               Foreground="{DynamicResource MutedBrush}" />
+                    <TextBox Grid.Column="3" Text="{Binding EditWindowStart}" Width="48" FontSize="11"
+                             AutomationProperties.Name="Forward window start hour" />
+                    <TextBox Grid.Column="4" Text="{Binding EditWindowEnd}" Width="48" FontSize="11"
+                             AutomationProperties.Name="Forward window end hour" />
+                    <TextBlock Grid.Column="5" Text="Tries" FontSize="11" VerticalAlignment="Center"
+                               Foreground="{DynamicResource MutedBrush}" />
+                    <TextBox Grid.Column="6" Text="{Binding EditRetryLimit}" Width="48" FontSize="11"
+                             AutomationProperties.Name="Retry limit" />
+                    <Button Grid.Column="7" Content="Save schedule" FontSize="11"
+                            HorizontalAlignment="Left" Margin="8,0,0,0"
+                            Command="{Binding SaveScheduleCommand}"
+                            IsEnabled="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}"
+                            ToolTip.Tip="Write this peer's interval, window and retry limit to the config" />
+                </Grid>
+
+                <TextBlock Text="{Binding EditProblems}" FontSize="11" TextWrapping="Wrap"
+                           IsVisible="{Binding EditProblems, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                           Foreground="{DynamicResource DownBrush}" />
+            </StackPanel>
+        </Border>
+
         <ScrollViewer Padding="12,10" VerticalScrollBarVisibility="Auto">
             <ItemsControl ItemsSource="{Binding Peers}">
                 <ItemsControl.ItemTemplate>

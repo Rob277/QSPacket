@@ -485,6 +485,21 @@ public sealed class SessionManager : IAsyncDisposable
     private static string SessionKey(int portNum, string remote) =>
         $"{portNum}|{remote.ToUpperInvariant()}";
 
+    /// <summary>
+    /// True when any port holds a live session with this station.
+    /// <para>
+    /// The scheduled forward asks this before it dials a peer: two sessions to
+    /// the same BBS at once would both offer the same mail, and the peer would
+    /// keep the first one only, so the exchange would look corrupt from both
+    /// ends.
+    /// </para>
+    /// </summary>
+    public bool HasSessionTo(string callsign)
+    {
+        if (string.IsNullOrWhiteSpace(callsign)) return false;
+        return _ports.Values.Any(p => p.Sessions.ContainsKey(callsign.Trim()));
+    }
+
     /// <summary>Ends a session from the node's side.</summary>
     public void Disconnect(int portNum, string remote, string reason = "Disconnected by the node")
     {

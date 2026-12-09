@@ -45,6 +45,10 @@ public sealed class NodeHost : IAsyncDisposable
     private CancellationTokenSource? _forwardTimer;
     private Task? _forwardLoop;
 
+    /// <summary>Peers a forward is talking to right now, so a second run cannot double-dial one.</summary>
+    private readonly HashSet<string> _forwardingTo = new(StringComparer.OrdinalIgnoreCase);
+    private ForwardStateStore? _forwardState;
+
     public NodeHost(
         NodeRuntime runtime,
         Func<QspacketConfig> config,
@@ -114,6 +118,40 @@ public sealed class NodeHost : IAsyncDisposable
 
     /// <summary>True while a scheduled forwarding run is under way.</summary>
     public bool IsForwarding => Volatile.Read(ref _forwardingRuns) > 0;
+
+    /// <summary>
+    /// The forwarding state the node is using, loaded on first use. The
+    /// desktop reads and changes it through this property so there is one
+    /// writer and one copy: a window that kept its own would overwrite the
+    /// node's counts with stale ones.
+    /// </summary>
+    public ForwardStateStore? ForwardState
+    {
+        get
+        {
+            if (_forwardState is not null || _options.ForwardStatePath is null) return _forwardState;
+            lock (_forwardingTo)
+            {
+                _forwardState ??= ForwardStateStore.Load(_options.ForwardStatePath);
+            }
+
+            return _forwardState;
+        }
+    }
+
+    private bool IsForwardingTo(string callsign)
+    {
+        lock (_forwardingTo) return _forwardingTo.Contains(callsign);
+    }
+
+    private void MarkForwardingTo(string callsign, bool busy)
+    {
+        lock (_forwardingTo)
+        {
+            if (busy) _forwardingTo.Add(callsign);
+            else _forwardingTo.Remove(callsign);
+        }
+    }
 
     private int _forwardingRuns;
 
@@ -532,17 +570,47 @@ public sealed class NodeHost : IAsyncDisposable
                 .Where(p => !string.IsNullOrWhiteSpace(p.Callsign))
                 .ToList();
 
+            int nodeInterval = _config().ForwardIntervalMinutes;
+
             foreach (var peer in peers)
             {
                 if (cancellationToken.IsCancellationRequested) break;
 
                 try
                 {
+                    // Why this peer is or is not tried now is one decision, made
+                    // in one place, so the window and the timer cannot disagree
+                    // about whether the node is waiting, held or out of tries.
+                    var policy = peer.Policy(nodeInterval);
+                    var state = ForwardState?.For(peer.Callsign) ?? new ForwardPeerState();
+                    bool hasMail = Mailbox?.Store?.PendingForwardFor(peer.Callsign).Count > 0;
+
+                    var decision = ForwardDecisions.For(
+                        state,
+                        policy,
+                        hasMail,
+                        sessions.HasSessionTo(peer.Callsign) || IsForwardingTo(peer.Callsign),
+                        DateTimeOffset.Now);
+
+                    if (!decision.Allowed)
+                    {
+                        // Only the reasons a sysop must act on are logged. A peer
+                        // with no mail is the normal case and would fill the log.
+                        if (decision.Stuck || state.Held)
+                        {
+                            Log(DiagnosticSeverity.Warning, $"Forward to {peer.Callsign} skipped: {decision.Reason}");
+                        }
+
+                        continue;
+                    }
+
                     int portNum = peer.PortNum > 0 ? peer.PortNum : _runtime.Ports
                         .Where(p => p.IsActive && p.Quality > 0)
                         .OrderBy(p => p.PortNum)
                         .FirstOrDefault()?.PortNum ?? 0;
                     if (portNum <= 0) continue;
+
+                    MarkForwardingTo(peer.Callsign, true);
 
                     var session = await sessions.ConnectAsync(portNum, peer.Callsign, cancellationToken)
                         .ConfigureAwait(false);
@@ -550,6 +618,15 @@ public sealed class NodeHost : IAsyncDisposable
                         commands.BbsForwarding, peer.Callsign, portNum, session, sessions);
                     var result = await exchange.StartAsync(cancellationToken).ConfigureAwait(false);
                     sessions.Disconnect(portNum, peer.Callsign, "Scheduled forward");
+
+                    if (result.Failure is null)
+                    {
+                        ForwardState?.RecordSuccess(peer.Callsign, DateTimeOffset.Now);
+                    }
+                    else
+                    {
+                        ForwardState?.RecordFailure(peer.Callsign, DateTimeOffset.Now, result.Failure);
+                    }
 
                     Log(DiagnosticSeverity.Info,
                         result.Failure is null
@@ -562,8 +639,13 @@ public sealed class NodeHost : IAsyncDisposable
                 }
                 catch (Exception ex)
                 {
+                    ForwardState?.RecordFailure(peer.Callsign, DateTimeOffset.Now, ex.Message);
                     Log(DiagnosticSeverity.Warning,
                         $"Scheduled forward to {peer.Callsign}: {ex.Message}");
+                }
+                finally
+                {
+                    MarkForwardingTo(peer.Callsign, false);
                 }
             }
         }
@@ -1312,6 +1394,15 @@ public sealed record NodeHostOptions
     /// fact. The desktop passes an interval provider; a test passes its own.
     /// </summary>
     public Func<TimeSpan?>? ForwardInterval { get; init; }
+
+    /// <summary>
+    /// Where the node keeps what it remembers about each forwarding peer:
+    /// the failures that drive the backoff, the sysop's hold, and a message's
+    /// priority. Null keeps it all in memory, for a test or a node that does
+    /// not care to remember. The desktop points it at a file beside the config,
+    /// because a restart that forgets a dead peer retries it for ever.
+    /// </summary>
+    public string? ForwardStatePath { get; init; }
 
     /// <summary>
     /// The HF gateway options, or null for an external modem only. The

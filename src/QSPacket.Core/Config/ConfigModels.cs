@@ -198,6 +198,31 @@ public sealed class ForwardPeerConfig
     /// <summary>Override the port to use; 0 means auto-select.</summary>
     public int PortNum { get; set; }
 
+    /// <summary>
+    /// This peer's own interval in minutes; 0 means follow FORWARDINTERVAL.
+    /// <para>
+    /// A peer that answers once a night is not served by a node-wide fifteen
+    /// minute cycle, and a busy neighbour is not served by an hourly one.
+    /// </para>
+    /// </summary>
+    public int ForwardIntervalMinutes { get; set; }
+
+    /// <summary>First hour a try is allowed, 0..23. Equal to the end hour means any hour.</summary>
+    public int WindowStartHour { get; set; }
+
+    /// <summary>Hour a try stops being allowed, 0..23. Lower than the start wraps past midnight.</summary>
+    public int WindowEndHour { get; set; }
+
+    /// <summary>Tries before the peer is held with a reason; 0 means the default.</summary>
+    public int RetryLimit { get; set; }
+
+    /// <summary>The policy this peer uses, with the node-wide interval as the fallback.</summary>
+    public Bbs.ForwardPolicy Policy(int nodeIntervalMinutes) => new(
+        ForwardIntervalMinutes > 0 ? ForwardIntervalMinutes : nodeIntervalMinutes,
+        WindowStartHour,
+        WindowEndHour,
+        RetryLimit > 0 ? RetryLimit : Bbs.ForwardPolicies.DefaultRetryLimit);
+
     public override string ToString() => $"FORWARD {Callsign}" + (ForwardPersonalMail ? " (personal)" : " (bulletins only)");
 }
 

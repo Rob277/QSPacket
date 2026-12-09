@@ -527,6 +527,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
                 ? TimeSpan.FromMinutes(Config.ForwardIntervalMinutes)
                 : null,
 
+            // The failures behind the backoff, the sysop's hold and a message's
+            // priority live beside the config, so a restart does not forget a
+            // peer that has been off all night and retry it every cycle.
+            ForwardStatePath = Path.Combine(
+                Path.GetDirectoryName(ConfigPath) ?? DataDirectory, "forward-state.json"),
+
             // Chat, weather, propagation and the DX feed live in the host,
             // and so do the network services (telnet console, APRS-IS
             // gateway, node map and SNMP), which answer on their own

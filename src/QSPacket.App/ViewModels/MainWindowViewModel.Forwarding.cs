@@ -21,6 +21,90 @@ public sealed partial class MainWindowViewModel
     private void OpenForwarding() => WindowRequested?.Invoke(this, "forwarding");
 
     /// <summary>
+    /// The controls the forwarding window may use. Each one changes what the
+    /// next cycle will do and sends nothing, so a sysop can clear a stuck peer
+    /// without putting a frame on the air by accident.
+    /// </summary>
+    public IForwardingControls ForwardingControls() => new LiveForwardingControls(this);
+
+    private ForwardPeerConfig? PeerFor(string callsign) =>
+        Config.ForwardPeers.FirstOrDefault(p =>
+            string.Equals(p.Callsign, callsign, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The policy a peer is using, with the node interval as its fallback.</summary>
+    public ForwardPolicy ForwardPolicyFor(string callsign) =>
+        (PeerFor(callsign)?.Policy(Config.ForwardIntervalMinutes)) ?? ForwardPolicies.Default;
+
+    /// <summary>
+    /// Saves an edited schedule into the working config and writes the file.
+    /// The node learns of it on the next reload, which the caller offers.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> SaveForwardPolicyAsync(string callsign, ForwardPolicy policy)
+    {
+        var peer = PeerFor(callsign);
+        if (peer is null) return [$"{callsign} is not in the config any more."];
+
+        peer.ForwardIntervalMinutes = policy.IntervalMinutes;
+        peer.WindowStartHour = policy.WindowStartHour;
+        peer.WindowEndHour = policy.WindowEndHour;
+        peer.RetryLimit = policy.RetryLimit;
+
+        await SaveConfigAsync();
+        return [];
+    }
+
+    /// <summary>
+    /// The live controls. Every sentence is in the words the peer block uses, so
+    /// the sysop reads the same reason in the list and in the status line.
+    /// </summary>
+    private sealed class LiveForwardingControls(MainWindowViewModel owner) : IForwardingControls
+    {
+        public ForwardPolicy PolicyFor(string callsign) => owner.ForwardPolicyFor(callsign);
+
+        public string AskNow(string callsign)
+        {
+            var store = owner._host?.ForwardState;
+            if (store is null) return "The node is not running, so nothing was asked for.";
+
+            var decision = store.AskNow(callsign, owner.ForwardPolicyFor(callsign), DateTimeOffset.Now);
+            return decision.Reason;
+        }
+
+        public string Retry(string callsign)
+        {
+            var store = owner._host?.ForwardState;
+            if (store is null) return "The node is not running, so nothing was cleared.";
+
+            store.Retry(callsign);
+            owner.AppendLine(ConsoleLineKind.Info, $"Forward to {callsign}: the failures and the hold were cleared by the sysop.");
+            return $"{callsign} may be tried at the next cycle.";
+        }
+
+        public string SetHeld(string callsign, bool held)
+        {
+            var store = owner._host?.ForwardState;
+            if (store is null) return "The node is not running, so nothing was held.";
+
+            store.Hold(callsign, held);
+            owner.AppendLine(ConsoleLineKind.Info,
+                $"Forward to {callsign}: {(held ? "held" : "released")} by the sysop.");
+            return held ? $"{callsign} is held and will not be tried." : $"{callsign} is released.";
+        }
+
+        public async Task<IReadOnlyList<string>> SaveScheduleAsync(string callsign, ForwardPolicy policy)
+        {
+            var problems = await owner.SaveForwardPolicyAsync(callsign, policy);
+            if (problems.Count == 0)
+            {
+                owner.AppendLine(ConsoleLineKind.Info,
+                    $"Forward to {callsign}: schedule saved. Reload the configuration to apply it.");
+            }
+
+            return problems;
+        }
+    }
+
+    /// <summary>
     /// Builds the view's report from the live node. Called once a second while
     /// the window is open; a node that is not running still answers, with an
     /// empty queue rather than a blank box.
@@ -48,7 +132,8 @@ public sealed partial class MainWindowViewModel
                         message.From,
                         string.Join(", ", message.To.Concat(message.Cc)),
                         Encoding.UTF8.GetByteCount(message.Body) + Encoding.UTF8.GetByteCount(message.Subject),
-                        message.StoredAt));
+                        message.StoredAt,
+                        _host?.ForwardState?.PriorityOf(peer.Callsign, message.Number) ?? 0));
                 }
             }
 
@@ -58,7 +143,11 @@ public sealed partial class MainWindowViewModel
                 !t.IsConsole && t.RemoteCall.Length > 0 &&
                 string.Equals(t.RemoteCall, peer.Callsign, StringComparison.OrdinalIgnoreCase));
 
-            peers.Add(new ForwardPeerSnapshot(peer.Callsign, peer.PortNum, messages, open));
+            var state = _host?.ForwardState?.For(peer.Callsign);
+            bool stuck = state is not null &&
+                         state.Failures >= peer.Policy(config.ForwardIntervalMinutes).RetryLimit;
+
+            peers.Add(new ForwardPeerSnapshot(peer.Callsign, peer.PortNum, messages, open, stuck));
         }
 
         IReadOnlyList<QSPacket.Core.Node.RuntimeEvent> events =
