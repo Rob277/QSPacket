@@ -7,10 +7,10 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `66346c3`.
-- **Tests:** 1139 Core, 363 App, all passing.
-- **Next chunk:** 20 (log and notices). Milestone M5.
-- **State:** M1-M4 done; M5: chunks 17, 18 and 19 done.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `64da62f`.
+- **Tests:** 1164 Core, 373 App, all passing.
+- **Next chunk:** 21. Milestone M6.
+- **State:** M1-M5 done. M6 starts at chunk 21.
 
 To resume in a new session:
 
@@ -52,6 +52,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | [x] | M2 Safety and reliability | 4–7 |
 | [x] | M3 Themes and Setup | 8–12 done |
 | [x] | M4 Visibility | 13–16 done |
+| [x] | M5 Console and shell | 17–20 done |
 | [ ] | M4 Visibility | 13–16 |
 | [ ] | M5 Console and shell | 17–20 |
 | [ ] | M6 Mail and forwarding | 21–25 |
@@ -85,6 +86,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | 17 | Console: Ctrl+R history search, Ctrl+F find with an honest count, pause with a new-line count, right-click station/port, typing-target line | `aaf512c` |
 | 18 | Tab colour by state with a word for screen readers, close with a confirm for a live session, header naming call, application, port and state | `a302531` |
 | 19 | Collapsible panels, remembered and clamped widths in `shell.json`, Ctrl+K palette over screens and HELP commands, text scale | `66346c3` |
+| 20 | Log viewer with severity, category, search and follow; port stats and trace in the diagnostics file; change-driven notices | `64da62f` |
 
 ---
 
@@ -240,7 +242,7 @@ What is in, and where it lives:
 - Ctrl+K command palette covering screens and node commands.
 - A text-scale setting.
 
-### Chunk 20. Log and notices [M]
+### Chunk 20. Log and notices [M] — done
 - Log viewer window with severity and category filters, reading `qspacket.log`.
 - Add port stats and the recent monitor trace to the diagnostics file.
 - Optional toast, tray badge or sound for new mail, inbound connect, port down, forward
@@ -341,6 +343,14 @@ TNC, modem or network loss; persistence after a restart.
 ---
 
 ## Noted during the work, for a later look
+
+- The log has no category field, so the log viewer groups a line by the first word of its
+  message ("Port 2 down" → Port). If the writer ever gains a category, use it and drop the
+  guess. (Chunk 20.)
+- In the table toolbar the Sort box draws empty when a table has no rows (chunk 16). Set a
+  placeholder or a default sort name. (Seen in a capture.)
+- A log entry with no time reads "--:--:--"; the folder button does nothing on a machine
+  with no file manager. (Chunk 20.)
 
 - The text-size setting scales the whole window content through a
   `LayoutTransformControl`, so spacing and tiles grow with the text. A true text-only
