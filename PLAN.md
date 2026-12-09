@@ -7,10 +7,10 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `dd7a3e5`.
-- **Tests:** 970 Core, 203 App, all passing.
-- **Next chunk:** 7. Milestone M2 (the last chunk of it).
-- **State:** M1 done; M2 chunks 4-6 done, chunk 7 to do; M3 to M10 not started.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `b84ddac`.
+- **Tests:** 978 Core, 203 App, all passing.
+- **Next chunk:** 8. Milestone M3 (themes and Setup).
+- **State:** M1 and M2 done; M3 to M10 not started.
 
 To resume in a new session:
 
@@ -49,7 +49,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | Done | Milestone | Chunks |
 |---|---|---|
 | [x] | M1 Correctness | 1–3 |
-| [ ] | M2 Safety and reliability | 4–6 done, 7 next |
+| [x] | M2 Safety and reliability | 4–7 |
 | [ ] | M3 Themes and Setup | 8–12 |
 | [ ] | M4 Visibility | 13–16 |
 | [ ] | M5 Console and shell | 17–20 |
@@ -71,6 +71,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | 4 | Console connections limited per address; sysop password lockout; every listener beyond loopback named in the console and the health feed; assistant allowlist, 45 s timeout, 8 requests a minute | `fde9cbe` |
 | 5 | Mailbox password (`PW`), stored as a PBKDF2-SHA256 hash, never echoed or logged, left out of backups; the node password now makes the caller a BBS sysop too | `27a325a` |
 | 6 | ARDOP reconnects bounded at ten attempts with a restart count and a named reason; HF reads "offline"; safe mode after an unclean stop, cleared by a reload | `dd7a3e5` |
+| 7 | A timed copy of the config before every save, ten kept; Reload shows the changed lines and can be cancelled; one port's block exported to a file and imported back | `b84ddac` |
 
 ---
 
@@ -124,7 +125,7 @@ Three settings show in Setup but never reach the file: `SysopPassword`, `Connect
 - Safe mode: after a crash, offer a start with all internet bridges off.
 - When an outside service is down, RF work carries on and the UI says "offline".
 
-### Chunk 7. Config safety [M]
+### Chunk 7. Config safety [M] — done
 - A time-stamped copy of the config before every save, keeping the last ten.
 - A diff of changed lines before Reload, with a way to cancel.
 - Per-port export and import of the port block only.
@@ -321,6 +322,12 @@ TNC, modem or network loss; persistence after a restart.
   the BBS shows it, and the window does not.
 - The HF restart count is counted and logged, but no screen shows it yet. Chunk 14
   (port diagnostics) is the natural home.
+- The reload prompt and the port Export/Import buttons were built and type-checked but not
+  looked at on screen. A test covers the diff text and the block format; no App test clicks
+  the dialog.
+- A port block file describes one `PORT` to `ENDPORT` run. A configuration written before
+  `PORTNUM` was mandatory exports nothing for that port, because the number cannot be found:
+  it says so rather than guessing.
 
 ## Optional, low priority
 
