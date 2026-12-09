@@ -294,10 +294,15 @@ The `NETROM` console command reports routing state and the tuning in force;
 sysop can prove routing works without waiting for a neighbour. It transmits
 nothing, and says so.
 
-**Not yet built:** outbound NET/ROM connects (`C <call>` still reports that
-connect-onward is unavailable), L4 circuits, INP3, and interlink management.
-The routing table is populated and displayed, but nothing yet *uses* it to
-establish a connection across the network.
+**Connects across the network are built.** `C <call>` or a destination alias
+resolves the best route, opens an AX.25 link to the neighbour that carries it,
+opens an L4 circuit over that link, and bridges the caller into the circuit:
+typed text leaves as circuit data, and every circuit packet goes out through
+the interlink. A station that arrives on a circuit is handled exactly like one
+that dialled this node, so it can type `BBS` or `CHAT` and be answered.
+Interlinks are kept per (port, neighbour) and reused, and are dropped when the
+neighbour stops answering INP3 probes. Circuits are covered by
+`NetRomRoutedConnectTests` and `NetRomCircuitTests`.
 
 ### Access control placement
 

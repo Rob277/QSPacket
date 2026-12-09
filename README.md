@@ -9,6 +9,8 @@ A modern, cross-platform packet radio node and BBS with a desktop UI, for sysops
 ## What it does
 
 - **Node** — AX.25 connected-mode sessions, NET/ROM routing, ports (serial KISS TNC, TCP KISS modems, soundcard via Dire Wolf)
+- **NET/ROM connects** — `C <call>` or a destination alias takes the best route, opens an AX.25 link to the next node, opens an L4 circuit over it and bridges the caller into the circuit. A station that arrives over a circuit is handled exactly like one that dialled this node
+- **INP3 routing** — `INP3=1` probes neighbours with L3RTT frames, ingests RIF metrics from other nodes and prefers a route with a measured time over one known only by quality. Measured routes are advertised back to neighbours in RIF datagrams, and the Setup Menu has the switch. RIFs go only to neighbours that have shown they speak INP3 (by answering a probe or sending routing information), so a classic NET/ROM node such as TheNET still sees nothing but ordinary NODES broadcasts
 - **BBS** — personal mail and bulletins, FBB-style command surface (`L`, `R`, `S`, `K`, `B`), FBB B2F forwarding to other BBSes
 - **Applications** — the aliases a caller can reach: BBS, CHAT, RMS, DX and command-only slots, each switched on or off and each with a main-screen indicator lamp. See [Applications](#applications-the-aliases-callers-can-reach)
 - **Soundcard modem** — QSPacket launches Dire Wolf as a managed subprocess. Configure audio device, modem speed (1200/9600 baud), and PTT method (CM108/GPIO/RTS/DTR) from the UI
@@ -21,7 +23,6 @@ A modern, cross-platform packet radio node and BBS with a desktop UI, for sysops
 - **Live radio test** — everything works in crossed-pair tests; on-air validation is the next step
 - **Native FX.25 framing** — QSPacket does not generate FX.25 itself; a `SOUNDCARD` port delegates it to Dire Wolf, which both sends and decodes it
 - **ROSE/X.25 routing** — not implemented
-- **INP3** — `INP3=1` probes neighbours with L3RTT frames, ingests RIF metrics from other nodes and prefers a route with a measured time over one known only by quality. Our measured routes are advertised back to neighbours in RIF datagrams, and the Setup Menu has the switch. RIFs go only to neighbours that have shown they speak INP3 (by answering a probe or sending routing information), so a classic NET/ROM node such as TheNET still sees nothing but ordinary NODES broadcasts.
 - **Internet gateway (TCP/IP over AX.25)** — not implemented, and the old `INTERNETGATEWAY` directive has been removed rather than left inert: a configuration that still sets it is warned about at load time and the line is not written back. The APRS-IS gateway, node map, SNMP agent and telnet console are implemented (see below)
 - **Linux/Pi packaging** — `packaging/build-deb.sh` builds a `.deb` for `amd64` and `arm64`, both built end to end on Ubuntu 24.04 (`qspacket_0.1.0-dev_amd64.deb`, 39 MB, 266 files; `qspacket_0.1.0-dev_arm64.deb`, 36 MB, 265 files, `ARM aarch64` executables). The amd64 package installs with `apt` against the Ubuntu 24.04 archive (`Depends` resolve, direwolf 1.7 included), and the installed `/usr/share/qspacket/QSPacket` maps its main window on a virtual X display with nothing on stderr; it has not been exercised on a desktop with real audio devices or a radio attached, and the arm64 package has not been run on ARM hardware. There is no `/usr/bin` entry, so launch it from the desktop menu or by full path. Windows and macOS have no installer
 - **BBS user accounts** — access is callsign-based, as on a traditional packet BBS: anyone who can connect can read any bulletin, and there are no per-user passwords
@@ -31,7 +32,7 @@ A modern, cross-platform packet radio node and BBS with a desktop UI, for sysops
 ### Prerequisites
 
 - .NET 10 SDK (see `global.json` for the exact version)
-- For soundcard modem: [Dire Wolf](https://github.com/wb2osz/direwolf) on PATH, or set the path in Setup → Assistant
+- For soundcard modem: [Dire Wolf](https://github.com/wb2osz/direwolf) installed as `direwolf` on PATH. QSPacket runs that name; the path is not yet editable in Setup
 
 ### Build
 
@@ -140,11 +141,4 @@ The core is decoupled from the UI. A Kestrel web host can be added later without
 | Protocol engine | Packet.* / M0LTE.* | AGPL/GPL/BSD |
 | LLM | LLamaSharp (in-process GGUF) | MIT |
 | Soundcard modem | Dire Wolf (launched as subprocess) | GPL-2.0+ |
-
-## Completed Tasks (Task 4-6)
-
-- Task 4: Inbound FBB forwarding detection now uses DetectInboundForward(line) on complete lines instead of raw text contains.
-- Task 5: Setup Wizard descriptions updated - unknown callsigns get no RF access on any band in CacheOnly mode.
-- Task 6: Sysop BBS commands wired: KH (kill own), KL (list killed), LL (list all).
-- Build succeeds; the current test counts are listed under Architecture.
 
