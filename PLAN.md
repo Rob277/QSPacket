@@ -7,10 +7,10 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `2fb7bae`.
-- **Tests:** 1298 Core, 417 App, all passing.
-- **Next chunk:** 27 (map). Milestone M7.
-- **State:** M1-M6 done; M7: chunk 26 done.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `349da2e`.
+- **Tests:** 1344 Core, 426 App, all passing.
+- **Next chunk:** 28 (statistics). Milestone M7.
+- **State:** M1-M6 done; M7: chunks 26 and 27 done.
 
 To resume in a new session:
 
@@ -94,6 +94,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | 24 | User directory: search by call or note, profile with dates and visits, block with a reason, per-day limit enforced at login and send, hash untouched | `d872961` |
 | 25 | WP White Pages: listed users only, twelve a page, call lookup, no note or limit or block ever shown, off by default | `506d494` |
 | 26 | NET/ROM topology: local node, neighbours with their port, routes with next hop, quality, hops, INP3 or broadcast, expiry; filters and a change history | `2fb7bae` |
+| 27 | Map: node and placed stations on a labelled grid, distance and bearing, kind filter, no-locator list; APRS positions now kept from gated packets | `349da2e` |
 
 ---
 
@@ -287,7 +288,7 @@ What is in, and where it lives:
 - Local node and neighbours, next hops, quality, INP3 times, route changes and expiry.
 - Filter by port and minimum quality.
 
-### Chunk 27. Map [M]
+### Chunk 27. Map [M] — done
 - Heard stations, neighbours and APRS positions, using the existing locator code.
 
 ### Chunk 28. Statistics [M]
@@ -350,6 +351,15 @@ TNC, modem or network loss; persistence after a restart.
 ---
 
 ## Noted during the work, for a later look
+
+- Heard stations, neighbours and users carry no locator, so until APRS beacons arrive the map
+  holds only the node. If stations should appear, something has to learn a locator from them;
+  the White Pages and the user store are the obvious places, with the sysop's consent. (Chunk 27.)
+- The APRS position reader understands only the plain uncompressed `!` and `=` formats. Mic-E,
+  compressed and timestamped positions are refused on purpose. Add them when there is a real
+  feed to check against. (Chunk 27.)
+- The map window's grid labels are placed by corner rather than by square, and no point has been
+  seen on screen. Look at it on a live node with APRS on. (Chunk 27.)
 
 - Route expiry is the obsolescence count times the NODES interval, not a timestamp: the display
   table's `LastHeard` is the publish time and the engine counts down from OBSINIT, while Core's
