@@ -7,10 +7,10 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `7478317`.
-- **Tests:** 1107 Core, 321 App, all passing.
-- **Next chunk:** 17 (console). Milestone M5.
-- **State:** M1, M2, M3 and M4 done; M5 starts at chunk 17.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `aaf512c`.
+- **Tests:** 1123 Core, 328 App, all passing.
+- **Next chunk:** 18 (tabs). Milestone M5.
+- **State:** M1-M4 done; M5: chunk 17 done.
 
 To resume in a new session:
 
@@ -82,6 +82,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | 14 | Sessions strip; Details, Traffic and Restart per port; port diagnostics with "not known"; status chips for ports, sessions and mail | `970dfab` |
 | 15 | Trace filters (port, direction, call, type, PID, search), frame decoder with hex toggle, text and pcap (link type 236) export | `9db9f46` |
 | 16 | Table sort, call search, count line, empty sentences, row actions, cache-only licence tooltip, MHeard sort keys, copy/CSV export, station view | `7478317` |
+| 17 | Console: Ctrl+R history search, Ctrl+F find with an honest count, pause with a new-line count, right-click station/port, typing-target line | `aaf512c` |
 
 ---
 
@@ -220,7 +221,7 @@ What is in, and where it lives:
 
 ## M5 — Console and shell
 
-### Chunk 17. Console [M]
+### Chunk 17. Console [M] — done
 - History search, not only up and down.
 - Find in the console.
 - Clickable callsigns and ports.
@@ -339,6 +340,13 @@ TNC, modem or network loss; persistence after a restart.
 
 ## Noted during the work, for a later look
 
+- The console right-click menu lists the tokens of the line but is not anchored to the
+  word under the pointer. A token-precise click needs the text-layout hit test. (Chunk 17.)
+- A popup menu is its own window, so `PrintWindow` never draws it; any menu check must be
+  done by hand. (Chunk 17.)
+- A posted Ctrl+R does not reach Avalonia's shortcut handling, so the history bar was
+  never seen on screen. It has a Ctrl+R and no button. (Chunk 17.)
+
 - Probe has no row action: this node has no PROBE command to reuse, so nothing was
   invented. Add it when a probe exists. (Chunk 16.)
 - A table row Connect fills the connect bar and waits for the sysop instead of dialling,
@@ -369,10 +377,11 @@ TNC, modem or network loss; persistence after a restart.
   start while another test class holds one, so it passed alone and failed in the suite.
   The bindings are compiled, so a bad path would not build. Revisit when the test host
   can be shared. (Chunk 14.)
-- At a 1214x818 window the right-hand column runs past the right edge: the Call bar and
-  the Traffic monitor label were already clipped before chunk 14, and the SESSIONS box
-  now sits there too. Fix the column width or the window minimum later. Seen on screen.
-  (Chunk 14.)
+- ~~The right-hand column runs past the right edge at 1214x818.~~ WRONG. That was a
+  DPI-unaware screenshot on a 125% screen, not the window. Chunk 17 measured it with
+  `SetProcessDpiAwareness(2)`: the window is 1518x1022 with a 1500x975 client and nothing
+  is cut off. **Capture scripts must call `SetProcessDpiAwareness(2)` from shcore.dll
+  before measuring**, and any "cut off" note from an earlier session is suspect.
 
 - A bpq32.cfg import writes the config as soon as its preview is confirmed; it does not
   wait for Apply. The dialog says unsaved edits are discarded, but the two paths differ
