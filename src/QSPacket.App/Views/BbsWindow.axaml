@@ -24,11 +24,14 @@
                            VerticalAlignment="Center"
                            TextWrapping="Wrap" />
                 <Button Grid.Column="1" Content="Refresh"
+                        AutomationProperties.Name="Read the mailbox again"
                         Command="{Binding RefreshCommand}" MinWidth="88" Margin="6,0" />
                 <Button Grid.Column="2" Content="Kill"
+                        AutomationProperties.Name="Kill the open message"
                         Command="{Binding KillSelectedCommand}" MinWidth="88" Margin="6,0"
                         ToolTip.Tip="Remove the open message, as KH does at the node prompt" />
                 <Button Grid.Column="3" Content="Write…"
+                        AutomationProperties.Name="Write a new message"
                         Command="{Binding StartComposeCommand}" MinWidth="88" Margin="6,0,0,0"
                         Classes="accent" />
             </Grid>

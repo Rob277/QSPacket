@@ -7,7 +7,7 @@
         x:DataType="vm:MainWindowViewModel"
         Title="QSPacket"
         Width="1200" Height="780"
-        MinWidth="900" MinHeight="600"
+        MinWidth="960" MinHeight="600"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource SurfaceBrush}">
 
@@ -118,6 +118,7 @@
 
                 <TextBox Grid.Column="1"
                          x:Name="CommandBox"
+                         AutomationProperties.Name="Node command line"
                          Text="{Binding CommandInput}"
                          PlaceholderText="{Binding EntryHint}"
                          FontFamily="Cascadia Mono,Consolas,monospace"
@@ -127,6 +128,7 @@
                          KeyDown="OnCommandKeyDown" />
 
                 <Button Grid.Column="2" Content="Send"
+                        AutomationProperties.Name="Send the command"
                         x:Name="SendButton"
                         Command="{Binding SendCommandCommand}"
                         Margin="8,0,0,0"
@@ -178,7 +180,7 @@
         </Border>
 
         <!--   body -->
-        <Grid ColumnDefinitions="260,4,*,4,380" Margin="8">
+        <Grid ColumnDefinitions="260,4,*,4,340" Margin="8">
 
             <!--   left: dashboard -->
             <Border Grid.Column="0" Classes="panel">
@@ -464,6 +466,7 @@
                                        Foreground="{DynamicResource MutedBrush}"
                                        FontSize="11.5" />
                             <TextBox Grid.Column="1" Width="120"
+                                     AutomationProperties.Name="Callsign to connect to"
                                      Text="{Binding ConnectCall}"
                                      PlaceholderText="W1ABC-7"
                                      FontSize="12" />
@@ -500,6 +503,7 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Button Content="{Binding TabLabel}"
+                                            AutomationProperties.Name="{Binding TabLabel}"
                                             Classes="tab"
                                             Classes.selected="{Binding IsSelected}"
                                             Command="{Binding $parent[ItemsControl].DataContext.SelectTerminalCommand}"
@@ -514,6 +518,7 @@
                          adds rows, and only the visible ones are drawn. Each
                          line is selectable, so a diagnostic can be copied. -->
                     <ListBox x:Name="ConsoleOutput"
+                             AutomationProperties.Name="Console output"
                              Classes="trace"
                              IsVisible="{Binding SelectedTerminal.IsConsole}"
                              ItemsSource="{Binding Lines}"
@@ -538,6 +543,7 @@
                     </ListBox>
 
                     <TextBox x:Name="SessionOutput"
+                             AutomationProperties.Name="Session output"
                              IsVisible="{Binding !SelectedTerminal.IsConsole}"
                              Text="{Binding SelectedTerminal.Output, Mode=OneWay}"
                              IsReadOnly="True"
@@ -568,6 +574,7 @@
                         <Button Grid.Row="0" Grid.Column="0" Classes="statTile"
                                 Classes.active="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=0}"
                                 Command="{Binding SelectTableCommand}" CommandParameter="0"
+                                AutomationProperties.Name="Show the nodes table"
                                 ToolTip.Tip="Show the Nodes table">
                             <StackPanel>
                                 <TextBlock Classes="statValue" Text="{Binding State.NodeCount}" />
