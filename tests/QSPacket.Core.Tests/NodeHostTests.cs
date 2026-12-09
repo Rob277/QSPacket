@@ -1585,6 +1585,12 @@ public class NodeHostTests
             Assert.Contains(logs, line =>
                 line.Severity == DiagnosticSeverity.Warning &&
                 line.Message.Contains("user list"));
+
+            // The same fault is in the runtime feed, with a time, so it is still
+            // there after the console has scrolled past it.
+            Assert.Contains(host.Events.Snapshot(), entry =>
+                entry.Severity == DiagnosticSeverity.Warning &&
+                entry.Message.Contains("user list"));
         }
         finally
         {

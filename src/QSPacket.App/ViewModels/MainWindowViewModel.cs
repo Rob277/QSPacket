@@ -474,6 +474,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             // sockets rather than on the node prompt.
         });
         _host.Logged += (_, e) => AppendLine(SeverityToKind(e.Severity), e.Message);
+
+        // The same words, kept with a time and a severity, so a fault is still
+        // there after the console has scrolled past it.
+        _host.Events.Added += (_, entry) => State.AddRuntimeEvent(entry);
         _host.MailboxChanged += (_, _) => OnMailboxChanged();
         _host.AppsChanged += (_, _) => OnAppsChanged();
 

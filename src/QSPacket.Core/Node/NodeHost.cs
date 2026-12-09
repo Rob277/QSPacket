@@ -1160,8 +1160,17 @@ public sealed class NodeHost : IAsyncDisposable
 
     public ValueTask DisposeAsync() => new(StopAsync());
 
-    private void Log(DiagnosticSeverity severity, string message) =>
+    /// <summary>
+    /// Everything the host says while it runs, with a time and a severity, so a
+    /// fault is still findable after the console has scrolled past it.
+    /// </summary>
+    public RuntimeEventLog Events { get; } = new();
+
+    private void Log(DiagnosticSeverity severity, string message)
+    {
+        Events.Add(new RuntimeEvent(DateTimeOffset.UtcNow, severity, "Node", message));
         Logged?.Invoke(this, new NodeHostLogEventArgs(severity, message));
+    }
 }
 
 /// <summary>One line from the node host, with how serious it is.</summary>

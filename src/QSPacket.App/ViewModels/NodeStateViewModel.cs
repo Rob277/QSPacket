@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using QSPacket.Core.Config;
 using QSPacket.Core.Node;
 using QSPacket.Core.Ports;
@@ -51,10 +52,17 @@ public sealed partial class NodeStateViewModel : ObservableObject
     /// has to remember.
     /// </para>
     /// </summary>
-    private void RefreshFromAnyThread()
+    private void RefreshFromAnyThread() => OnUiThread(Refresh);
+
+    /// <summary>
+    /// Runs an update on the UI thread, from any thread. Node state and runtime
+    /// events both arrive from the receive loop, and a bound collection may only
+    /// change on the UI thread.
+    /// </summary>
+    private static void OnUiThread(Action action)
     {
-        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) Refresh();
-        else Avalonia.Threading.Dispatcher.UIThread.Post(Refresh);
+        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) action();
+        else Avalonia.Threading.Dispatcher.UIThread.Post(action);
     }
 
     // ------------------------------------------------------------- collections
@@ -67,6 +75,43 @@ public sealed partial class NodeStateViewModel : ObservableObject
     public ObservableCollection<LinkRow> Links { get; } = [];
     public ObservableCollection<UserRow> Users { get; } = [];
     public ObservableCollection<DiagnosticRow> Warnings { get; } = [];
+
+    /// <summary>What the node did while it ran, newest first. Separate from the config warnings.</summary>
+    public ObservableCollection<RuntimeEventRow> RuntimeEvents { get; } = [];
+
+    /// <summary>
+    /// Adds one runtime event to the feed, newest first. The list is capped so a
+    /// long run cannot fill memory; the oldest entries go first.
+    /// </summary>
+    public void AddRuntimeEvent(RuntimeEvent entry) => OnUiThread(() => AddRuntimeEventNow(entry));
+
+    /// <summary>
+    /// Adds one event on the calling thread. The public method marshals first;
+    /// this is the body it runs, so a test needs no dispatcher.
+    /// </summary>
+    internal void AddRuntimeEventNow(RuntimeEvent entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+
+        RuntimeEvents.Insert(0, RuntimeEventRow.From(entry));
+
+        while (RuntimeEvents.Count > RuntimeFeedLimit)
+            RuntimeEvents.RemoveAt(RuntimeEvents.Count - 1);
+
+        RuntimeEventCount = RuntimeEvents.Count;
+        RuntimeLastActive = Last(entry.At);
+    }
+
+    /// <summary>How many runtime events the view keeps. The core keeps the same number.</summary>
+    public const int RuntimeFeedLimit = 200;
+
+    /// <summary>Shows the config warnings in the Warnings view.</summary>
+    [RelayCommand]
+    private void ShowConfigWarnings() => ShowRuntimeEvents = false;
+
+    /// <summary>Shows the runtime events in the Warnings view.</summary>
+    [RelayCommand]
+    private void ShowRuntime() => ShowRuntimeEvents = true;
 
     // ------------------------------------------------------------------ identity
 
@@ -85,6 +130,10 @@ public sealed partial class NodeStateViewModel : ObservableObject
     [ObservableProperty] private int _userCount;
     [ObservableProperty] private int _mheardCount;
     [ObservableProperty] private int _warningCount;
+    [ObservableProperty] private int _runtimeEventCount;
+
+    /// <summary>True when the Warnings view is showing runtime events rather than config warnings.</summary>
+    [ObservableProperty] private bool _showRuntimeEvents;
 
     [ObservableProperty] private long _totalFramesTx;
     [ObservableProperty] private long _totalFramesRx;
@@ -102,6 +151,7 @@ public sealed partial class NodeStateViewModel : ObservableObject
     [ObservableProperty] private string _heardLastActive = "";
     [ObservableProperty] private string _usersLastActive = "";
     [ObservableProperty] private string _warningsLastActive = "";
+    [ObservableProperty] private string _runtimeLastActive = "";
 
     /// <summary>"N / M up" for the ports heading.</summary>
     public string PortsSummary => $"{PortsUp} / {PortsTotal} up";
@@ -499,6 +549,13 @@ public sealed record AppRow(int ApplNum, string Alias, string Callsign, string S
                           Status.StartsWith("answers ", StringComparison.OrdinalIgnoreCase);
 
     public string UsersText => Users == 1 ? "1 user" : $"{Users} users";
+}
+
+/// <summary>One runtime event as the Warnings view shows it.</summary>
+public sealed record RuntimeEventRow(string Time, string Severity, string Category, string Message)
+{
+    public static RuntimeEventRow From(RuntimeEvent e) =>
+        new(e.Time, e.SeverityText, e.Category, e.Message);
 }
 
 public sealed record MheardRow(
