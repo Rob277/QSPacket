@@ -200,6 +200,19 @@ public sealed partial class NodeStateViewModel : ObservableObject
 
     [ObservableProperty] private StationPanelViewModel? _stationPanel;
 
+    /// <summary>
+    /// Opens the panel for a named call, without a lookup. The console uses
+    /// this: a click on a line must not reach the network, so the licence line
+    /// is the one the local cache already has.
+    /// </summary>
+    public void OpenStationFor(string call)
+    {
+        if (string.IsNullOrWhiteSpace(call)) return;
+
+        string licence = LicenceHintFor?.Invoke(call) ?? "Not looked up";
+        StationPanel = BuildStationPanel(call.Trim(), $"Licence: {licence}");
+    }
+
     [RelayCommand]
     private async Task OpenStationAsync()
     {

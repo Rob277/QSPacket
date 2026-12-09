@@ -162,6 +162,14 @@
                 BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="0,1,0,0"
                 Padding="8">
+            <StackPanel Spacing="3">
+            <!-- Where typing goes. The same box sends a node command and a
+                 message in a session tab, so it has to say which. -->
+            <TextBlock Text="{Binding TypingTarget}"
+                       Foreground="{DynamicResource MutedBrush}"
+                       FontSize="11"
+                       Margin="6,0,0,0"
+                       TextTrimming="CharacterEllipsis" />
             <Grid ColumnDefinitions="Auto,*,Auto,Auto">
                 <TextBlock Grid.Column="0" Text="&gt;"
                            Foreground="{DynamicResource AccentBrush}"
@@ -193,6 +201,7 @@
                         Margin="6,0,0,0"
                         MinWidth="72" />
             </Grid>
+            </StackPanel>
         </Border>
 
         <!--   assistant bar: Enter runs the action that waits, Esc cancels it   -->
@@ -493,7 +502,7 @@
                             BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="0,0,0,1"
                             Padding="8,4">
-                        <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+                        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto">
                             <TextBlock Text="Console"
                                        VerticalAlignment="Center"
                                        Foreground="{DynamicResource MutedBrush}"
@@ -512,7 +521,103 @@
                                     Command="{Binding ToggleYappCommand}"
                                     Classes="tab"
                                     ToolTip.Tip="Send or receive a file over this session" />
+                            <Button Grid.Column="4" Content="{Binding PauseButtonText}"
+                                    Command="{Binding TogglePauseCommand}"
+                                    Classes="tab"
+                                    ToolTip.Tip="Stop the console following the newest line while you read" />
+                            <Button Grid.Column="5" Content="Find"
+                                    Command="{Binding ToggleFindCommand}"
+                                    Classes="tab"
+                                    ToolTip.Tip="Find text in the console (Ctrl+F)" />
                         </Grid>
+                    </Border>
+
+                    <!-- Pause: the console stops following while the sysop reads,
+                         and says how many lines arrived meanwhile. -->
+                    <Border DockPanel.Dock="Top"
+                            IsVisible="{Binding IsConsolePaused}"
+                            Background="{DynamicResource InsetBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="0,0,0,1"
+                            Padding="8,4">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Grid.Column="0"
+                                       Text="{Binding PauseBanner}"
+                                       Foreground="{DynamicResource WarnBrush}"
+                                       FontSize="11.5"
+                                       TextWrapping="Wrap"
+                                       VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Content="Jump to newest"
+                                    Command="{Binding ResumeConsoleCommand}"
+                                    Classes="tab"
+                                    ToolTip.Tip="Follow the newest line again" />
+                        </Grid>
+                    </Border>
+
+                    <!-- Find: counts the held lines, not the drawn text, so the
+                         count is honest while traffic arrives. -->
+                    <Border DockPanel.Dock="Top"
+                            IsVisible="{Binding IsFindOpen}"
+                            Background="{DynamicResource InsetBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="0,0,0,1"
+                            Padding="8,4">
+                        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
+                            <TextBox x:Name="FindBox"
+                                     Grid.Column="0"
+                                     AutomationProperties.Name="Find in the console"
+                                     Text="{Binding FindText}"
+                                     PlaceholderText="Find in the console (Enter, Shift+Enter)"
+                                     FontSize="12"
+                                     KeyDown="OnFindBoxKeyDown" />
+                            <TextBlock Grid.Column="1"
+                                       Text="{Binding FindStatus}"
+                                       Foreground="{DynamicResource MutedBrush}"
+                                       FontSize="11.5"
+                                       MinWidth="64"
+                                       VerticalAlignment="Center" />
+                            <Button Grid.Column="2" Content="Previous"
+                                    Command="{Binding FindPreviousCommand}"
+                                    Classes="tab" />
+                            <Button Grid.Column="3" Content="Next"
+                                    Command="{Binding FindNextCommand}"
+                                    Classes="tab" />
+                            <Button Grid.Column="4" Content="Close"
+                                    Command="{Binding CloseFindCommand}"
+                                    Classes="tab" />
+                        </Grid>
+                    </Border>
+
+                    <!-- History search: Ctrl+R. A chosen entry fills the command
+                         line; it is never sent from here. -->
+                    <Border DockPanel.Dock="Top"
+                            IsVisible="{Binding IsHistoryOpen}"
+                            Background="{DynamicResource InsetBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="0,0,0,1"
+                            Padding="8,4">
+                        <StackPanel Spacing="4">
+                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                                <TextBox x:Name="HistoryBox"
+                                         Grid.Column="0"
+                                         AutomationProperties.Name="Search the command history"
+                                         Text="{Binding HistoryQuery}"
+                                         PlaceholderText="Search past commands (Up, Down, Enter)"
+                                         FontSize="12"
+                                         KeyDown="OnHistoryBoxKeyDown" />
+                                <Button Grid.Column="1" Content="Use"
+                                        Command="{Binding ApplyHistoryEntryCommand}"
+                                        Classes="tab" />
+                                <Button Grid.Column="2" Content="Close"
+                                        Command="{Binding CloseHistorySearchCommand}"
+                                        Classes="tab" />
+                            </Grid>
+                            <ListBox ItemsSource="{Binding HistoryResults}"
+                                     SelectedItem="{Binding SelectedHistoryEntry}"
+                                     MaxHeight="140"
+                                     FontFamily="Cascadia Mono,Consolas,monospace"
+                                     FontSize="12" />
+                        </StackPanel>
                     </Border>
 
                     <!-- YAPP: a file transfer over the open session -->
@@ -624,6 +729,7 @@
                          line is selectable, so a diagnostic can be copied. -->
                     <ListBox x:Name="ConsoleOutput"
                              AutomationProperties.Name="Console output"
+                             PointerPressed="OnConsoleOutputPointerPressed"
                              Classes="trace"
                              IsVisible="{Binding SelectedTerminal.IsConsole}"
                              ItemsSource="{Binding Lines}"

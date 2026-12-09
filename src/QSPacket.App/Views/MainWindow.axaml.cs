@@ -5,6 +5,7 @@ using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using QSPacket.App.ViewModels;
+using QSPacket.Core.ConsoleTools;
 
 namespace QSPacket.App.Views;
 
@@ -15,6 +16,12 @@ public partial class MainWindow : Window
     private ApplicationsWindow? _applications;
     private AboutWindow? _about;
     private readonly DispatcherTimer _yappTimer;
+
+    /// <summary>
+    /// Set once the console's tools are wired. The data context can be set more
+    /// than once, and a second subscription would scroll twice and open two menus.
+    /// </summary>
+    private bool _consoleToolsHooked;
 
     public MainWindow()
     {
@@ -180,6 +187,155 @@ public partial class MainWindow : Window
         // here marks a message read or moves it.
         vm.State.MailForCall = call =>
             QSPacket.Core.Bbs.MailboxLines.ForCall(vm.BbsStore?.All ?? [], call);
+
+        HookConsoleTools(vm);
+    }
+
+    /// <summary>
+    /// The console's own tools: the pause, the find bar, the history search and
+    /// the actions from a right-click. Each is a few lines and the rules behind
+    /// them are in QSPacket.Core, so this only moves focus and scrolls.
+    /// </summary>
+    private void HookConsoleTools(MainWindowViewModel vm)
+    {
+        if (_consoleToolsHooked) return;
+        _consoleToolsHooked = true;
+
+        vm.ResumeScrollRequested += (_, _) => ScrollConsoleToEnd();
+        vm.FindMatchRequested += (_, index) => ScrollConsoleToLine(index);
+
+        // Focus is given on the next pass: the bar has to be laid out before a
+        // box inside it can take the keyboard.
+        vm.FindOpened += (_, _) => Dispatcher.UIThread.Post(() =>
+        {
+            var box = this.FindControl<TextBox>("FindBox");
+            box?.Focus();
+            box?.SelectAll();
+        });
+
+        vm.HistoryOpened += (_, _) => Dispatcher.UIThread.Post(() =>
+        {
+            var box = this.FindControl<TextBox>("HistoryBox");
+            box?.Focus();
+            box?.SelectAll();
+        });
+
+        // Handled on the way down, because the command box would otherwise take
+        // the key first and type nothing.
+        AddHandler(KeyDownEvent, OnConsoleShortcut, RoutingStrategies.Tunnel);
+    }
+
+    /// <summary>Ctrl+F opens the find bar, Ctrl+R the history search.</summary>
+    private void OnConsoleShortcut(object? sender, KeyEventArgs e)
+    {
+        if (e.KeyModifiers != KeyModifiers.Control) return;
+        if (ViewModel is not { } vm) return;
+
+        switch (e.Key)
+        {
+            case Key.F:
+                e.Handled = true;
+                if (!vm.IsFindOpen) vm.ToggleFindCommand.Execute(null);
+                else this.FindControl<TextBox>("FindBox")?.Focus();
+                break;
+
+            case Key.R:
+                e.Handled = true;
+                if (!vm.IsHistoryOpen) vm.ToggleHistorySearchCommand.Execute(null);
+                else this.FindControl<TextBox>("HistoryBox")?.Focus();
+                break;
+        }
+    }
+
+    /// <summary>Enter finds the next match, Shift+Enter the previous, Escape closes.</summary>
+    private void OnFindBoxKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (ViewModel is not { } vm) return;
+
+        switch (e.Key)
+        {
+            case Key.Enter:
+                e.Handled = true;
+                if (e.KeyModifiers.HasFlag(KeyModifiers.Shift)) vm.FindPreviousCommand.Execute(null);
+                else vm.FindNextCommand.Execute(null);
+                break;
+
+            case Key.Escape:
+                e.Handled = true;
+                vm.CloseFindCommand.Execute(null);
+                break;
+        }
+    }
+
+    /// <summary>Up and Down move the match, Enter fills the command line, Escape closes.</summary>
+    private void OnHistoryBoxKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (ViewModel is not { } vm) return;
+
+        switch (e.Key)
+        {
+            case Key.Down:
+                e.Handled = true;
+                vm.MoveHistorySelectionCommand.Execute(1);
+                break;
+
+            case Key.Up:
+                e.Handled = true;
+                vm.MoveHistorySelectionCommand.Execute(-1);
+                break;
+
+            case Key.Enter:
+                e.Handled = true;
+                vm.ApplyHistoryEntryCommand.Execute(null);
+                this.FindControl<TextBox>("CommandBox")?.Focus();
+                break;
+
+            case Key.Escape:
+                e.Handled = true;
+                vm.CloseHistorySearchCommand.Execute(null);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Offers the station and port a console line names. The menu lists every
+    /// token in the line with its name in the item, so what will open is never
+    /// a guess even though the menu is not anchored to one word.
+    /// </summary>
+    private void OnConsoleOutputPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (ViewModel is not { } vm) return;
+        if (!e.GetCurrentPoint(this).Properties.IsRightButtonPressed) return;
+
+        if ((e.Source as Control)?.DataContext is not ConsoleLine line) return;
+
+        var tokens = ConsoleTokens.Find(line.Text);
+        if (tokens.Count == 0) return;
+
+        var menu = new ContextMenu();
+
+        foreach (var token in tokens)
+        {
+            bool isCall = token.Kind == ConsoleTokenKind.Call;
+            string call = token.Text;
+            int port = token.Number;
+
+            var item = new MenuItem
+            {
+                Header = isCall ? $"Station: {call}" : $"Port {port} details",
+            };
+
+            item.Click += (_, _) =>
+            {
+                if (isCall) vm.ShowStationFromConsole(call);
+                else vm.ShowPortFromConsole(port);
+            };
+
+            menu.Items.Add(item);
+        }
+
+        menu.Open(this);
+        e.Handled = true;
     }
 
     /// <summary>
@@ -666,17 +822,40 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Keeps the console scrolled to the newest line. Scrolling is deferred to
-    /// the UI thread's next pass, because the item has to be laid out before
-    /// there is anything to scroll to.
+    /// Keeps the console scrolled to the newest line, unless the sysop paused it
+    /// to read: a paused console must stay where it was put.
     /// </summary>
     public void ScrollConsoleToEnd()
+    {
+        if (ViewModel?.IsConsolePaused == true) return;
+
+        ScrollConsoleToLast();
+    }
+
+    /// <summary>
+    /// Scrolls to the newest line. Deferred to the UI thread's next pass, because
+    /// the item has to be laid out before there is anything to scroll to.
+    /// </summary>
+    private void ScrollConsoleToLast()
     {
         Dispatcher.UIThread.Post(() =>
         {
             var output = this.FindControl<ListBox>("ConsoleOutput");
             if (output?.ItemsSource is IReadOnlyList<ConsoleLine> { Count: > 0 } lines)
                 output.ScrollIntoView(lines[^1]);
+        }, DispatcherPriority.Background);
+    }
+
+    /// <summary>Brings a found line into view. The line may have gone since the count.</summary>
+    private void ScrollConsoleToLine(int index)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            var output = this.FindControl<ListBox>("ConsoleOutput");
+            if (output?.ItemsSource is not IReadOnlyList<ConsoleLine> lines) return;
+            if (index < 0 || index >= lines.Count) return;
+
+            output.ScrollIntoView(lines[index]);
         }, DispatcherPriority.Background);
     }
 }

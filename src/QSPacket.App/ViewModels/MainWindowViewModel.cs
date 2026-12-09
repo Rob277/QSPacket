@@ -152,6 +152,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             tab.IsSelected = ReferenceEquals(tab, value);
 
         OnPropertyChanged(nameof(EntryHint));
+        OnPropertyChanged(nameof(TypingTarget));
     }
 
     // ---------------------------------------------------------------------- yapp
@@ -1992,6 +1993,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         // The same line goes to the log beside the configuration, so a sysop
         // can send the lines from before a fault.
         WriteToLog(kind, text);
+
+        // The pause and find tools count new lines here, so the console
+        // keeps every line whether or not it is following the newest.
+        NoteConsoleLine();
     }
 
     private NodeLogFile? _logFile;

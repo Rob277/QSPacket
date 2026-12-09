@@ -78,6 +78,8 @@ The status bar carries three chips: the port state ("12 ports up" or "2 of 12 do
 
 The main window shows a note for a condition that stays true and needs a decision: the last run did not stop cleanly, the node has no callsign, there are no ports, a listener answers on an address other than loopback, or the assistant's model file is missing. Errors come first. **Show warnings** opens the Warnings table and **Dismiss** hides that note, on this run and the next; a new condition still shows itself.
 
+The console says where typing goes: "Typing to the local console" or "Typing to <call> (<application>) on port <n>" above the command line. **Ctrl+F** finds text in the console and counts the matches it holds, so "3 of 12" is honest; Enter goes forward, Shift+Enter back, Escape closes. **Ctrl+R**, or the search in the same bar, finds a command you typed before by any part of it, keeping plain Up and Down as they were. **Pause** stops the console following the newest line while you read, the bar counts the lines that arrive, and **Jump to newest** returns to the bottom with nothing lost. A right-click on a line offers the station it names (opens the station panel) and a port it names (opens that port's details); neither starts a connection.
+
 1. **Station** — callsign, alias, locator
 2. **Ports** — add a port and choose the connection type:
    - **Serial** — KISS TNC on a serial port
