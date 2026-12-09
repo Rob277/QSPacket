@@ -319,6 +319,23 @@ public sealed class ConfigParser
                 }
             },
 
+            // How many daily statistics days are kept. One line, because the
+            // file it governs is one file and a retention is a single number.
+            ["STATSRETENTION"] = (c, v, line) =>
+            {
+                if (int.TryParse(v, out int days) && days is >= 0 and <= Node.StatisticsLimits.MaxRetentionDays)
+                {
+                    c.StatisticsRetentionDays = days;
+                }
+                else
+                {
+                    c.Diagnostics.Add(new ConfigDiagnostic(
+                        DiagnosticSeverity.Warning,
+                        $"Invalid STATSRETENTION: {v}. Use days between 0 (today only) and {Node.StatisticsLimits.MaxRetentionDays}.",
+                        line, v));
+                }
+            },
+
             // Per-area expiry for bulletins: AREAEXPIRY=GENERAL,30|LOCAL,90.
             // A pipe, not a semicolon: a semicolon starts a comment in this file.
             // One line rather than one per area, so a config diff can show a
@@ -1014,6 +1031,7 @@ public sealed class ConfigParser
         sb.Append($"CMSPOLL={config.CmsPollMinutes}").Append(nl);
         sb.Append($"FORWARDINTERVAL={config.ForwardIntervalMinutes}").Append(nl);
         sb.Append($"MAILEXPIRY={config.MailExpiryDays}").Append(nl);
+        sb.Append($"STATSRETENTION={config.StatisticsRetentionDays}").Append(nl);
         if (config.AreaExpiries.Count > 0)
         {
             sb.Append("AREAEXPIRY=").Append(string.Join("|",
@@ -1239,6 +1257,7 @@ public sealed class ConfigParser
         Consider("CMSPOLL", config.CmsPollMinutes.ToString(CultureInfo.InvariantCulture), "0");
         Consider("FORWARDINTERVAL", config.ForwardIntervalMinutes.ToString(CultureInfo.InvariantCulture), "0");
         Consider("MAILEXPIRY", config.MailExpiryDays.ToString(CultureInfo.InvariantCulture), "0");
+        Consider("STATSRETENTION", config.StatisticsRetentionDays.ToString(CultureInfo.InvariantCulture), "90");
         Consider("AREAEXPIRY",
             string.Join("|", config.AreaExpiries.Select(a => $"{a.Area},{a.Days}")), "");
         ConsiderBool("DXCLUSTER", config.DxClusterEnabled);
@@ -1775,6 +1794,13 @@ public sealed class ConfigParser
             config.Diagnostics.Add(new ConfigDiagnostic(
                 DiagnosticSeverity.Error,
                 "FORWARDINTERVAL must be between 0 (off) and 1440 minutes."));
+        }
+
+        if (config.StatisticsRetentionDays is < 0 or > Node.StatisticsLimits.MaxRetentionDays)
+        {
+            config.Diagnostics.Add(new ConfigDiagnostic(
+                DiagnosticSeverity.Error,
+                $"STATSRETENTION must be between 0 (today only) and {Node.StatisticsLimits.MaxRetentionDays} days."));
         }
 
         // The CMS relay is the only part of the gateway that makes an internet

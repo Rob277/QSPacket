@@ -533,6 +533,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             ForwardStatePath = Path.Combine(
                 Path.GetDirectoryName(ConfigPath) ?? DataDirectory, "forward-state.json"),
 
+            // The daily statistics: the host counts the sessions at its gate,
+            // the window adds the frame and station samples, and both use this
+            // one store so there is one file and one writer.
+            StatisticsPath = StatisticsStore.PathFor(ConfigPath),
+            StatisticsRetention = () => Config.StatisticsRetentionDays,
+
             // Chat, weather, propagation and the DX feed live in the host,
             // and so do the network services (telnet console, APRS-IS
             // gateway, node map and SNMP), which answer on their own

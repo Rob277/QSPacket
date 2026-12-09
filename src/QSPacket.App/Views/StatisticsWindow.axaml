@@ -1,0 +1,100 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:QSPacket.App.ViewModels"
+        xmlns:node="using:QSPacket.Core.Node"
+        xmlns:dg="clr-namespace:Avalonia.Controls;assembly=Avalonia.Controls.DataGrid"
+        x:Class="QSPacket.App.Views.StatisticsWindow"
+        x:DataType="vm:StatisticsWindowViewModel"
+        Title="QSPacket statistics"
+        Width="900" Height="680"
+        MinWidth="640" MinHeight="420"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource SurfaceBrush}">
+
+    <DockPanel LastChildFill="True">
+
+        <Border DockPanel.Dock="Top"
+                Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="12,8">
+            <StackPanel Spacing="3">
+                <TextBlock Text="{Binding SummaryLine}" FontSize="13" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding TotalsLine}" FontSize="11" TextWrapping="Wrap"
+                           Foreground="{DynamicResource MutedBrush}" />
+            </StackPanel>
+        </Border>
+
+        <!--  Frames a day, oldest on the left, so a week or a season reads at once.  -->
+        <Border DockPanel.Dock="Top"
+                Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="12,8">
+            <StackPanel Spacing="4">
+                <TextBlock Classes="sectionHeading" Text="FRAMES A DAY" />
+                <ItemsControl ItemsSource="{Binding Bars}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" Spacing="2" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:StatisticsBar">
+                            <Border Width="9" Height="{Binding Height}"
+                                    Background="{DynamicResource AccentBrush}"
+                                    VerticalAlignment="Bottom">
+                                <ToolTip.Tip>
+                                    <TextBlock Text="{Binding Label}" />
+                                </ToolTip.Tip>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
+
+        <Border DockPanel.Dock="Bottom"
+                Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="12,6">
+            <StackPanel Spacing="2">
+                <TextBlock Text="{Binding RetentionLine}" FontSize="11" TextWrapping="Wrap"
+                           Foreground="{DynamicResource MutedBrush}" />
+                <TextBlock Text="{Binding FileLine}" FontSize="10.5" TextWrapping="Wrap"
+                           Foreground="{DynamicResource MutedBrush}" />
+            </StackPanel>
+        </Border>
+
+        <Grid>
+            <TextBlock Text="{Binding EmptyLine}"
+                       IsVisible="{Binding IsEmpty}"
+                       FontSize="12" TextWrapping="Wrap" Margin="16"
+                       Foreground="{DynamicResource MutedBrush}" />
+
+            <dg:DataGrid ItemsSource="{Binding Days}"
+                         IsVisible="{Binding HasDays}"
+                         IsReadOnly="True"
+                         CanUserSortColumns="False"
+                         GridLinesVisibility="None"
+                         HeadersVisibility="Column"
+                         Margin="8"
+                         AutomationProperties.Name="Statistics by day">
+                <dg:DataGrid.Columns>
+                    <dg:DataGridTextColumn Header="Day" Binding="{Binding DayLabel}" Width="110" />
+                    <dg:DataGridTextColumn Header="Frames" Binding="{Binding FramesText}" Width="90" />
+                    <dg:DataGridTextColumn Header="OUT" Binding="{Binding FramesTx}" Width="80" />
+                    <dg:DataGridTextColumn Header="IN" Binding="{Binding FramesRx}" Width="80" />
+                    <dg:DataGridTextColumn Header="Stations" Binding="{Binding Stations}" Width="80" />
+                    <dg:DataGridTextColumn Header="Connects" Binding="{Binding ConnectsText}" Width="130" />
+                    <dg:DataGridTextColumn Header="Messages" Binding="{Binding Messages}" Width="90" />
+                    <dg:DataGridTextColumn Header="Forwards" Binding="{Binding ForwardsText}" Width="90" />
+                    <dg:DataGridTextColumn Header="Uptime" Binding="{Binding Uptime}" Width="*" />
+                </dg:DataGrid.Columns>
+            </dg:DataGrid>
+        </Grid>
+
+    </DockPanel>
+</Window>

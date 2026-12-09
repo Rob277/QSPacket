@@ -96,6 +96,8 @@
                           ToolTip.Tip="Routes, their next hops, quality, INP3 times and how long each route has left. Read-only." />
                 <MenuItem Header="Show the _map…" Command="{Binding OpenMapCommand}"
                           ToolTip.Tip="Stations with a known locator on a Mercator-free grid, with distance and bearing. Read-only, and no imagery is downloaded." />
+                <MenuItem Header="Show the _statistics…" Command="{Binding OpenStatisticsCommand}"
+                          ToolTip.Tip="Frames, stations, connects, messages and uptime for each day the node keeps. Read-only; one record a day in stats.json." />
                 <MenuItem Header="Show the _user directory…" Command="{Binding OpenUserDirectoryCommand}"
                           ToolTip.Tip="Who has used the mailbox: their notes, their limits, and a block that turns them away at the door." />
                 <Separator />

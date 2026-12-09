@@ -141,6 +141,37 @@ public partial class MainWindow : Window
         }
     }
 
+    private StatisticsWindow? _statisticsWindow;
+
+    /// <summary>
+    /// The statistics window reads the same file the collector writes, so it is
+    /// a second view of one record rather than a copy that can drift.
+    /// </summary>
+    private void ShowStatistics(MainWindowViewModel vm)
+    {
+        if (_statisticsWindow is { IsVisible: true })
+        {
+            _statisticsWindow.Activate();
+            return;
+        }
+
+        try
+        {
+            _statisticsWindow = new StatisticsWindow
+            {
+                DataContext = new StatisticsWindowViewModel(vm.BuildStatisticsReport),
+            };
+
+            _statisticsWindow.Closed += (_, _) => _statisticsWindow = null;
+            _statisticsWindow.Show(this);
+        }
+        catch (Exception ex)
+        {
+            _statisticsWindow = null;
+            vm.AppendLine(ConsoleLineKind.Error, $"Could not open the statistics: {ex.Message}");
+        }
+    }
+
     private MapWindow? _map;
 
     /// <summary>
@@ -207,7 +238,13 @@ public partial class MainWindow : Window
 
         // The Dashboard refreshes itself, because a tile that only changes when
         // something else happens is a tile a sysop stops trusting.
-        _dashboardTimer.Tick += (_, _) => ViewModel?.RefreshDashboard();
+        // The same tick samples the daily statistics: one timer, one reading of
+        // the same counters, so the table and the file cannot disagree.
+        _dashboardTimer.Tick += (_, _) =>
+        {
+            ViewModel?.RefreshDashboard();
+            ViewModel?.TickStatistics();
+        };
         _dashboardTimer.Start();
 
         Closed += (_, _) =>
@@ -847,6 +884,9 @@ public partial class MainWindow : Window
                 break;
             case "map":
                 ShowMap(vm);
+                break;
+            case "statistics":
+                ShowStatistics(vm);
                 break;
         }
     }

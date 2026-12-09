@@ -612,6 +612,13 @@ public sealed class QspacketConfig
     public List<AreaExpiryConfig> AreaExpiries { get; set; } = [];
 
     /// <summary>
+    /// How many daily statistics records are kept, today included. Set as
+    /// STATSRETENTION. Zero keeps today only; the default is 90 days, which is
+    /// enough to see a season change without growing a file nobody reads.
+    /// </summary>
+    public int StatisticsRetentionDays { get; set; } = 90;
+
+    /// <summary>
     /// Path to the Dire Wolf executable for soundcard modem support. When
     /// empty, soundcard ports will not work.
     /// </summary>

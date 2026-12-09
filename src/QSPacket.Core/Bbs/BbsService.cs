@@ -23,6 +23,13 @@ public sealed class BbsService
 
     /// <summary>The mailbox this BBS owns, for services that share it.</summary>
     public BbsStore Store => _store;
+
+    /// <summary>
+    /// The day counters, or null when the node runs without them. Set once by
+    /// the host after the service is built, so a stored message is counted in
+    /// the one place a message is accepted rather than in every caller.
+    /// </summary>
+    public StatisticsStore? Statistics { get; set; }
     private readonly string _boardCall;
     private readonly string _boardAlias;
     private readonly Func<DateTimeOffset> _clock;
@@ -768,6 +775,10 @@ public sealed class BbsService
         };
 
         await _store.StoreAsync(message, cancellationToken).ConfigureAwait(false);
+
+        // Only what is left on the shelf counts: a read or a reply is not a new
+        // message, and the numbers carry no text.
+        Statistics?.RecordMessage(left: true, _clock());
 
         // The counter belongs to the file, so a restart does not hand the caller
         // a fresh day.

@@ -134,6 +134,32 @@ public sealed class NodeHost : IAsyncDisposable
     /// <summary>The recently heard stations, for the map and the tables.</summary>
     public MheardList Mheard => _runtime.Mheard;
 
+    /// <summary>
+    /// When this node last started, for the daily uptime. The runtime's own
+    /// clock, so a statistic and the STATS command agree.
+    /// </summary>
+    public DateTimeOffset StartedAt => _runtime.Stats.StartedAt;
+
+    private StatisticsStore? _statistics;
+
+    /// <summary>
+    /// The daily statistics, loaded on first use, so the host and the windows
+    /// share one store and one writer.
+    /// </summary>
+    public StatisticsStore? Statistics
+    {
+        get
+        {
+            if (_statistics is not null || _options.StatisticsPath is null) return _statistics;
+
+            _statistics = StatisticsStore.Load(
+                _options.StatisticsPath,
+                _options.StatisticsRetention?.Invoke() ?? StatisticsLimits.DefaultRetentionDays);
+
+            return _statistics;
+        }
+    }
+
     public ForwardStateStore? ForwardState
     {
         get
@@ -319,6 +345,10 @@ public sealed class NodeHost : IAsyncDisposable
 
         sessions.ConnectionDecided += (_, e) =>
         {
+            // Counted here, at the one gate every session passes: a headless
+            // node then has the same connect history as the desktop.
+            Statistics?.RecordConnect(e.IsAllowed, e.Reason, DateTimeOffset.UtcNow);
+
             if (e.IsAllowed)
             {
                 Log(DiagnosticSeverity.Info,
@@ -392,6 +422,11 @@ public sealed class NodeHost : IAsyncDisposable
 
             Mailbox = mailbox;
             await mailbox.StartAsync(commands, _hfGateway).ConfigureAwait(false);
+
+            // A message left on the shelf is counted by the BBS itself, because
+            // that is the one place a message is accepted.
+            if (mailbox.Bbs is { } bbsService) bbsService.Statistics = Statistics;
+
             MailboxChanged?.Invoke(this, EventArgs.Empty);
         }
 
@@ -636,6 +671,9 @@ public sealed class NodeHost : IAsyncDisposable
                     {
                         ForwardState?.RecordFailure(peer.Callsign, DateTimeOffset.Now, result.Failure);
                     }
+
+                    StatisticsWiring.ForwardFinished(
+                        Statistics, result.Sent, result.Failure is null, DateTimeOffset.UtcNow);
 
                     Log(DiagnosticSeverity.Info,
                         result.Failure is null
@@ -1430,6 +1468,17 @@ public sealed record NodeHostOptions
     /// because a restart that forgets a dead peer retries it for ever.
     /// </summary>
     public string? ForwardStatePath { get; init; }
+
+    /// <summary>
+    /// Where the daily statistics live. The host writes the connects and the
+    /// refusals because it is the one place every session passes, so the file
+    /// keeps counting on a headless node with no window open. Null keeps the
+    /// records in memory only.
+    /// </summary>
+    public string? StatisticsPath { get; init; }
+
+    /// <summary>How many days the statistics file keeps. Zero keeps today only.</summary>
+    public Func<int>? StatisticsRetention { get; init; }
 
     /// <summary>
     /// The HF gateway options, or null for an external modem only. The
