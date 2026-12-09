@@ -186,6 +186,24 @@ public partial class MainWindow : Window
         var vm = ViewModel;
         if (vm is null) return;
 
+        // A waiting assistant action owns Enter and Escape until it is answered,
+        // so a decision cannot be made by accident.
+        if (vm.HasPendingAction)
+        {
+            switch (e.Key)
+            {
+                case Key.Enter:
+                    e.Handled = true;
+                    _ = vm.ConfirmPendingActionCommand.ExecuteAsync(null);
+                    return;
+
+                case Key.Escape:
+                    e.Handled = true;
+                    vm.CancelPendingActionCommand.Execute(null);
+                    return;
+            }
+        }
+
         // History and completion belong to the console's command line. In a
         // session tab they would fill the box with node commands.
         bool console = vm.SelectedTerminal is null or { IsConsole: true };
@@ -194,6 +212,7 @@ public partial class MainWindow : Window
         {
             case Key.Enter:
                 e.Handled = true;
+                if (vm.IsAssistantBusy) return;
                 _ = vm.SendCommandCoreAsync();
                 break;
 
@@ -211,6 +230,19 @@ public partial class MainWindow : Window
                 e.Handled = true;
                 vm.CompleteCommand();
                 break;
+        }
+    }
+
+    /// <summary>Escape cancels a waiting action while the bar itself has focus.</summary>
+    private void OnAssistantBarKeyDown(object? sender, KeyEventArgs e)
+    {
+        var vm = ViewModel;
+        if (vm is null || e.Source is Button) return;
+
+        if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            vm.CancelPendingActionCommand.Execute(null);
         }
     }
 

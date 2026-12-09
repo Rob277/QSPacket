@@ -219,6 +219,35 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     [ObservableProperty] private string _commandInput = "";
 
     /// <summary>
+    /// True while the assistant is working on a line. Send is disabled for the
+    /// wait, so the same question cannot be asked twice by a second Enter.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsAssistantBar))]
+    [NotifyPropertyChangedFor(nameof(AssistantBarText))]
+    private bool _isAssistantBusy;
+
+    /// <summary>
+    /// The action the assistant wants to run, waiting for a yes or a no in the
+    /// bar above the command box. Empty when nothing is waiting.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPendingAction))]
+    [NotifyPropertyChangedFor(nameof(ShowsAssistantBar))]
+    [NotifyPropertyChangedFor(nameof(AssistantBarText))]
+    private string _pendingAction = "";
+
+    public bool HasPendingAction => PendingAction.Length > 0;
+
+    public bool ShowsAssistantBar => IsAssistantBusy || HasPendingAction;
+
+    public string AssistantBarText => IsAssistantBusy
+        ? "The assistant is working on this line..."
+        : $"The assistant wants to run: {PendingAction}";
+
+    partial void OnIsAssistantBusyChanged(bool value) => SendCommandCommand.NotifyCanExecuteChanged();
+
+    /// <summary>
     /// The whole console as text, for copying to a file. Built on demand: the
     /// view draws <see cref="Lines"/> directly, so appending a line no longer
     /// rebuilds a 5,000-line string.
@@ -1566,11 +1595,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
     // -------------------------------------------------------------- command entry
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanSendCommand))]
     private async Task SendCommandAsync()
     {
         await SendCommandCoreAsync();
     }
+
+    /// <summary>Send waits for the assistant, so one line goes at a time.</summary>
+    private bool CanSendCommand => !IsAssistantBusy;
 
     /// <summary>
     /// Runs the current command input. Public so the view's key handler can
@@ -1596,7 +1628,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         }
 
         string input = CommandInput.Trim();
-        if (input.Length == 0) return;
+        if (input.Length == 0 || IsAssistantBusy) return;
 
         CommandInput = "";
         _history.Add(input);
@@ -1640,7 +1672,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         // assistant, whose job is not to guess at commands.
         if (TryOpenApplication(input)) return;
 
+        // A new line supersedes an action the assistant was still waiting on.
+        // CONFIRM is the exception: it is the typed form of the same yes.
+        if (!input.Equals("CONFIRM", StringComparison.OrdinalIgnoreCase)) ClearPendingAction();
+
         string? output;
+        bool asked = input.Split(' ', 2)[0].Equals("ASK", StringComparison.OrdinalIgnoreCase);
+
+        if (asked) IsAssistantBusy = true;
         try
         {
             output = await _commands.ExecuteAsync(input);
@@ -1649,6 +1688,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         {
             AppendLine(ConsoleLineKind.Error, $"Command failed: {ex.Message}");
             return;
+        }
+        finally
+        {
+            IsAssistantBusy = false;
         }
 
         // Navigation is desktop-only and deliberately accepts only complete,
@@ -1660,7 +1703,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         {
             // Treat unrecognised console text as an explicit assistant request.
             // Known commands still take precedence, and assistant actions remain gated.
-            output = await _commands.ExecuteAsync("ASK " + input);
+            IsAssistantBusy = true;
+            try
+            {
+                output = await _commands.ExecuteAsync("ASK " + input);
+            }
+            finally
+            {
+                IsAssistantBusy = false;
+            }
         }
 
         if (output is null)
@@ -1673,10 +1724,67 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         foreach (var line in output.TrimEnd().Split('\n'))
             AppendLine(ConsoleLineKind.Output, line.TrimEnd('\r'));
 
+        // A gated action is answered in the bar above the command box rather
+        // than by typing CONFIRM: the command stays on screen while the sysop
+        // decides.
+        if (_commands.PendingCommand is { Length: > 0 } pending) PendingAction = pending;
+
         // A command may have changed node state — NODESTEST learns a route,
         // NETROM reports counters that move — so the tables are refreshed here
         // rather than leaving the displays showing what was true before.
         State.Refresh();
+    }
+
+    // ------------------------------------------------- assistant confirmation
+
+    /// <summary>
+    /// Runs the action the assistant was waiting on. Enter in the bar calls
+    /// this; a typed CONFIRM still works the same way.
+    /// </summary>
+    [RelayCommand]
+    private async Task ConfirmPendingActionAsync()
+    {
+        if (!HasPendingAction || IsAssistantBusy) return;
+
+        string command = PendingAction;
+        ClearPendingAction();
+
+        AppendLine(ConsoleLineKind.Command, $"> CONFIRM ({command})");
+
+        string? output;
+        try
+        {
+            output = await _commands.ExecuteAsync("CONFIRM");
+        }
+        catch (Exception ex)
+        {
+            AppendLine(ConsoleLineKind.Error, $"Command failed: {ex.Message}");
+            return;
+        }
+
+        if (output is not null)
+        {
+            foreach (var line in output.TrimEnd().Split('\n'))
+                AppendLine(ConsoleLineKind.Output, line.TrimEnd('\r'));
+        }
+
+        State.Refresh();
+    }
+
+    /// <summary>Throws the waiting action away. Escape in the bar calls this.</summary>
+    [RelayCommand]
+    private void CancelPendingAction()
+    {
+        if (!HasPendingAction) return;
+
+        ClearPendingAction();
+        AppendLine(ConsoleLineKind.Info, "Assistant action cancelled. Nothing was run.");
+    }
+
+    private void ClearPendingAction()
+    {
+        if (PendingAction.Length > 0) PendingAction = "";
+        _commands.DiscardPendingCommand();
     }
 
     // ------------------------------------------------------------- console chat

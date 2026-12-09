@@ -612,7 +612,8 @@ public sealed class CommandProcessor
         if (result.RequiresConfirmation)
         {
             _pendingCommand = result.Command;
-            return $"{result.Explanation}\n\nCommand to execute: {result.Command}\nThis action requires confirmation. Type CONFIRM to proceed.";
+            return $"{result.Explanation}\n\nCommand to execute: {result.Command}\n"
+                   + "Press Enter in the bar above the command box to run it, or Esc to cancel.";
         }
 
         if (result.IsDirectAnswer)
@@ -634,6 +635,15 @@ public sealed class CommandProcessor
     }
 
     private string? _pendingCommand;
+
+    /// <summary>
+    /// The action the assistant asked to run and is still waiting on, so the
+    /// desktop can show it in a confirmation bar. Null when nothing waits.
+    /// </summary>
+    public string? PendingCommand => _pendingCommand;
+
+    /// <summary>Drops a waiting action, so a later CONFIRM has nothing to run.</summary>
+    public void DiscardPendingCommand() => _pendingCommand = null;
 
     // ------------------------------------------------------------------ helpers
 

@@ -76,7 +76,8 @@
         </Border>
 
         <!--   command entry -->
-        <Border DockPanel.Dock="Bottom"
+        <Border x:Name="CommandBar"
+                DockPanel.Dock="Bottom"
                 Background="{DynamicResource PanelBrush}"
                 BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="0,1,0,0"
@@ -100,6 +101,7 @@
                          KeyDown="OnCommandKeyDown" />
 
                 <Button Grid.Column="2" Content="Send"
+                        x:Name="SendButton"
                         Command="{Binding SendCommandCommand}"
                         Margin="8,0,0,0"
                         MinWidth="72" />
@@ -108,6 +110,44 @@
                         Command="{Binding ClearConsoleCommand}"
                         Margin="6,0,0,0"
                         MinWidth="72" />
+            </Grid>
+        </Border>
+
+        <!--   assistant bar: Enter runs the action that waits, Esc cancels it   -->
+        <Border DockPanel.Dock="Bottom"
+                x:Name="AssistantBar"
+                IsVisible="{Binding ShowsAssistantBar}"
+                Background="{DynamicResource InsetBrush}"
+                BorderBrush="{DynamicResource AccentBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="10,6"
+                KeyDown="OnAssistantBarKeyDown">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                <ProgressBar Grid.Column="0"
+                             IsIndeterminate="True"
+                             IsVisible="{Binding IsAssistantBusy}"
+                             Width="90" Height="4"
+                             Margin="0,0,10,0"
+                             VerticalAlignment="Center" />
+
+                <TextBlock Grid.Column="1"
+                           Text="{Binding AssistantBarText}"
+                           Foreground="{DynamicResource TextBrush}"
+                           FontSize="12"
+                           TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center" />
+
+                <Button Grid.Column="2" Content="Run (Enter)"
+                        Command="{Binding ConfirmPendingActionCommand}"
+                        IsVisible="{Binding HasPendingAction}"
+                        Margin="8,0,0,0"
+                        MinWidth="110" />
+
+                <Button Grid.Column="3" Content="Cancel (Esc)"
+                        Command="{Binding CancelPendingActionCommand}"
+                        IsVisible="{Binding HasPendingAction}"
+                        Margin="6,0,0,0"
+                        MinWidth="110" />
             </Grid>
         </Border>
 
