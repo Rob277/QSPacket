@@ -7,10 +7,10 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `d872961`.
-- **Tests:** 1263 Core, 411 App, all passing.
-- **Next chunk:** 25 (White Pages). Milestone M6.
-- **State:** M1-M5 done; M6: chunks 21, 22, 23 and 24 done.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `506d494`.
+- **Tests:** 1282 Core, 412 App, all passing.
+- **Next chunk:** 26 (NET/ROM topology). Milestone M7.
+- **State:** M1-M6 done. M7 starts at chunk 26.
 
 To resume in a new session:
 
@@ -53,6 +53,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | [x] | M3 Themes and Setup | 8–12 done |
 | [x] | M4 Visibility | 13–16 done |
 | [x] | M5 Console and shell | 17–20 done |
+| [x] | M6 Mail and users | 21–25 done |
 | [ ] | M4 Visibility | 13–16 |
 | [ ] | M5 Console and shell | 17–20 |
 | [ ] | M6 Mail and forwarding | 21–25 |
@@ -91,6 +92,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | 22 | Bounded backoff and a try limit with held mail, one session per peer, Forward now/Retry/Hold/Release/Priority, per-peer schedule editor | `87390e6` |
 | 23 | Mailbox search by call, subject and body; expiry off by default with a plan and a confirm; bulletin areas with their own days | `cfa027d` |
 | 24 | User directory: search by call or note, profile with dates and visits, block with a reason, per-day limit enforced at login and send, hash untouched | `d872961` |
+| 25 | WP White Pages: listed users only, twelve a page, call lookup, no note or limit or block ever shown, off by default | `506d494` |
 
 ---
 
@@ -273,7 +275,7 @@ What is in, and where it lives:
 - Search, edit a profile, first and last seen, visits, notes, block or rate-limit, message
   limits. Per-user preferences.
 
-### Chunk 25. White Pages [M]
+### Chunk 25. White Pages [M] — done
 - A directory that stations can read on air, built from the user store.
 
 ---
@@ -347,6 +349,13 @@ TNC, modem or network loss; persistence after a restart.
 ---
 
 ## Noted during the work, for a later look
+
+- White Pages paging is stateless (`WP 2`) rather than a P/N prompt, so no caller can be left
+  inside a sub-prompt. Keep it that way. (Chunk 25.)
+- WP is not in the Setup search catalogue or the Ctrl+K palette. Add it when those lists are
+  touched. (Chunk 25.)
+- The `U` command has no per-call "unlisted" marker, so a sysop cannot see from the console
+  whether one station is listed; the directory window shows it. (Chunk 25.)
 
 - The user directory is in the File menu ("Show the user directory..."), not in View. Move it
   when the menus settle. (Chunk 24.)
