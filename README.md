@@ -122,7 +122,7 @@ src/QSPacket.Core/         No Avalonia dependency — can be hosted by Kestrel l
   Services/                NET/ROM, LLM, node command server
   Licensing/               FCC database, access policy
 tests/QSPacket.Core.Tests/  863 tests
-tests/QSPacket.App.Tests/   151 tests
+tests/QSPacket.App.Tests/   162 tests
 src/QSPacket.App/          Avalonia UI
 ```
 

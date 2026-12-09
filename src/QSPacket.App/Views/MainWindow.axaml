@@ -645,24 +645,58 @@
                         <!-- The monitor is the seventh view. It is a trace rather
                              than a table, so it is the only non-grid here. -->
                         <DockPanel IsVisible="{Binding SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=6}">
-                            <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,Auto,*"
-                                  Margin="8,6,8,4">
-                                <Button Grid.Column="0"
-                                        Content="{Binding Monitor.PauseLabel}"
-                                        Command="{Binding Monitor.TogglePauseCommand}"
-                                        MinWidth="66" FontSize="11" />
-                                <Button Grid.Column="1" Content="Clear"
-                                        Command="{Binding Monitor.ClearCommand}"
-                                        Margin="6,0,0,0" MinWidth="56" FontSize="11" />
-                                <StackPanel Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding Monitor.StateText}"
-                                               FontSize="10.5"
+                            <StackPanel DockPanel.Dock="Top" Margin="8,6,8,4" Spacing="4">
+                                <Grid ColumnDefinitions="Auto,Auto,Auto,*">
+                                    <Button Grid.Column="0"
+                                            Content="{Binding Monitor.PauseLabel}"
+                                            Command="{Binding Monitor.TogglePauseCommand}"
+                                            MinWidth="62" FontSize="11" />
+                                    <Button Grid.Column="1" Content="Clear"
+                                            Command="{Binding Monitor.ClearCommand}"
+                                            Margin="6,0,0,0" MinWidth="50" FontSize="11" />
+                                    <Button Grid.Column="2" Content="Save trace..."
+                                            Command="{Binding Monitor.SaveTraceCommand}"
+                                            Margin="6,0,0,0" MinWidth="86" FontSize="11"
+                                            ToolTip.Tip="Write the rows on screen to a text file" />
+                                    <StackPanel Grid.Column="3" Margin="8,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Monitor.StateText}"
+                                                   FontSize="10.5"
+                                                   Foreground="{DynamicResource MutedBrush}" />
+                                        <TextBlock Text="{Binding Monitor.Legend}"
+                                                   FontSize="9.5"
+                                                   Foreground="{DynamicResource GhostBrush}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- Filters: port by number or id, either address,
+                                     and one frame type. All blank means everything. -->
+                                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="Port" FontSize="10.5" VerticalAlignment="Center"
                                                Foreground="{DynamicResource MutedBrush}" />
-                                    <TextBlock Text="{Binding Monitor.Legend}"
-                                               FontSize="9.5"
+                                    <TextBox Text="{Binding Monitor.PortFilter}" Width="46" Margin="4,0,0,0"
+                                             FontSize="11" Padding="4,2"
+                                             ToolTip.Tip="Port number, or part of a port id. Blank shows every port." />
+                                    <TextBlock Text="Call" FontSize="10.5" VerticalAlignment="Center" Margin="8,0,0,0"
+                                               Foreground="{DynamicResource MutedBrush}" />
+                                    <TextBox Text="{Binding Monitor.CallFilter}" Width="82" Margin="4,0,0,0"
+                                             FontSize="11" Padding="4,2"
+                                             ToolTip.Tip="Text that must appear in the source or destination. Blank shows every station." />
+                                    <ComboBox ItemsSource="{Binding Monitor.FrameTypeChoices}"
+                                              SelectedItem="{Binding Monitor.FrameTypeFilter, Mode=TwoWay}"
+                                              Width="82" Margin="8,0,0,0" FontSize="11"
+                                              ToolTip.Tip="Show one frame type, or all of them" />
+                                    <Button Content="All" Command="{Binding Monitor.ClearFiltersCommand}"
+                                            Margin="6,0,0,0" MinWidth="40" FontSize="11"
+                                            ToolTip.Tip="Remove every filter" />
+                                    <TextBlock Text="{Binding Monitor.CountsText}"
+                                               Margin="8,0,0,0" FontSize="10" VerticalAlignment="Center"
                                                Foreground="{DynamicResource GhostBrush}" />
-                                </StackPanel>
-                            </Grid>
+                                </WrapPanel>
+
+                                <TextBlock Text="{Binding Monitor.Notice}"
+                                           FontSize="10" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource MutedBrush}" />
+                            </StackPanel>
 
                             <Grid>
                                 <TextBlock IsVisible="{Binding !Monitor.HasLines}"

@@ -134,6 +134,32 @@ public partial class MainWindow : Window
         // than a display string means nothing has to be rebuilt to notice.
         vm.Monitor.Lines.CollectionChanged += (_, _) => ScrollMonitorToEnd();
         vm.Lines.CollectionChanged += (_, _) => ScrollConsoleToEnd();
+
+        vm.Monitor.RequestSavePathAsync = PickMonitorSavePathAsync;
+    }
+
+    /// <summary>Asks where to write the monitor trace. Null means cancelled.</summary>
+    private async Task<string?> PickMonitorSavePathAsync(string suggestedName)
+    {
+        try
+        {
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Save monitor trace",
+                SuggestedFileName = suggestedName,
+                FileTypeChoices =
+                [
+                    new FilePickerFileType("Log files") { Patterns = ["*.log", "*.txt"] },
+                ],
+            });
+
+            return file?.TryGetLocalPath();
+        }
+        catch (Exception ex)
+        {
+            ViewModel?.AppendLine(ConsoleLineKind.Error, $"Could not open the file picker: {ex.Message}");
+            return null;
+        }
     }
 
     public void ScrollMonitorToEnd()

@@ -217,4 +217,205 @@ public class TrafficMonitorTests
         Assert.Empty(monitor.Lines);
         Assert.False(monitor.HasLines);
     }
+
+    // --------------------------------------------------------------- filters
+
+    /// <summary>Puts one real UI frame through the trace.</summary>
+    private static void RecordUi(
+        TrafficMonitorViewModel monitor, int port, string from, string to, bool transmitted = false)
+    {
+        var frame = Ax25Frame.Ui(
+            Callsign.Parse(to),
+            Callsign.Parse(from),
+            "hi"u8,
+            Ax25Pid.NoLayer3,
+            isCommand: true,
+            pollFinal: false,
+            digipeaters: []);
+
+        monitor.Record(port, transmitted, frame.ToBytes());
+    }
+
+    private static TrafficMonitorViewModel TwoPortMonitor() =>
+        new(port => port == 1 ? "VHF" : "UHF", action => action());
+
+    [Fact]
+    public void Filtering_by_port_number_keeps_only_that_port()
+    {
+        var monitor = TwoPortMonitor();
+        RecordUi(monitor, 1, "W1ABC", "APRS");
+        RecordUi(monitor, 2, "W1ABC", "APRS");
+
+        monitor.PortFilter = "2";
+
+        MonitorLine line = Assert.Single(monitor.Lines);
+        Assert.Equal(2, line.PortNum);
+        Assert.DoesNotContain("VHF", monitor.Text);
+    }
+
+    [Fact]
+    public void Filtering_by_port_id_ignores_case()
+    {
+        var monitor = TwoPortMonitor();
+        RecordUi(monitor, 1, "W1ABC", "APRS");
+        RecordUi(monitor, 2, "W1ABC", "APRS");
+
+        monitor.PortFilter = "uhf";
+
+        Assert.Equal(2, Assert.Single(monitor.Lines).PortNum);
+    }
+
+    [Fact]
+    public void Filtering_by_callsign_matches_either_address()
+    {
+        var monitor = TwoPortMonitor();
+        RecordUi(monitor, 1, "W1ABC-7", "APRS");
+
+        monitor.CallFilter = "aprs";
+        Assert.Single(monitor.Lines);
+
+        monitor.CallFilter = "w1abc";
+        Assert.Single(monitor.Lines);
+
+        monitor.CallFilter = "K9XYZ";
+        Assert.Empty(monitor.Lines);
+        Assert.False(monitor.HasLines);
+    }
+
+    /// <summary>
+    /// A frame the filter hides is still held, so clearing the filter brings
+    /// the last few minutes back rather than only what follows.
+    /// </summary>
+    [Fact]
+    public void A_filtered_out_frame_comes_back_when_the_filter_is_cleared()
+    {
+        var monitor = TwoPortMonitor();
+        monitor.FrameTypeFilter = "SABM";
+
+        RecordUi(monitor, 1, "W1ABC", "APRS");
+        Assert.Empty(monitor.Lines);
+
+        monitor.ClearFiltersCommand.Execute(null);
+
+        Assert.Single(monitor.Lines);
+    }
+
+    [Fact]
+    public void Filtering_by_frame_type_keeps_data_frames()
+    {
+        var monitor = TwoPortMonitor();
+        RecordUi(monitor, 1, "W1ABC", "APRS");
+        monitor.Record(1, transmitted: false, InformationFrame("APRS", "W1ABC"));
+
+        monitor.FrameTypeFilter = "I";
+
+        MonitorLine line = Assert.Single(monitor.Lines);
+        Assert.True(line.IsInformationFrame);
+    }
+
+    [Fact]
+    public void The_header_says_how_much_of_the_trace_is_shown()
+    {
+        var monitor = TwoPortMonitor();
+        RecordUi(monitor, 1, "W1ABC", "APRS");
+        RecordUi(monitor, 2, "W1ABC", "APRS");
+
+        Assert.Equal("", monitor.CountsText);
+
+        monitor.PortFilter = "1";
+
+        Assert.Equal("1 of 2", monitor.CountsText);
+        Assert.True(monitor.IsFiltered);
+    }
+
+    /// <summary>
+    /// A filter that hides everything must say so, or the sysop cannot tell a
+    /// quiet radio from a filter that is too narrow.
+    /// </summary>
+    [Fact]
+    public void An_empty_trace_explains_whether_it_is_the_filter_or_the_radio()
+    {
+        var monitor = TwoPortMonitor();
+
+        Assert.Contains("Waiting for traffic", monitor.EmptyState);
+
+        RecordUi(monitor, 1, "W1ABC", "APRS");
+        monitor.CallFilter = "K9XYZ";
+
+        Assert.Contains("No frames match the filter", monitor.EmptyState);
+    }
+
+    // ----------------------------------------------------------------- saving
+
+    [Fact]
+    public async Task Saving_writes_the_rows_on_screen()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"qspacket-trace-{Guid.NewGuid():N}.log");
+
+        try
+        {
+            var monitor = TwoPortMonitor();
+            monitor.RequestSavePathAsync = _ => Task.FromResult<string?>(path);
+            RecordUi(monitor, 1, "W1ABC", "APRS");
+
+            await monitor.SaveTraceCommand.ExecuteAsync(null);
+
+            Assert.True(File.Exists(path));
+            Assert.Contains("APRS>W1ABC", await File.ReadAllTextAsync(path));
+            Assert.Contains("Saved 1 line", monitor.Notice);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task Saving_with_a_filter_writes_only_the_visible_rows()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"qspacket-trace-{Guid.NewGuid():N}.log");
+
+        try
+        {
+            var monitor = TwoPortMonitor();
+            monitor.RequestSavePathAsync = _ => Task.FromResult<string?>(path);
+            RecordUi(monitor, 1, "W1ABC", "APRS");
+            RecordUi(monitor, 2, "W1ABC", "APRS");
+            monitor.PortFilter = "1";
+
+            await monitor.SaveTraceCommand.ExecuteAsync(null);
+
+            string[] lines = await File.ReadAllLinesAsync(path);
+            Assert.Single(lines);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task Saving_an_empty_trace_does_not_ask_for_a_file()
+    {
+        var monitor = TwoPortMonitor();
+        bool asked = false;
+        monitor.RequestSavePathAsync = _ => { asked = true; return Task.FromResult<string?>(null); };
+
+        await monitor.SaveTraceCommand.ExecuteAsync(null);
+
+        Assert.False(asked);
+        Assert.Contains("nothing to save", monitor.Notice, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Cancelling_the_picker_writes_nothing()
+    {
+        var monitor = TwoPortMonitor();
+        monitor.RequestSavePathAsync = _ => Task.FromResult<string?>(null);
+        RecordUi(monitor, 1, "W1ABC", "APRS");
+
+        await monitor.SaveTraceCommand.ExecuteAsync(null);
+
+        Assert.Equal("", monitor.Notice);
+    }
 }
