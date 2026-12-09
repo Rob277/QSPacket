@@ -1,0 +1,156 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:QSPacket.App.ViewModels"
+        xmlns:node="using:QSPacket.Core.Node"
+        xmlns:conv="using:QSPacket.App.Converters"
+        x:Class="QSPacket.App.Views.MapWindow"
+        x:DataType="vm:MapWindowViewModel"
+        Title="QSPacket map"
+        Width="1040" Height="760"
+        MinWidth="760" MinHeight="520"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource SurfaceBrush}">
+
+    <Window.Resources>
+        <conv:PaletteBrushConverter x:Key="PaletteBrush" />
+    </Window.Resources>
+
+    <DockPanel LastChildFill="True">
+
+        <Border DockPanel.Dock="Top"
+                Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="12,8">
+            <StackPanel Spacing="3">
+                <TextBlock Text="{Binding OwnLine}" FontSize="13.5" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextBrush}" />
+                <TextBlock Text="{Binding SummaryLine}" FontSize="11.5" TextWrapping="Wrap"
+                           Foreground="{DynamicResource MutedBrush}" />
+                <TextBlock Text="A plot on a grid, not a road map. No map imagery is downloaded."
+                           FontSize="11" TextWrapping="Wrap"
+                           Foreground="{DynamicResource MutedBrush}" />
+            </StackPanel>
+        </Border>
+
+        <Border DockPanel.Dock="Top"
+                Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="12,6">
+            <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="8">
+                <TextBlock Grid.Column="0" Text="Kind" FontSize="11" VerticalAlignment="Center"
+                           Foreground="{DynamicResource MutedBrush}" />
+                <ComboBox Grid.Column="1" ItemsSource="{Binding Kinds}"
+                          SelectedItem="{Binding SelectedKind}"
+                          MinWidth="120" FontSize="11"
+                          AutomationProperties.Name="Filter by kind" />
+                <CheckBox Grid.Column="2" Content="List stations with no locator"
+                          IsChecked="{Binding ShowWithoutLocator}" FontSize="11" />
+                <TextBlock Grid.Column="3" Text="{Binding ScaleText}" FontSize="11"
+                           VerticalAlignment="Center" Margin="10,0,0,0"
+                           ToolTip.Tip="The length of the scale bar at the bottom of the plot"
+                           Foreground="{DynamicResource MutedBrush}" />
+                <Button Grid.Column="4" Content="Clear" FontSize="11"
+                        Command="{Binding ClearFilterCommand}"
+                        ToolTip.Tip="Show every kind again" />
+            </Grid>
+        </Border>
+
+        <Border DockPanel.Dock="Bottom"
+                Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="12,6">
+            <StackPanel Spacing="2">
+                <TextBlock Text="{Binding ChosenLine}" FontSize="11.5"
+                           Foreground="{DynamicResource TextBrush}" />
+                <TextBlock Text="{Binding AprsNote}" FontSize="11" TextWrapping="Wrap"
+                           Foreground="{DynamicResource MutedBrush}" />
+            </StackPanel>
+        </Border>
+
+        <Grid ColumnDefinitions="Auto,*,280" Margin="10" ColumnSpacing="10">
+
+            <!--  The plot. Fixed in plot units, scaled by the view model, so a
+                  point lands where the arithmetic said it would.  -->
+            <Border Grid.Column="0" Classes="panel" Padding="6">
+                <Canvas Width="560" Height="560"
+                        Background="{DynamicResource InsetBrush}">
+                    <Rectangle Canvas.Left="279" Canvas.Top="0" Width="1" Height="560"
+                               Fill="{DynamicResource BorderBrush}" />
+                    <Rectangle Canvas.Left="0" Canvas.Top="279" Width="560" Height="1"
+                               Fill="{DynamicResource BorderBrush}" />
+
+                    <ItemsControl ItemsSource="{Binding GridLabels}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <Canvas />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:MapGridLabel">
+                                <TextBlock Text="{Binding Text}"
+                                           Canvas.Left="{Binding Left}" Canvas.Top="{Binding Top}"
+                                           FontSize="10"
+                                           Foreground="{DynamicResource MutedBrush}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <ItemsControl ItemsSource="{Binding Points}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <Canvas />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:MapDot">
+                                <Ellipse Width="10" Height="10"
+                                         Canvas.Left="{Binding Left}" Canvas.Top="{Binding Top}"
+                                         Fill="{Binding BrushKey, Converter={StaticResource PaletteBrush}}"
+                                         ToolTip.Tip="{Binding ToolTip}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <TextBlock Text="{Binding EmptyText}" IsVisible="{Binding EmptyText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                               Canvas.Left="18" Canvas.Top="250" Width="520"
+                               TextWrapping="Wrap" FontSize="12"
+                               Foreground="{DynamicResource WarnBrush}" />
+                </Canvas>
+            </Border>
+
+            <!--  The list: everything the plot holds, and what it cannot place.  -->
+            <DockPanel Grid.Column="2">
+                <TextBlock DockPanel.Dock="Top" Classes="sectionHeading" Text="STATIONS" />
+
+                <ListBox DockPanel.Dock="Top" Height="360"
+                         ItemsSource="{Binding Points}"
+                         AutomationProperties.Name="Stations on the plot">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:MapDot">
+                            <TextBlock Text="{Binding ToolTip}" FontSize="11"
+                                       TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextBrush}" />
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <TextBlock DockPanel.Dock="Top" Classes="sectionHeading" Text="NO LOCATOR" Margin="0,8,0,0" />
+
+                <ListBox ItemsSource="{Binding Unplotted}"
+                         SelectedItem="{Binding SelectedUnplotted}"
+                         AutomationProperties.Name="Stations with no locator">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="node:MapUnplotted">
+                            <TextBlock Text="{Binding Text}" FontSize="11"
+                                       TextWrapping="Wrap"
+                                       Foreground="{DynamicResource MutedBrush}" />
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</Window>

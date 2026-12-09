@@ -125,6 +125,15 @@ public sealed class NodeHost : IAsyncDisposable
     /// writer and one copy: a window that kept its own would overwrite the
     /// node's counts with stale ones.
     /// </summary>
+    /// <summary>
+    /// The APRS positions heard lately, fed by the gateway's own packets, so the
+    /// map draws only a place a station really sent.
+    /// </summary>
+    public AprsPositionStore AprsPositions { get; } = new();
+
+    /// <summary>The recently heard stations, for the map and the tables.</summary>
+    public MheardList Mheard => _runtime.Mheard;
+
     public ForwardStateStore? ForwardState
     {
         get
@@ -1096,7 +1105,11 @@ public sealed class NodeHost : IAsyncDisposable
             call,
             message => Log(DiagnosticSeverity.Info, message));
 
-        _aprsIs.PacketReceived += line => _ = _aprsBridge!.OnInternetLineAsync(line);
+        _aprsIs.PacketReceived += line =>
+        {
+            RecordAprsPosition(line);
+            _ = _aprsBridge!.OnInternetLineAsync(line);
+        };
         ports.FrameReceived += OnAprsFrame;
 
         _aprsIs.Start();
@@ -1108,6 +1121,18 @@ public sealed class NodeHost : IAsyncDisposable
               "but no APRSISRFPORT is set, so nothing will be transmitted.");
     }
 
+    /// <summary>
+    /// Keeps a position for the map when a gated line carries one. A line this
+    /// code does not understand is ignored, because a wrong point is worse than
+    /// no point.
+    /// </summary>
+    private void RecordAprsPosition(string line)
+    {
+        if (!AprsPacket.TryParse(line, out AprsPacket packet)) return;
+
+        AprsPositions.Record(packet, DateTimeOffset.UtcNow);
+    }
+
     private void OnAprsFrame(object? sender, PortFrameEventArgs e)
     {
         if (_aprsBridge is null) return;
@@ -1115,6 +1140,8 @@ public sealed class NodeHost : IAsyncDisposable
         if (!Ax25Frame.TryParse(
                 e.Frame, Ax25ParseOptions.Lenient, out var frame))
             return;
+
+        AprsPositions.Record(AprsPacket.FromAx25(frame), DateTimeOffset.UtcNow);
 
         _ = _aprsBridge.OnRadioFrameAsync(e.PortNum, frame);
     }

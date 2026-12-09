@@ -141,6 +141,37 @@ public partial class MainWindow : Window
         }
     }
 
+    private MapWindow? _map;
+
+    /// <summary>
+    /// The map window plots what the node can place, refreshed once a second.
+    /// It reads and draws; no point on it is ever a guess.
+    /// </summary>
+    private void ShowMap(MainWindowViewModel vm)
+    {
+        if (_map is { IsVisible: true })
+        {
+            _map.Activate();
+            return;
+        }
+
+        try
+        {
+            _map = new MapWindow
+            {
+                DataContext = new MapWindowViewModel(vm.BuildMapReport),
+            };
+
+            _map.Closed += (_, _) => _map = null;
+            _map.Show(this);
+        }
+        catch (Exception ex)
+        {
+            _map = null;
+            vm.AppendLine(ConsoleLineKind.Error, $"Could not open the map: {ex.Message}");
+        }
+    }
+
     private AboutWindow? _about;
     private readonly DispatcherTimer _yappTimer;
 
@@ -813,6 +844,9 @@ public partial class MainWindow : Window
                 break;
             case "users":
                 ShowUsers(vm);
+                break;
+            case "map":
+                ShowMap(vm);
                 break;
         }
     }
