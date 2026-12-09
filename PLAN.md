@@ -4,6 +4,28 @@ Built 9 December 2026 from five independent reviews (Claude, Perplexity, Gemini,
 Every item was checked against the code before it was kept here. Work that was already
 finished is left out, and listed at the end for reference.
 
+## Resume here
+
+- **Last updated:** 9 December 2026.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `5612e40`.
+- **Tests:** 926 Core, 200 App, all passing.
+- **Next chunk:** 1. Milestone M1.
+- **State:** no chunk below has started.
+
+To resume in a new session:
+
+1. Upload this file and say "resume from chunk N".
+2. Run the test gate below and confirm both suites pass before changing anything.
+3. Do one chunk, tick it, move the "Next chunk" line on, and commit.
+
+Finished before this plan (do not redo): virtualised colour console and monitor;
+keyboard shortcuts, lamp shape cue and screen reader names; wider minimum window;
+awaited shutdown with confirm; assistant confirmation bar; rotating log; mailbox
+window; backup and restore; password redaction and diagnostics file; ARDOP
+"Windows only" note; Dire Wolf restart counter; `NodeHost` moved to Core; licence
+lookups off the UI thread; forwarding start fix; `FORWARDINTERVAL` and
+`DIREWOLFPATH` mapping; `.gitattributes`; CI hang timeout.
+
 ## How to use this plan
 
 - One chunk is one working session. Do not start a chunk before the one above it is done,
@@ -24,8 +46,20 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 
 ## Progress
 
-| Milestone | Chunks | State |
+| Done | Milestone | Chunks |
 |---|---|---|
+| [ ] | M1 Correctness | 1–3 |
+| [ ] | M2 Safety and reliability | 4–7 |
+| [ ] | M3 Themes and Setup | 8–12 |
+| [ ] | M4 Visibility | 13–16 |
+| [ ] | M5 Console and shell | 17–20 |
+| [ ] | M6 Mail and forwarding | 21–25 |
+| [ ] | M7 Bigger views | 26–29 |
+| [ ] | M8 Code health | 30–33 |
+| [ ] | M9 On-air validation (needs a radio) | 34 |
+| [ ] | M10 Packaging and docs | 35–36 |
+
+---|---|---|
 | M1 Correctness | 1–3 | not started |
 | M2 Safety and reliability | 4–7 | not started |
 | M3 Themes and Setup | 8–12 | not started |
