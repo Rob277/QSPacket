@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using QSPacket.Core.Config;
 using QSPacket.Core.Node;
 using QSPacket.Core.Ports;
+using QSPacket.Core.Sessions;
 
 namespace QSPacket.App.ViewModels;
 
@@ -29,6 +30,45 @@ public sealed partial class NodeStateViewModel : ObservableObject
 
     /// <summary>Applications from the current config, in ApplNum order.</summary>
     private IReadOnlyList<ApplicationConfig> _applications = [];
+
+    /// <summary>The config the node is running, for the port details panel.</summary>
+    private QspacketConfig _config = new();
+
+    /// <summary>Ports whose details panel is open, so a refresh keeps it open.</summary>
+    private readonly HashSet<int> _detailsOpen = [];
+
+    // ------------------------------------------------------------ port actions
+
+    /// <summary>
+    /// Set by the window: close and reopen a port after the sysop says yes.
+    /// Null while the node is not running, and then the action is disabled.
+    /// </summary>
+    public Func<int, Task>? RestartPortAsync { get; set; }
+
+    /// <summary>Set by the window: open the traffic monitor filtered to a port.</summary>
+    public Action<int>? ShowTrafficForPort { get; set; }
+
+    /// <summary>
+    /// Set by the window: everything it can say about a port. Supplied rather
+    /// than read here, because the rates live in the window's own sampling.
+    /// </summary>
+    public Func<int, PortDiagnostics?>? DiagnosticsProvider { get; set; }
+
+    [RelayCommand]
+    private void TogglePortDetails(int portNum)
+    {
+        if (!_detailsOpen.Add(portNum)) _detailsOpen.Remove(portNum);
+
+        _portsSignature = "";
+        Refresh();
+    }
+
+    [RelayCommand]
+    private Task RestartPort(int portNum) =>
+        RestartPortAsync?.Invoke(portNum) ?? Task.CompletedTask;
+
+    [RelayCommand]
+    private void ShowPortTraffic(int portNum) => ShowTrafficForPort?.Invoke(portNum);
 
     public NodeStateViewModel(NodeRuntime runtime, PortManager? ports = null)
     {
@@ -156,6 +196,63 @@ public sealed partial class NodeStateViewModel : ObservableObject
     /// <summary>"N / M up" for the ports heading.</summary>
     public string PortsSummary => $"{PortsUp} / {PortsTotal} up";
 
+    // ------------------------------------------------------------------ strip
+
+    /// <summary>The live sessions, oldest first.</summary>
+    public ObservableCollection<SessionLine> Strips { get; } = [];
+
+    [ObservableProperty] private string _sessionsText = SessionStrip.NoStations;
+
+    /// <summary>Mail waiting to be forwarded, for the chip. Set by the window.</summary>
+    [ObservableProperty] private int _pendingMail;
+
+    [ObservableProperty] private string _portsChip = "";
+    [ObservableProperty] private bool _portsChipWarning;
+    [ObservableProperty] private string _sessionsChip = "";
+    [ObservableProperty] private string _mailChip = "";
+
+    partial void OnPendingMailChanged(int value) => MailChip = StatusChips.Forwards(value).Text;
+
+    /// <summary>
+    /// Rebuilds the strip and its durations. Called on the window's one second
+    /// tick, because a duration that only changed when a frame arrived would be
+    /// wrong most of the time.
+    /// </summary>
+    public void TickSessions(DateTimeOffset now)
+    {
+        var lines = SessionStrip.Build(_runtime.Users, PortIdFor, now);
+
+        string text = SessionStrip.Summary(lines.Count);
+
+        if (Strips.Count == lines.Count && Strips.SequenceEqual(lines))
+        {
+            if (SessionsText != text) SessionsText = text;
+            return;
+        }
+
+        Strips.Clear();
+        foreach (var line in lines) Strips.Add(line);
+
+        SessionsText = text;
+    }
+
+    private string PortIdFor(int portNum) =>
+        _config.Ports.FirstOrDefault(p => p.PortNum == portNum)?.Id ?? $"port {portNum}";
+
+    private void ApplyChips()
+    {
+        var ports = StatusChips.Ports(PortsUp, PortsTotal);
+
+        if (PortsChip != ports.Text)
+        {
+            PortsChip = ports.Text;
+            PortsChipWarning = ports.IsWarning;
+        }
+
+        SessionsChip = StatusChips.Sessions(_runtime.Users.Count).Text;
+        MailChip = StatusChips.Forwards(PendingMail).Text;
+    }
+
     /// <summary>True when the parsed configuration has warnings to show.</summary>
     public bool HasWarnings => WarningCount > 0;
 
@@ -221,6 +318,9 @@ public sealed partial class NodeStateViewModel : ObservableObject
 
         ApplyPortRows(BuildPortRows());
         ApplyApps();
+        ApplyChips();
+        OnPropertyChanged(nameof(SessionsChip));
+        OnPropertyChanged(nameof(MailChip));
         Reconcile(Nodes, _runtime.RoutingTable.Nodes
             .OrderByDescending(n => n.Quality)
             .ThenBy(n => n.Callsign, StringComparer.OrdinalIgnoreCase)
@@ -284,10 +384,25 @@ public sealed partial class NodeStateViewModel : ObservableObject
                     .ToList());
 
         return _runtime.Ports
-            .Select(p => PortRow.From(
-                p,
-                stationsByPort.TryGetValue(p.PortNum, out var stations) ? stations : [],
-                now))
+            .Select(p =>
+            {
+                var config = _config.Ports.FirstOrDefault(c => c.PortNum == p.PortNum);
+                bool canRestart = RestartPortAsync is not null && config is not null;
+
+                return PortRow.From(
+                    p,
+                    stationsByPort.TryGetValue(p.PortNum, out var stations) ? stations : [],
+                    now)
+                with
+                {
+                    Diagnostics = DiagnosticsProvider?.Invoke(p.PortNum),
+                    IsDetailsOpen = _detailsOpen.Contains(p.PortNum),
+                    CanRestart = canRestart,
+                    RestartHint = canRestart
+                        ? "Close and reopen this port. A station on it is dropped for a moment."
+                        : "The node is not running, or this port has no configuration to restart.",
+                };
+            })
             .ToList();
     }
 
@@ -300,7 +415,8 @@ public sealed partial class NodeStateViewModel : ObservableObject
     {
         string signature = string.Join('\u001F', rows.Select(r =>
             $"{r.PortNum}|{r.Id}|{r.State}|{r.StatusMessage}|{r.Quality}|"
-            + $"{r.FramesTx}|{r.FramesRx}|{r.FramesBad}|{r.IsTransmitting}|{r.IsReceiving}|{r.StationLine}"));
+            + $"{r.FramesTx}|{r.FramesRx}|{r.FramesBad}|{r.IsTransmitting}|{r.IsReceiving}|{r.StationLine}|"
+            + $"{r.IsDetailsOpen}|{r.CanRestart}|{string.Join('~', r.Diagnostics?.Lines.Select(l => $"{l.Label}={l.Value}") ?? [])}"));
 
         if (signature == _portsSignature) return;
 
@@ -347,6 +463,7 @@ public sealed partial class NodeStateViewModel : ObservableObject
         foreach (var diagnostic in config.AllDiagnostics)
             Warnings.Add(DiagnosticRow.From(diagnostic));
 
+        _config = config;
         _applications = config.Applications.OrderBy(a => a.ApplNum).ToList();
         ApplyApps();
 
@@ -519,6 +636,21 @@ public sealed record PortRow(
     /// <summary>The connected stations, on one wrapping line under the port.</summary>
     public string StationLine =>
         Stations.Count == 0 ? "" : "\u21B3 " + string.Join(", ", Stations);
+
+    /// <summary>What the details panel shows, or null when the window has none.</summary>
+    public PortDiagnostics? Diagnostics { get; init; }
+
+    public bool HasDiagnostics => Diagnostics is not null;
+
+    public string SummaryText => Diagnostics?.Summary ?? StatusMessage;
+
+    /// <summary>Open because the sysop opened it; kept across refreshes.</summary>
+    public bool IsDetailsOpen { get; init; }
+
+    /// <summary>False when there is nothing to restart, with the reason on hover.</summary>
+    public bool CanRestart { get; init; }
+
+    public string RestartHint { get; init; } = "";
 }
 
 public sealed record NodeRow(string Callsign, string Alias, int Quality, int RouteCount)

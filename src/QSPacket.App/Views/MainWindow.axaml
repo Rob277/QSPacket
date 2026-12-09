@@ -2,6 +2,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:QSPacket.App.ViewModels"
         xmlns:conv="using:QSPacket.App.Converters"
+        xmlns:node="using:QSPacket.Core.Node"
+        xmlns:sessions="using:QSPacket.Core.Sessions"
         xmlns:dg="clr-namespace:Avalonia.Controls;assembly=Avalonia.Controls.DataGrid"
         x:Class="QSPacket.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
@@ -117,7 +119,24 @@
                            FontSize="11.5"
                            VerticalAlignment="Center" />
 
+                <!-- chips: the three facts a sysop checks across the room,
+                     then the lifecycle word the window sets itself -->
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14">
+                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                        <Ellipse Width="6" Height="6"
+                                 Fill="{DynamicResource WarnBrush}"
+                                 IsVisible="{Binding State.PortsChipWarning}"
+                                 VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding State.PortsChip}"
+                                   Foreground="{DynamicResource MutedBrush}"
+                                   FontSize="11.5" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding State.SessionsChip}"
+                               Foreground="{DynamicResource MutedBrush}"
+                               FontSize="11.5" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding State.MailChip}"
+                               Foreground="{DynamicResource MutedBrush}"
+                               FontSize="11.5" VerticalAlignment="Center" />
                     <TextBlock Text="{Binding StatusMessage}"
                                Foreground="{DynamicResource AccentBrush}"
                                FontSize="11.5"
@@ -308,6 +327,57 @@
                                                            FontFamily="Cascadia Mono,Consolas,monospace"
                                                            TextWrapping="Wrap"
                                                            Margin="15,1,0,0" />
+
+                                                <!-- port actions: details, the traffic for this
+                                                     port alone, and a restart that asks first -->
+                                                <StackPanel Orientation="Horizontal" Spacing="5" Margin="15,3,0,0">
+                                                    <Button Content="Details"
+                                                            FontSize="10" Padding="7,1"
+                                                            Classes="tab"
+                                                            Command="{Binding $parent[ItemsControl].DataContext.State.TogglePortDetailsCommand}"
+                                                            CommandParameter="{Binding PortNum}"
+                                                            ToolTip.Tip="Show what this port is linked to, when it last worked, and its last error" />
+                                                    <Button Content="Traffic"
+                                                            FontSize="10" Padding="7,1"
+                                                            Classes="tab"
+                                                            Command="{Binding $parent[ItemsControl].DataContext.State.ShowPortTrafficCommand}"
+                                                            CommandParameter="{Binding PortNum}"
+                                                            ToolTip.Tip="Open the traffic monitor filtered to this port" />
+                                                    <Button Content="Restart"
+                                                            FontSize="10" Padding="7,1"
+                                                            Classes="tab"
+                                                            IsEnabled="{Binding CanRestart}"
+                                                            ToolTip.Tip="{Binding RestartHint}"
+                                                            Command="{Binding $parent[ItemsControl].DataContext.State.RestartPortCommand}"
+                                                            CommandParameter="{Binding PortNum}" />
+                                                </StackPanel>
+
+                                                <!-- details: the panel a sysop opens on a port
+                                                     that is down, rather than guessing -->
+                                                <Border IsVisible="{Binding IsDetailsOpen}"
+                                                        Margin="15,3,0,0" Padding="7,4"
+                                                        Background="{DynamicResource InsetBrush}"
+                                                        BorderBrush="{DynamicResource BorderBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="3">
+                                                    <ItemsControl ItemsSource="{Binding Diagnostics.Lines}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="node:PortDiagnosticLine">
+                                                                <Grid ColumnDefinitions="74,*" Margin="0,0,0,1">
+                                                                    <TextBlock Grid.Column="0"
+                                                                               Text="{Binding Label}"
+                                                                               Foreground="{DynamicResource MutedBrush}"
+                                                                               FontSize="10.5" />
+                                                                    <TextBlock Grid.Column="1"
+                                                                               Text="{Binding Value}"
+                                                                               Foreground="{DynamicResource TextBrush}"
+                                                                               FontSize="10.5"
+                                                                               TextWrapping="Wrap" />
+                                                                </Grid>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </Border>
                                             </StackPanel>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
@@ -593,6 +663,36 @@
                          last changed, marks itself while open, and swaps the table
                          underneath. The strip stays visible, because a tab strip
                          that moves as you use it is worse than a fixed grid. -->
+                    <!-- who is on, in one line above the tables: a session
+                         belongs next to the tiles, not under a table -->
+                    <Border DockPanel.Dock="Top"
+                            Margin="8,8,8,0" Padding="8,5"
+                            Background="{DynamicResource InsetBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="1">
+                        <StackPanel Spacing="2">
+                            <TextBlock Classes="sectionHeading" Text="SESSIONS" />
+                            <TextBlock Text="{Binding State.SessionsText}"
+                                       Foreground="{DynamicResource MutedBrush}"
+                                       FontSize="11" TextWrapping="Wrap" />
+                            <ItemsControl ItemsSource="{Binding State.Strips}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="sessions:SessionLine">
+                                        <TextBlock Text="{Binding Text}"
+                                                   Foreground="{DynamicResource TextBrush}"
+                                                   FontSize="11"
+                                                   Margin="0,0,14,0" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
                     <Grid DockPanel.Dock="Top" Margin="8,8,8,4"
                           ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto,Auto,Auto"
                           ColumnSpacing="6" RowSpacing="6">

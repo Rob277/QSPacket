@@ -66,6 +66,12 @@ The same tab imports an existing node. A `bpq32.cfg` from another BPQ node is re
 
 The **Dashboard** bar at the bottom of the right column answers "is the node all right?" in one place. It shows ports up out of total, stations connected, nodes and routes known, mail held and waiting, the frame rate over the last minute in and out, the Winlink and HF gateway states, and the count of faults. Under it are the faults themselves - an error note from the banner, or an error the config carried - and the recent activity list, newest first, taken from what the node did since it started. The list holds 200 rows and can show all of them, only warnings and worse, or errors only. It refreshes once a second; a silent port reads "idle" rather than a lifetime total.
 
+The **Sessions** strip above the tables names each connected station: call, application, port, and how long it has been on. It reads "No stations connected." rather than showing an empty box, and the duration ticks once a second.
+
+Each port in the PORTS card has three small actions. **Details** opens a panel with the state, the reason it is down, when it last sent and received, its rate over the last minute, the link it uses (KISS TCP or serial, AXUDP, Dire Wolf on a soundcard), the audio device, the PTT method, bad frames, and the last error that named the port. A value the node does not know reads as "not known" or "never"; it is never guessed. **Traffic** opens the traffic monitor narrowed to that port. **Restart** closes and reopens the port after a confirmation that says a station on it will be dropped for a moment; it is disabled, with the reason on hover, when the node is not running.
+
+The status bar carries three chips: the port state ("12 ports up" or "2 of 12 down", with a warning dot), the session count, and mail waiting to be forwarded. A silent node reads as words rather than zeros.
+
 The main window shows a note for a condition that stays true and needs a decision: the last run did not stop cleanly, the node has no callsign, there are no ports, a listener answers on an address other than loopback, or the assistant's model file is missing. Errors come first. **Show warnings** opens the Warnings table and **Dismiss** hides that note, on this run and the next; a new condition still shows itself.
 
 1. **Station** — callsign, alias, locator

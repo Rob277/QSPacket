@@ -144,6 +144,10 @@ public partial class MainWindow : Window
     {
         if (DataContext is not MainWindowViewModel vm) return;
 
+        // A restart drops the link, so it asks first. The dialog owns the yes.
+        vm.ConfirmRestartAsync = (id, message) =>
+            ConfirmDialog.ShowAsync(this, $"Restart {id}?", message, "Restart");
+
         // Both traces follow their newest row. Watching the collections rather
         // than a display string means nothing has to be rebuilt to notice.
         vm.Monitor.Lines.CollectionChanged += (_, _) => ScrollMonitorToEnd();

@@ -64,6 +64,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         // where the detail behind a fault is written down.
         Dashboard = new DashboardViewModel(() => SelectTable("5"));
 
+        // The port rows can act on a port. The window supplies the confirm
+        // dialog and the restart itself, so this class never reaches for one.
+        State.RestartPortAsync = RestartPortAsync;
+        State.ShowTrafficForPort = ShowTrafficForPort;
+        State.DiagnosticsProvider = PortDiagnosticsFor;
+
         // Slot 1 is the console and is never dropped, so the tab strip always
         // holds a live connection to the node itself.
         var consoleTab = new TerminalTabViewModel(1, "Console", isConsole: true) { IsConnected = true };
@@ -103,6 +109,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
     /// <summary>The reading behind the traffic rate: the last minute of counters.</summary>
     private readonly TrafficRate _traffic = new();
+
+    /// <summary>One rate sampler per port, for the details panel. Filled once a second.</summary>
+    private readonly Dictionary<int, TrafficRate> _portRates = [];
+
+    /// <summary>
+    /// Set by the window: asks the sysop before a port drops its link. Null in a
+    /// test, which then restarts without asking, as the question is the window's.
+    /// </summary>
+    public Func<string, string, Task<bool>>? ConfirmRestartAsync { get; set; }
 
     /// <summary>Port id for the monitor; the number stands in when unconfigured.</summary>
     private string PortIdFor(int portNum) =>
@@ -1462,6 +1477,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     {
         _traffic.Sample(DateTime.UtcNow, State.TotalFramesRx, State.TotalFramesTx);
 
+        // Per-port rates and the session durations ride on the same tick: both
+        // are readings of now, and neither belongs on a faster timer.
+        SamplePortRates();
+        State.PendingMail = Mailbox?.Store?.PendingForward.Count ?? 0;
+        State.TickSessions(DateTimeOffset.Now);
+
         // Faults are built first, because the tile counts the rows on screen.
         var faults = new List<ActivityRow>();
 
@@ -1515,6 +1536,85 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             .ToList();
 
         Dashboard.Refresh(snapshot, activity, faults, down);
+    }
+
+    /// <summary>Takes one frame reading per port for the details panel's rates.</summary>
+    private void SamplePortRates()
+    {
+        DateTime now = DateTime.UtcNow;
+
+        foreach (var port in _runtime.Ports)
+        {
+            if (!_portRates.TryGetValue(port.PortNum, out var rate))
+            {
+                rate = new TrafficRate();
+                _portRates[port.PortNum] = rate;
+            }
+
+            rate.Sample(now, port.FramesRx, port.FramesTx);
+        }
+    }
+
+    /// <summary>
+    /// Everything the details panel can say about one port, or null when the
+    /// node does not know the port. Built in Core so the words are tested there.
+    /// </summary>
+    private PortDiagnostics? PortDiagnosticsFor(int portNum)
+    {
+        var status = _runtime.FindPort(portNum);
+        if (status is null) return null;
+
+        var config = Config.Ports.FirstOrDefault(p => p.PortNum == portNum);
+        _portRates.TryGetValue(portNum, out var rate);
+
+        return PortDiagnostics.Build(
+            status,
+            config,
+            _host?.Events.Snapshot() ?? [],
+            rate?.FramesOutPerMinute ?? 0,
+            rate?.FramesInPerMinute ?? 0);
+    }
+
+    /// <summary>
+    /// Closes and reopens one port. The reopen is the same call the node makes
+    /// when it starts, so a restarted port is not a second kind of port.
+    /// </summary>
+    private async Task RestartPortAsync(int portNum)
+    {
+        if (Ports is not { } ports) return;
+
+        var config = Config.Ports.FirstOrDefault(p => p.PortNum == portNum);
+        if (config is null) return;
+
+        string id = config.Id.Length > 0 ? config.Id : $"port {portNum}";
+
+        bool confirmed = ConfirmRestartAsync is null
+            || await ConfirmRestartAsync(
+                id,
+                $"{id} will close and reopen. A station using it is dropped for a moment; the other ports keep running.");
+
+        if (!confirmed) return;
+
+        try
+        {
+            AppendLine(ConsoleLineKind.Info, $"Restarting {id}: closing the link.");
+            await ports.ClosePortAsync(portNum);
+            await ports.OpenPortAsync(config);
+            AppendLine(ConsoleLineKind.Info, $"{id} restarted.");
+        }
+        catch (Exception ex)
+        {
+            AppendLine(ConsoleLineKind.Warning, $"{id} did not restart: {ex.Message}");
+        }
+
+        State.Refresh();
+    }
+
+    /// <summary>Opens the traffic monitor narrowed to one port, when a port row asks.</summary>
+    private void ShowTrafficForPort(int portNum)
+    {
+        Monitor.PortFilter = portNum.ToString(CultureInfo.InvariantCulture);
+        SelectTable("6");
     }
 
     private static TimeSpan ParseClock(string text) =>
