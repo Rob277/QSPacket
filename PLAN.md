@@ -7,10 +7,10 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `f28f9d0`.
-- **Tests:** 1016 Core, 273 App, all passing.
-- **Next chunk:** finish 13 (the view), then 14. Milestone M4.
-- **State:** M1, M2, M3 done; M4 chunk 13 half done: arithmetic and tests in, view to do.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `ec5bf18`.
+- **Tests:** 1016 Core, 282 App, all passing.
+- **Next chunk:** 14 (ports and sessions). Milestone M4.
+- **State:** M1, M2 and M3 done; M4: chunk 13 done, chunk 14 next.
 
 To resume in a new session:
 
@@ -77,6 +77,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | 10 | Setup search by label, directive or tab; Network split into five sections; Basic/Advanced tick; effective network values shown | `e1ef329` |
 | 11 | Inline Setup checks (call, locator, port collisions, Dire Wolf, missing port/community), PTT confirm, pre-save summary of changes and restarts | `3eae4b9` |
 | 12 | Four start presets; bpq32.cfg import with a diff and the unusable lines; config notes banner with a dismiss store | `f28f9d0` |
+| 13 | Dashboard: rolling-minute rates, tiles, fault list, capped activity list with a filter; bar in the tile column | `6045e7d`, `ec5bf18` |
 
 ---
 
@@ -168,28 +169,27 @@ Three settings show in Setup but never reach the file: `SysopPassword`, `Connect
 
 ## M4 — Visibility
 
-### Chunk 13. Dashboard and activity [L] — IN PROGRESS
+### Chunk 13. Dashboard and activity [L] — done
 
-Done in this pass: `src/QSPacket.Core/Node/Dashboard.cs` (rolling one-minute frame
-rate, activity rows with severity filter and 200-row cap, and the tile sentences)
-with 13 tests in `tests/QSPacket.Core.Tests/DashboardTests.cs`. Committed on its own.
+What is in, and where it lives:
 
-Still to do, and the design note that saves the reading time:
-
-- **The app has no tab strip.** The six tiles plus the Traffic-monitor bar at
-  `MainWindow.axaml` lines ~590-680 replaced it: a `Button Classes="statTile"` sets
-  `SelectedTableIndex`, and a `dg:DataGrid` panel below shows for its index. So a
-  "dashboard tab" is a **seventh tile or a second full-width bar at grid row 3** (add
-  a row to `RowDefinitions="Auto,Auto,Auto"`), with its panel at index 7. Keep that
-  shape; do not add a TabControl.
-- `DashboardViewModel` with observable text properties filled from a
-  `DashboardSnapshot`, a 1 s `DispatcherTimer` in the App layer, the faults list
-  (error ConfigNotes plus error rows from the Warnings table), and the activity list
-  fed from `RuntimeEventLog` (map its entries into `ActivityEntry`).
-- Buttons: "Show warnings" selects table 5. Keep the existing tile style.
-- A dashboard tab: ports up/total, sessions, nodes and routes, mail held and pending,
-  traffic rate, RMS and ARDOP state, unresolved faults.
-- The health feed (chunk 3) shown as a recent-activity list.
+- `src/QSPacket.Core/Node/Dashboard.cs` — rolling one-minute frame rate (scaled from
+  the sample span, reset when a counter goes backwards), activity rows newest first
+  with the severity filter and the 200-row cap, the tile sentences, `FaultsWord`, and
+  13 tests in `tests/QSPacket.Core.Tests/DashboardTests.cs`.
+- `DashboardViewModel` plus a 1 s `DispatcherTimer` in `MainWindow.axaml.cs`, which
+  `RefreshDashboard()` fills from `State`, `Sessions`, `Mailbox`, `RmsStatus` and
+  `HfState`; stopped in the existing `Closed` handler.
+- The view is a fourth bar in the tile column (`statTile`, index 7) with its panel:
+  eight tiles, a "Down:" warn line, FAULTS, and RECENT ACTIVITY with the filter. The
+  app has no tab strip, so keep that shape and do not add a TabControl.
+- Seen on screen (default theme, 1214x818): the Dashboard bar sits under Traffic
+  monitor in the tile column and the console keeps its full height. The panel itself
+  was not opened; check the eight tiles wrap well, and that a long FAULTS list does not
+  squeeze RECENT ACTIVITY to nothing at `RowDefinitions="Auto,*,Auto,*"`.
+- Runtime `ERROR` events are in the activity list only, not the FAULTS list, to avoid
+  saying the same thing twice. Activity times sort by `HH:mm:ss`, so an event from
+  before midnight can sort above one after it.
 
 ### Chunk 14. Ports and sessions [M]
 - A sessions strip: call, application, port, duration.
