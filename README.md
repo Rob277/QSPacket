@@ -82,6 +82,8 @@ The console says where typing goes: "Typing to the local console" or "Typing to 
 
 Each session tab shows its own state: an underline in the state colour and the state in the tab's name and tooltip, so colour is not the only clue (connecting, connected, ended, failed). The `x` on a station tab closes it; a live session asks first, because the other station sees the link drop. A session tab also carries one line above its output naming the remote call, the application that answered, the port and the state.
 
+The View menu can hide the left or the right panel, or both at once with **Focus the console**, and the console takes the room that is freed. Drag a splitter to a width you like and it is remembered on the next start, in `shell.json` beside the configuration; a remembered width is kept inside sensible limits, so an edited or half-written file cannot make the window unusable. **Ctrl+K** opens the palette: every screen (the tables, the dashboard, the traffic monitor, Setup, the mailbox) and every node command the node itself lists in `HELP`, with a sentence on each. Type to narrow it, Up and Down to move, Enter to run, Escape to close. A command that needs an argument, such as `C <call>`, only puts its prefix in the command box: running half a command would ask the node a question nobody meant. **Text size** in the same menu steps between 80 and 160 percent and is remembered; it scales the whole window, so the tables, the tiles and the labels all grow together.
+
 1. **Station** — callsign, alias, locator
 2. **Ports** — add a port and choose the connection type:
    - **Serial** — KISS TNC on a serial port

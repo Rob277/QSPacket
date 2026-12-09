@@ -1,0 +1,201 @@
+using QSPacket.App.ViewModels;
+using QSPacket.Core.Shell;
+using Xunit;
+
+namespace QSPacket.App.Tests;
+
+/// <summary>
+/// The window's arrangement and the palette, from the view model's side. The
+/// limits and the matching rule are covered in Core; these check the wiring a
+/// window would use.
+/// </summary>
+public class ShellViewTests
+{
+    private static string TempConfigPath() =>
+        Path.Combine(Path.GetTempPath(), Path.GetRandomFileName(), "qspacket.cfg");
+
+    private static MainWindowViewModel Window(out string configPath)
+    {
+        configPath = TempConfigPath();
+        Directory.CreateDirectory(Path.GetDirectoryName(configPath)!);
+
+        return new MainWindowViewModel { ConfigPath = configPath };
+    }
+
+    [Fact]
+    public void BothPanelsShowAtFirst()
+    {
+        MainWindowViewModel vm = Window(out _);
+
+        Assert.True(vm.IsLeftPanelVisible);
+        Assert.True(vm.IsRightPanelVisible);
+        Assert.NotEqual(0, vm.LeftColumnWidth.Value);
+    }
+
+    [Fact]
+    public void HidingAPanelTakesItsColumnToNothing()
+    {
+        MainWindowViewModel vm = Window(out _);
+
+        vm.ToggleLeftPanelCommand.Execute(null);
+
+        Assert.False(vm.IsLeftPanelVisible);
+        Assert.Equal(0, vm.LeftColumnWidth.Value);
+        Assert.Equal(0, vm.LeftSplitterWidth.Value);
+        Assert.Equal("Show the left panel", vm.LeftPanelMenuText);
+    }
+
+    [Fact]
+    public void FocusModeHidesBothAndComesBack()
+    {
+        MainWindowViewModel vm = Window(out _);
+
+        vm.ToggleFocusConsoleCommand.Execute(null);
+
+        Assert.False(vm.IsLeftPanelVisible);
+        Assert.False(vm.IsRightPanelVisible);
+
+        vm.ToggleFocusConsoleCommand.Execute(null);
+
+        // The sysop's own choices survive the trip, so focus mode is not a reset.
+        Assert.True(vm.IsLeftPanelVisible);
+        Assert.True(vm.IsRightPanelVisible);
+    }
+
+    [Fact]
+    public void TheTextSizeStepsAndStopsAtTheEnds()
+    {
+        MainWindowViewModel vm = Window(out _);
+
+        Assert.Equal(1.0, vm.UiScale);
+        Assert.Equal("Text size: 100%", vm.TextScaleLabel);
+
+        vm.ZoomInCommand.Execute(null);
+        Assert.Equal(1.1, vm.UiScale);
+        Assert.Equal("Text size: 110%", vm.TextScaleLabel);
+
+        vm.ZoomOutCommand.Execute(null);
+        Assert.Equal(1.0, vm.UiScale);
+
+        for (int i = 0; i < 20; i++) vm.ZoomInCommand.Execute(null);
+        Assert.Equal(1.6, vm.UiScale);
+
+        vm.ZoomResetCommand.Execute(null);
+        Assert.Equal(1.0, vm.UiScale);
+    }
+
+    [Fact]
+    public void ADraggedWidthIsClampedAndRemembered()
+    {
+        MainWindowViewModel vm = Window(out string configPath);
+        vm.LoadShell();
+
+        vm.RecordPanelWidths(5000, 100);
+
+        Assert.Equal(ShellLimits.MaxLeftWidth, vm.LeftColumnWidth.Value);
+        Assert.Equal(ShellLimits.MinRightWidth, vm.RightColumnWidth.Value);
+
+        ShellState saved = ShellStore.Load(ShellStore.PathFor(configPath));
+
+        Assert.Equal(ShellLimits.MaxLeftWidth, saved.LeftWidth);
+        Assert.Equal(ShellLimits.MinRightWidth, saved.RightWidth);
+    }
+
+    [Fact]
+    public void ASavedLayoutIsRestored()
+    {
+        MainWindowViewModel vm = Window(out string configPath);
+
+        ShellStore.Save(ShellStore.PathFor(configPath), new ShellState
+        {
+            LeftCollapsed = true,
+            RightWidth = 420,
+            TextScalePercent = 120,
+        });
+
+        vm.LoadShell();
+
+        Assert.False(vm.IsLeftPanelVisible);
+        Assert.True(vm.IsRightPanelVisible);
+        Assert.Equal(420, vm.RightColumnWidth.Value);
+        Assert.Equal(1.2, vm.UiScale);
+    }
+
+    [Fact]
+    public void ThePaletteOpensWithTheWholeCatalogue()
+    {
+        MainWindowViewModel vm = Window(out _);
+
+        vm.OpenPaletteCommand.Execute(null);
+
+        Assert.True(vm.IsPaletteOpen);
+        Assert.Equal(CommandPalette.Catalogue.Count, vm.PaletteItems.Count);
+        Assert.NotNull(vm.PaletteSelection);
+    }
+
+    [Fact]
+    public void TypingNarrowsThePalette()
+    {
+        MainWindowViewModel vm = Window(out _);
+        vm.OpenPaletteCommand.Execute(null);
+
+        vm.PaletteQuery = "port";
+
+        Assert.Equal("PORTS", vm.PaletteItems[0].Title);
+        Assert.Equal(vm.PaletteItems[0], vm.PaletteSelection);
+    }
+
+    [Fact]
+    public void TheArrowKeysStopAtTheEnds()
+    {
+        MainWindowViewModel vm = Window(out _);
+        vm.OpenPaletteCommand.Execute(null);
+        vm.PaletteQuery = "table";
+
+        vm.MovePaletteSelection(-5);
+        Assert.Equal(vm.PaletteItems[0], vm.PaletteSelection);
+
+        vm.MovePaletteSelection(500);
+        Assert.Equal(vm.PaletteItems[^1], vm.PaletteSelection);
+    }
+
+    /// <summary>Half a command in the box is a question, not an action.</summary>
+    [Fact]
+    public async Task ACommandThatNeedsAnAnswerOnlyFillsTheBox()
+    {
+        MainWindowViewModel vm = Window(out _);
+        vm.OpenPaletteCommand.Execute(null);
+        vm.PaletteQuery = "connect";
+
+        await vm.RunPaletteItemAsync(vm.PaletteItems[0]);
+
+        Assert.Equal("C ", vm.CommandInput);
+        Assert.False(vm.IsPaletteOpen);
+    }
+
+    [Fact]
+    public async Task AScreenEntryOpensItsTable()
+    {
+        MainWindowViewModel vm = Window(out _);
+        vm.OpenPaletteCommand.Execute(null);
+        vm.PaletteQuery = "dashboard";
+
+        await vm.RunPaletteItemAsync(vm.PaletteItems[0]);
+
+        Assert.Equal(7, vm.SelectedTableIndex);
+        Assert.False(vm.IsPaletteOpen);
+    }
+
+    [Fact]
+    public void ClosingThePaletteClearsTheSearch()
+    {
+        MainWindowViewModel vm = Window(out _);
+        vm.OpenPaletteCommand.Execute(null);
+        vm.PaletteQuery = "nodes";
+
+        vm.ClosePaletteCommand.Execute(null);
+
+        Assert.False(vm.IsPaletteOpen);
+        Assert.Equal("", vm.PaletteQuery);
+    }
+}

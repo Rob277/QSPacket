@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
@@ -151,6 +152,8 @@ public partial class MainWindow : Window
     private void HookMonitor()
     {
         if (DataContext is not MainWindowViewModel vm) return;
+
+        HookShell(vm);
 
         // A restart drops the link, so it asks first. The dialog owns the yes.
         vm.ConfirmRestartAsync = (id, message) =>
@@ -471,6 +474,110 @@ public partial class MainWindow : Window
     }
 
     private MainWindowViewModel? ViewModel => DataContext as MainWindowViewModel;
+
+    // ------------------------------------------------------------ the shell
+
+    /// <summary>The view model whose layout is already applied. The data context can
+    /// be set twice, and a second subscription would save the layout twice.</summary>
+    private MainWindowViewModel? _shellHooked;
+
+    /// <summary>
+    /// Applies the saved layout once, then after any panel or text-size change.
+    /// The column widths are set here rather than bound, because a splitter drag
+    /// writes the width itself and a binding would fight the drag.
+    /// </summary>
+    private void HookShell(MainWindowViewModel vm)
+    {
+        if (ReferenceEquals(_shellHooked, vm)) return;
+
+        _shellHooked = vm;
+
+        vm.LoadShell();
+        ApplyShellLayout(vm);
+
+        vm.PropertyChanged += (_, e) =>
+        {
+            switch (e.PropertyName)
+            {
+                case nameof(MainWindowViewModel.IsLeftPanelVisible):
+                case nameof(MainWindowViewModel.IsRightPanelVisible):
+                    ApplyShellLayout(vm);
+                    break;
+
+                case nameof(MainWindowViewModel.IsPaletteOpen):
+                    if (vm.IsPaletteOpen) FocusPaletteBox();
+                    break;
+            }
+        };
+    }
+
+    // The body grid's columns, by position: a ColumnDefinition is not a control,
+    // so the markup compiler gives it no field of its own.
+    private ColumnDefinition LeftColumn => Body.ColumnDefinitions[0];
+
+    private ColumnDefinition LeftSplitterColumn => Body.ColumnDefinitions[1];
+
+    private ColumnDefinition RightSplitterColumn => Body.ColumnDefinitions[3];
+
+    private ColumnDefinition RightColumn => Body.ColumnDefinitions[4];
+
+    private void ApplyShellLayout(MainWindowViewModel vm)
+    {
+        LeftColumn.Width = new GridLength(vm.IsLeftPanelVisible ? vm.Layout.LeftWidth : 0);
+        LeftSplitterColumn.Width = new GridLength(vm.IsLeftPanelVisible ? 4 : 0);
+        RightColumn.Width = new GridLength(vm.IsRightPanelVisible ? vm.Layout.RightWidth : 0);
+        RightSplitterColumn.Width = new GridLength(vm.IsRightPanelVisible ? 4 : 0);
+    }
+
+    /// <summary>
+    /// A drag is recorded when it settles. Saving on every pixel would rewrite
+    /// the file a hundred times for one gesture.
+    /// </summary>
+    private void OnPanelSplitterDragCompleted(object? sender, VectorEventArgs e)
+    {
+        if (ViewModel is not { } vm) return;
+
+        vm.RecordPanelWidths(LeftColumn.ActualWidth, RightColumn.ActualWidth);
+        ApplyShellLayout(vm);
+    }
+
+    private void FocusPaletteBox() =>
+        Dispatcher.UIThread.Post(() => PaletteBox.Focus(), DispatcherPriority.Input);
+
+    private async void OnPaletteKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (ViewModel is not { } vm) return;
+
+        switch (e.Key)
+        {
+            case Key.Escape:
+                vm.ClosePaletteCommand.Execute(null);
+                e.Handled = true;
+                break;
+
+            case Key.Enter:
+                await vm.RunPaletteItemAsync(vm.PaletteSelection);
+                e.Handled = true;
+                break;
+
+            case Key.Down:
+                vm.MovePaletteSelection(1);
+                e.Handled = true;
+                break;
+
+            case Key.Up:
+                vm.MovePaletteSelection(-1);
+                e.Handled = true;
+                break;
+        }
+    }
+
+    private async void OnPaletteDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (ViewModel is not { } vm) return;
+
+        await vm.RunPaletteItemAsync(vm.PaletteSelection);
+    }
 
     // ------------------------------------------------------------- keyboard
 

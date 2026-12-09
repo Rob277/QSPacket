@@ -1,0 +1,142 @@
+namespace QSPacket.Core.Shell;
+
+/// <summary>What a palette entry does when it is chosen.</summary>
+public enum PaletteKind
+{
+    /// <summary>Opens a screen: a table, Setup, the mailbox.</summary>
+    Screen,
+
+    /// <summary>A node command that needs nothing more.</summary>
+    Command,
+
+    /// <summary>A node command that needs an answer: typing it alone would be half a command.</summary>
+    Answer,
+}
+
+/// <summary>
+/// One entry in the command palette.
+/// <para>
+/// A screen carries a key the window understands (<c>table:3</c>, <c>setup</c>).
+/// A command carries the text the console would send. An answer carries the
+/// prefix only, so choosing it fills the command box and stops: running
+/// <c>C</c> with no call sign would be a question the node cannot answer.
+/// </para>
+/// </summary>
+public sealed record PaletteItem(string Title, string Detail, PaletteKind Kind, string Key = "")
+{
+    public static PaletteItem Screen(string title, string detail, string key) =>
+        new(title, detail, PaletteKind.Screen, key);
+
+    public static PaletteItem Command(string title, string detail, string text) =>
+        new(title, detail, PaletteKind.Command, text);
+
+    public static PaletteItem Answer(string title, string detail, string prefix) =>
+        new(title, detail, PaletteKind.Answer, prefix);
+}
+
+/// <summary>
+/// The screens and node commands the palette offers, and the rule that decides
+/// which of them match what the sysop has typed.
+/// <para>
+/// The command list is the node's own help list, not a second one invented
+/// here, so a command that the node does not answer to cannot be offered.
+/// </para>
+/// </summary>
+public static class CommandPalette
+{
+    /// <summary>About twenty entries is a glance; more is a search problem.</summary>
+    public const int MaxResults = 40;
+
+    public static IReadOnlyList<PaletteItem> Catalogue { get; } = Build();
+
+    private static List<PaletteItem> Build() =>
+    [
+        PaletteItem.Screen("Console", "Type a node command", "console"),
+        PaletteItem.Screen("Dashboard", "Ports, stations, mail, traffic and faults in one place", "table:7"),
+        PaletteItem.Screen("Traffic monitor", "Live trace of every frame on every port", "table:6"),
+        PaletteItem.Screen("Nodes table", "Stations this node can reach", "table:0"),
+        PaletteItem.Screen("Routes table", "Routes learned by NET/ROM", "table:1"),
+        PaletteItem.Screen("Links table", "Stations connected now", "table:2"),
+        PaletteItem.Screen("Heard table", "Stations heard, with signal and age", "table:3"),
+        PaletteItem.Screen("Users table", "Callers using the node", "table:4"),
+        PaletteItem.Screen("Warnings table", "Configuration and runtime warnings", "table:5"),
+        PaletteItem.Screen("Setup", "Change the configuration", "setup"),
+        PaletteItem.Screen("Mailbox", "Read, write and kill messages", "mailbox"),
+
+        PaletteItem.Command("INFO", "Node information", "I"),
+        PaletteItem.Command("NODES", "List NET/ROM nodes", "N"),
+        PaletteItem.Command("ROUTES", "List routes", "R"),
+        PaletteItem.Command("PORTS", "List ports", "P"),
+        PaletteItem.Command("MHEARD", "Stations recently heard", "MH"),
+        PaletteItem.Command("LINKS", "Connected links", "L"),
+        PaletteItem.Command("USERS", "Stations using the node", "U"),
+        PaletteItem.Command("STATUS", "Node status", "S"),
+        PaletteItem.Command("BBS", "Open the BBS, if one is configured", "B"),
+        PaletteItem.Command("CHAT", "Join the chat room, if one is configured", "CHAT"),
+        PaletteItem.Command("CMSTEST", "Test the Winlink CMS login without sending mail", "CMSTEST"),
+        PaletteItem.Command("PASSWORD", "Identify as sysop", "PASSWORD"),
+        PaletteItem.Command("CONFIRM", "Confirm the assistant's action", "CONFIRM"),
+        PaletteItem.Command("FWDLIST", "List forwarding peers", "FWDLIST"),
+
+        PaletteItem.Answer("CONNECT…", "Connect to another station: C <call>", "C "),
+        PaletteItem.Answer("LOOKUP…", "Licence class and location: LOOKUP <call>", "LOOKUP "),
+        PaletteItem.Answer("LICCHECK…", "Whether a call may use a port: LICCHECK <call> <port>", "LICCHECK "),
+        PaletteItem.Answer("FWD…", "Forward pending mail to a peer: FWD <call>", "FWD "),
+        PaletteItem.Answer("HFCALL…", "Winlink exchange over ARDOP: HFCALL <call>", "HFCALL "),
+        PaletteItem.Answer("ASK…", "Plain-English assistant: ASK <text>", "ASK "),
+        PaletteItem.Answer("MHEARD…", "Stations heard on one port: MH <port>", "MH "),
+    ];
+
+    /// <summary>
+    /// The entries that match <paramref name="query"/>, best first.
+    /// <para>
+    /// A title that starts with the text comes before one that merely contains
+    /// it, and the detail is searched last: a sysop typing <c>port</c> means the
+    /// PORTS command, not every sentence with the word in it.
+    /// </para>
+    /// </summary>
+    public static IReadOnlyList<PaletteItem> Filter(string? query, IReadOnlyList<PaletteItem>? items = null)
+    {
+        items ??= Catalogue;
+
+        string text = (query ?? string.Empty).Trim();
+
+        if (text.Length == 0)
+            return items.Take(MaxResults).ToList();
+
+        var ranked = new List<(PaletteItem Item, int Rank, int Order)>();
+
+        for (int i = 0; i < items.Count; i++)
+        {
+            PaletteItem item = items[i];
+
+            int rank = Rank(item, text);
+            if (rank < 0) continue;
+
+            ranked.Add((item, rank, i));
+        }
+
+        return ranked
+            .OrderBy(r => r.Rank)
+            .ThenBy(r => r.Order)
+            .Take(MaxResults)
+            .Select(r => r.Item)
+            .ToList();
+    }
+
+    private static int Rank(PaletteItem item, string text)
+    {
+        if (item.Title.StartsWith(text, StringComparison.OrdinalIgnoreCase)) return 0;
+
+        if (item.Key.StartsWith(text, StringComparison.OrdinalIgnoreCase)) return 1;
+
+        // A word inside the title, so "table" finds "Nodes table".
+        if (item.Title.Contains(text, StringComparison.OrdinalIgnoreCase)) return 2;
+
+        if (item.Key.Contains(text, StringComparison.OrdinalIgnoreCase)) return 3;
+
+        if (item.Detail.Contains(text, StringComparison.OrdinalIgnoreCase)) return 4;
+
+        return -1;
+    }
+}

@@ -1,0 +1,131 @@
+using System.Text.Json;
+
+namespace QSPacket.Core.Shell;
+
+/// <summary>
+/// How the window is arranged, as the sysop left it.
+/// <para>
+/// Kept beside the configuration rather than inside it: a panel width or a text
+/// size describes the screen on this machine, and a config copied to another
+/// shack should not arrive with someone else's idea of a roomy console.
+/// </para>
+/// </summary>
+public sealed class ShellState
+{
+    public bool LeftCollapsed { get; set; }
+
+    public bool RightCollapsed { get; set; }
+
+    public double LeftWidth { get; set; } = ShellLimits.DefaultLeftWidth;
+
+    public double RightWidth { get; set; } = ShellLimits.DefaultRightWidth;
+
+    /// <summary>Percent of the normal size: 100 is as shipped.</summary>
+    public int TextScalePercent { get; set; } = 100;
+
+    public ShellState Copy() => new()
+    {
+        LeftCollapsed = LeftCollapsed,
+        RightCollapsed = RightCollapsed,
+        LeftWidth = LeftWidth,
+        RightWidth = RightWidth,
+        TextScalePercent = TextScalePercent,
+    };
+}
+
+/// <summary>
+/// The sizes a saved layout is allowed to ask for.
+/// <para>
+/// A hand-edited or half-written file must not be able to open the window with
+/// a panel wider than the screen or a text size nobody can undo from the menu,
+/// so every value from disk goes through here before it is used.
+/// </para>
+/// </summary>
+public static class ShellLimits
+{
+    public const double DefaultLeftWidth = 260;
+    public const double DefaultRightWidth = 340;
+
+    public const double MinLeftWidth = 180;
+    public const double MaxLeftWidth = 520;
+
+    public const double MinRightWidth = 240;
+    public const double MaxRightWidth = 600;
+
+    public const int MinScale = 80;
+    public const int MaxScale = 160;
+    public const int ScaleStep = 10;
+
+    public static double ClampLeftWidth(double width) => ClampWidth(width, MinLeftWidth, MaxLeftWidth);
+
+    public static double ClampRightWidth(double width) => ClampWidth(width, MinRightWidth, MaxRightWidth);
+
+    /// <summary>A width that is not a number falls back to the shipped one.</summary>
+    public static double ClampWidth(double width, double min, double max) =>
+        double.IsNaN(width) || double.IsInfinity(width)
+            ? min
+            : Math.Clamp(width, min, max);
+
+    /// <summary>Steps snap to 10 percent, so Smaller and Larger always meet again.</summary>
+    public static int ClampScale(int percent)
+    {
+        if (percent == 0) return 100;
+
+        int clamped = Math.Clamp(percent, MinScale, MaxScale);
+
+        return (int)(Math.Round(clamped / (double)ScaleStep, MidpointRounding.AwayFromZero) * ScaleStep);
+    }
+
+    /// <summary>The state with every value brought inside the limits.</summary>
+    public static ShellState Normalise(ShellState? state)
+    {
+        state ??= new ShellState();
+
+        return new ShellState
+        {
+            LeftCollapsed = state.LeftCollapsed,
+            RightCollapsed = state.RightCollapsed,
+            LeftWidth = ClampLeftWidth(state.LeftWidth),
+            RightWidth = ClampRightWidth(state.RightWidth),
+            TextScalePercent = ClampScale(state.TextScalePercent),
+        };
+    }
+}
+
+/// <summary>The saved layout, in <c>shell.json</c> beside the configuration.</summary>
+public static class ShellStore
+{
+    public const string FileName = "shell.json";
+
+    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+
+    public static string PathFor(string configPath) =>
+        Path.Combine(Path.GetDirectoryName(configPath) ?? ".", FileName);
+
+    /// <summary>
+    /// The saved layout, inside the limits. A file that cannot be read is not
+    /// allowed to stop the window opening: the shipped layout is always usable.
+    /// </summary>
+    public static ShellState Load(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return new ShellState();
+
+            return ShellLimits.Normalise(
+                JsonSerializer.Deserialize<ShellState>(File.ReadAllText(path)));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return new ShellState();
+        }
+    }
+
+    public static void Save(string path, ShellState state)
+    {
+        string? folder = Path.GetDirectoryName(path);
+        if (folder is not null) Directory.CreateDirectory(folder);
+
+        File.WriteAllText(path, JsonSerializer.Serialize(ShellLimits.Normalise(state), Json));
+    }
+}

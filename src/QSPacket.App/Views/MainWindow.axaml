@@ -4,6 +4,7 @@
         xmlns:conv="using:QSPacket.App.Converters"
         xmlns:node="using:QSPacket.Core.Node"
         xmlns:sessions="using:QSPacket.Core.Sessions"
+        xmlns:shell="using:QSPacket.Core.Shell"
         xmlns:dg="clr-namespace:Avalonia.Controls;assembly=Avalonia.Controls.DataGrid"
         x:Class="QSPacket.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
@@ -38,6 +39,7 @@
         <KeyBinding Gesture="Ctrl+Tab" Command="{Binding NextTabCommand}" />
         <KeyBinding Gesture="Ctrl+Shift+Tab" Command="{Binding PreviousTabCommand}" />
         <KeyBinding Gesture="Ctrl+L" Command="{Binding ClearConsoleCommand}" />
+        <KeyBinding Gesture="Ctrl+K" Command="{Binding OpenPaletteCommand}" />
         <KeyBinding Gesture="Alt+D1" Command="{Binding SelectSlotCommand}" CommandParameter="1" />
         <KeyBinding Gesture="Alt+D2" Command="{Binding SelectSlotCommand}" CommandParameter="2" />
         <KeyBinding Gesture="Alt+D3" Command="{Binding SelectSlotCommand}" CommandParameter="3" />
@@ -49,6 +51,14 @@
         <KeyBinding Gesture="Alt+D9" Command="{Binding SelectSlotCommand}" CommandParameter="9" />
     </Window.KeyBindings>
 
+    <!--  The palette is drawn over the window, so the content and the overlay
+          share one grid and the overlay needs no second window.  -->
+    <Grid>
+
+    <!--  The text size scales the whole content, not one font at a time:
+          every label here carries its own size, so a scale applied anywhere
+          else would leave some of them behind.  -->
+    <LayoutTransformControl LayoutTransform="{Binding UiTransform}">
     <DockPanel LastChildFill="True">
 
         <!--   menu -->
@@ -80,6 +90,23 @@
                           ToolTip.Tip="Read, write and kill messages in the mailbox" />
                 <Separator />
                 <MenuItem Header="_Clear Console" Command="{Binding ClearConsoleCommand}" />
+                <Separator />
+                <!--  The menu says what the click will do, because a tick that
+                      has to be read backwards is worse than a sentence.  -->
+                <MenuItem Header="{Binding LeftPanelMenuText}" Command="{Binding ToggleLeftPanelCommand}" />
+                <MenuItem Header="{Binding RightPanelMenuText}" Command="{Binding ToggleRightPanelCommand}" />
+                <MenuItem Header="Focus the _console (hide both panels)"
+                          Command="{Binding ToggleFocusConsoleCommand}"
+                          ToolTip.Tip="Both side panels go, so the console has the whole window" />
+                <MenuItem Header="Command _palette…" Command="{Binding OpenPaletteCommand}"
+                          InputGesture="Ctrl+K"
+                          ToolTip.Tip="Every screen and every node command in one searchable list" />
+                <Separator />
+                <MenuItem Header="{Binding TextScaleLabel}">
+                    <MenuItem Header="Smaller" Command="{Binding ZoomOutCommand}" />
+                    <MenuItem Header="Larger" Command="{Binding ZoomInCommand}" />
+                    <MenuItem Header="Reset" Command="{Binding ZoomResetCommand}" />
+                </MenuItem>
             </MenuItem>
 
             <MenuItem Header="_Help">
@@ -244,10 +271,22 @@
         </Border>
 
         <!--   body -->
-        <Grid ColumnDefinitions="260,4,*,4,340" Margin="8">
+        <!--  The side columns are sized from the saved layout: a sysop who
+              drags a splitter or hides a panel gets it back next time.  -->
+        <Grid Margin="8" x:Name="Body">
+            <Grid.ColumnDefinitions>
+                <!--  Widths are set from the code-behind: a splitter drag writes
+                      a width itself, so a binding here would fight the drag.  -->
+                <ColumnDefinition Width="260" />
+                <ColumnDefinition Width="4" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="4" />
+                <ColumnDefinition Width="340" />
+            </Grid.ColumnDefinitions>
 
             <!--   left: dashboard -->
-            <Border Grid.Column="0" Classes="panel">
+            <Border Grid.Column="0" Classes="panel"
+                    IsVisible="{Binding IsLeftPanelVisible}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="10">
                     <StackPanel Spacing="10">
 
@@ -493,7 +532,10 @@
                 </ScrollViewer>
             </Border>
 
-            <GridSplitter Grid.Column="1" Background="Transparent" />
+            <GridSplitter Grid.Column="1" Background="Transparent"
+                          x:Name="LeftSplitter"
+                          IsVisible="{Binding IsLeftPanelVisible}"
+                          DragCompleted="OnPanelSplitterDragCompleted" />
 
             <!--   console: the local command line, plus a tab per station -->
             <Border Grid.Column="2" Classes="panel">
@@ -797,13 +839,17 @@
                 </DockPanel>
             </Border>
 
-            <GridSplitter Grid.Column="3" Background="Transparent" />
+            <GridSplitter Grid.Column="3" Background="Transparent"
+                          x:Name="RightSplitter"
+                          IsVisible="{Binding IsRightPanelVisible}"
+                          DragCompleted="OnPanelSplitterDragCompleted" />
 
             <!--   right: live tables.
                    The six tiles are both the summary and the way in: each shows
                    its count and when something last happened there, and clicking
                    one opens the matching table underneath. -->
-            <Border Grid.Column="4" Classes="panel">
+            <Border Grid.Column="4" Classes="panel"
+                    IsVisible="{Binding IsRightPanelVisible}">
                 <DockPanel>
                     <!-- Each tile is a tab: it shows its count and when that table
                          last changed, marks itself while open, and swaps the table
@@ -1580,4 +1626,59 @@
             </Border>
         </Grid>
     </DockPanel>
+    </LayoutTransformControl>
+
+    <!--  Ctrl+K. A plain panel over the window rather than a separate
+          window: the sysop keeps the console in sight while choosing.  -->
+    <Border IsVisible="{Binding IsPaletteOpen}"
+            HorizontalAlignment="Center" VerticalAlignment="Top"
+            Margin="0,70,0,0" Width="540"
+            Background="{DynamicResource PanelBrush}"
+            BorderBrush="{DynamicResource AccentBrush}"
+            BorderThickness="1"
+            Padding="10">
+        <StackPanel Spacing="6">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBox x:Name="PaletteBox"
+                         AutomationProperties.Name="Search screens and commands"
+                         Watermark="A screen or a node command"
+                         Text="{Binding PaletteQuery, Mode=TwoWay}"
+                         KeyDown="OnPaletteKeyDown" />
+                <Button Grid.Column="1" Content="Close" Margin="6,0,0,0"
+                        Command="{Binding ClosePaletteCommand}" />
+            </Grid>
+
+            <ListBox x:Name="PaletteList"
+                     ItemsSource="{Binding PaletteItems}"
+                     SelectedItem="{Binding PaletteSelection, Mode=TwoWay}"
+                     MaxHeight="320"
+                     DoubleTapped="OnPaletteDoubleTapped">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="shell:PaletteItem">
+                        <Grid ColumnDefinitions="130,*" ColumnSpacing="8">
+                            <TextBlock Text="{Binding Title}"
+                                       Foreground="{DynamicResource TextBrush}"
+                                       FontSize="12" FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="1" Text="{Binding Detail}"
+                                       Foreground="{DynamicResource MutedBrush}"
+                                       FontSize="11.5"
+                                       TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="{Binding PaletteStatus}"
+                           Foreground="{DynamicResource MutedBrush}"
+                           FontSize="11" />
+                <TextBlock Grid.Column="1"
+                           Text="Enter runs · Esc closes"
+                           Foreground="{DynamicResource GhostBrush}"
+                           FontSize="11" />
+            </Grid>
+        </StackPanel>
+    </Border>
+    </Grid>
 </Window>
