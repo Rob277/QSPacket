@@ -7,10 +7,10 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `67bab78`.
-- **Tests:** 1184 Core, 378 App, all passing.
-- **Next chunk:** 22 (forwarding controls). Milestone M6.
-- **State:** M1-M5 done; M6: chunk 21 done.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `87390e6`.
+- **Tests:** 1225 Core, 387 App, all passing.
+- **Next chunk:** 23 (mail search and housekeeping). Milestone M6.
+- **State:** M1-M5 done; M6: chunks 21 and 22 done.
 
 To resume in a new session:
 
@@ -88,6 +88,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | 19 | Collapsible panels, remembered and clamped widths in `shell.json`, Ctrl+K palette over screens and HELP commands, text scale | `66346c3` |
 | 20 | Log viewer with severity, category, search and follow; port stats and trace in the diagnostics file; change-driven notices | `64da62f` |
 | 21 | Forwarding window: per-peer queue, next attempt, why it waits, retry state, counts, transcript | `67bab78` |
+| 22 | Bounded backoff and a try limit with held mail, one session per peer, Forward now/Retry/Hold/Release/Priority, per-peer schedule editor | `87390e6` |
 
 ---
 
@@ -257,7 +258,7 @@ What is in, and where it lives:
 - A queue per peer: pending, next attempt, retry state, last error, why a message waits,
   sent and received counts, a transcript.
 
-### Chunk 22. Forwarding controls [M]
+### Chunk 22. Forwarding controls [M] — done
 - Forward now, retry, hold, priority.
 - Bounded backoff, a maximum retry count, one session per peer at a time.
 - Per-peer schedule and window editor.
@@ -344,6 +345,17 @@ TNC, modem or network loss; persistence after a restart.
 ---
 
 ## Noted during the work, for a later look
+
+- The FORWARD line gained parts (`FORWARD=GB7ABC,PERSONAL,2,INTERVAL=20,RETRY=7,WINDOW=22-6`).
+  A LinBPQ line with extra trailing parts may now read differently. Check a real bpq32.cfg
+  import against the widened parser when there is one to test with. (Chunk 22.)
+- The forwarding schedule editor writes the config at once; the running node applies it on
+  the next configuration reload, and a console line says so. Do not assume it is live.
+  (Chunk 22.)
+- Forwarding state lives in yet another file, `forward-state.json`, beside the config. See the
+  chunk 19 note about folding these small files together. (Chunk 22.)
+- No real forward ran: there is no radio and no peer here. The decision path is covered by
+  tests, the loop's use of it is not exercised end to end. (Chunk 22.)
 
 - The forwarding view's attempt and sent/received counts are read back from the retained
   runtime log (200 events), so they roll off on a busy node. A real counter per peer would
