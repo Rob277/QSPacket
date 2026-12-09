@@ -7,10 +7,10 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `6ddb081`.
-- **Tests:** 1375 Core, 431 App, all passing.
-- **Next chunk:** 29 (web status page). Milestone M7.
-- **State:** M1-M6 done; M7: chunks 26, 27 and 28 done.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `29f97bc`.
+- **Tests:** 1393 Core, 431 App, all passing.
+- **Next chunk:** 30 (split MainWindowViewModel). Milestone M8.
+- **State:** M1-M7 done. M8 starts at chunk 30.
 
 To resume in a new session:
 
@@ -54,6 +54,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | [x] | M4 Visibility | 13–16 done |
 | [x] | M5 Console and shell | 17–20 done |
 | [x] | M6 Mail and users | 21–25 done |
+| [x] | M7 Bigger views | 26–29 done |
 | [ ] | M4 Visibility | 13–16 |
 | [ ] | M5 Console and shell | 17–20 |
 | [ ] | M6 Mail and forwarding | 21–25 |
@@ -96,6 +97,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | 26 | NET/ROM topology: local node, neighbours with their port, routes with next hop, quality, hops, INP3 or broadcast, expiry; filters and a change history | `2fb7bae` |
 | 27 | Map: Maidenhead plot with distance and bearing, labels and scale, kind filters, APRS positions kept for a day | `349da2e` |
 | 28 | Daily statistics in `stats.json` with `STATSRETENTION`, atomic and tolerant; messages and forwards counted where they happen; Statistics window | `6ddb081` |
+| 29 | Web status page, off by default, loopback only, token required beyond it, escaped counts only, GET and HEAD only | `29f97bc` |
 | 27 | Map: node and placed stations on a labelled grid, distance and bearing, kind filter, no-locator list; APRS positions now kept from gated packets | `349da2e` |
 
 ---
@@ -297,7 +299,7 @@ What is in, and where it lives:
 - A small bounded file, with a retention setting: frames per port per day, unique stations,
   connects and refusals, message volume, forwarding success, uptime.
 
-### Chunk 29. Web status page [L]
+### Chunk 29. Web status page [L] — done
 - A read-only page with ports, MHeard and mail counts, off by default and loopback only
   unless the sysop says otherwise.
 
@@ -353,6 +355,12 @@ TNC, modem or network loss; persistence after a restart.
 ---
 
 ## Noted during the work, for a later look
+
+- The web status page has no Setup fields, and it is not in the Setup search or the Ctrl+K
+  palette; a sysop must edit `WEBPORT`, `WEBBIND` and `WEBTOKEN` in the file. Add them to
+  Setup > Network under Internet services. (Chunk 29.)
+- The page was never seen in a browser; the tests fetch it over loopback and assert the bytes.
+  Open it once at `http://127.0.0.1:<port>/` before calling it done. (Chunk 29.)
 
 - A refused (empty-subject) message is counted as not left; there is no separate read path to
   test against, so the "a read does not count" case is covered by the untouched BBS tests.
