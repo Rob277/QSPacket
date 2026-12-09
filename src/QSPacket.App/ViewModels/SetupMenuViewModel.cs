@@ -999,6 +999,348 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         }
     }
 
+    // ------------------------------------------------------------ first run
+
+    /// <summary>The starting points, in the order a new sysop should read them.</summary>
+    public IReadOnlyList<StartPreset> StartPresets => StartPreset.All;
+
+    /// <summary>The starting point chosen in the list, if any.</summary>
+    [ObservableProperty] private StartPreset? _selectedPreset;
+
+    /// <summary>What the last starting point did, or why it did nothing.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPresetMessage))]
+    private string _presetMessage = "";
+
+    public bool HasPresetMessage => PresetMessage.Length > 0;
+
+    /// <summary>What the last import did, or why it did nothing.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasImportMessage))]
+    private string _importMessage = "";
+
+    public bool HasImportMessage => ImportMessage.Length > 0;
+
+    /// <summary>
+    /// Applications to write on the next save, or null to leave the saved ones
+    /// alone. Setup has no Application editor of its own, so a starting point or
+    /// an imported file carries its applications here until Apply writes them.
+    /// </summary>
+    private List<ApplicationConfig>? _pendingApplications;
+
+    /// <summary>
+    /// Puts a starting point into the fields on screen. The preview goes through
+    /// the same confirmation as a save, so the ports and applications that will
+    /// replace the current ones are seen first, and nothing is written until the
+    /// ordinary Apply.
+    /// </summary>
+    [RelayCommand]
+    private async Task ApplyPresetAsync()
+    {
+        if (SelectedPreset is not { } preset)
+        {
+            PresetMessage = "Choose a starting point in the list first.";
+            return;
+        }
+
+        // The applications are named after the node's own call, so a preset
+        // before a callsign would make a node that nothing can reach.
+        if (preset.NeedsCallsign && NodeCall.Trim().Length == 0)
+        {
+            PresetMessage = "Type your node callsign on the Station tab first. " +
+                "This starting point names the applications after it: the BBS is your call with -1.";
+            return;
+        }
+
+        var parser = new ConfigParser();
+        string before;
+        QspacketConfig preview;
+
+        try
+        {
+            preview = PreviewConfig();
+            before = parser.Serialize(preview);
+            preset.Apply(preview);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            PresetMessage = $"The settings on screen could not be read: {ex.Message}";
+            return;
+        }
+
+        string summary = ConfigDiff.Describe(before, parser.Serialize(preview));
+
+        string message = "This starting point replaces the ports and the applications:\n\n"
+            + (summary.Length > 0 ? summary : "Nothing on screen would change.")
+            + "\n\nNothing is saved until you press Apply.";
+
+        if (ConfirmAsync is not null &&
+            !await ConfirmAsync(new ConfirmRequest
+            {
+                Title = preset.Name,
+                Message = message,
+                ConfirmLabel = "Use it",
+            }))
+        {
+            PresetMessage = "Starting point cancelled. Nothing was changed.";
+            return;
+        }
+
+        LoadFrom(preview);
+        PresetMessage = $"\"{preset.Name}\" is on screen. Press Apply to save it.";
+    }
+
+    /// <summary>The result of reading a file as a configuration, before it is used.</summary>
+    public sealed record ImportPreview(bool Usable, string Message, QspacketConfig? Config);
+
+    /// <summary>
+    /// Reads a bpq32.cfg with the same parser the node uses at load and says
+    /// what would change. A file that names no port, no application and no node
+    /// callsign is refused: it is not a node configuration, and replacing a
+    /// working one with it would take the node off the air.
+    /// </summary>
+    public ImportPreview PreviewImport(string name, string text)
+    {
+        var parser = new ConfigParser();
+        QspacketConfig parsed;
+
+        try
+        {
+            parsed = parser.Parse(text);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return new ImportPreview(false,
+                $"{name} could not be read as a configuration: {ex.Message}", null);
+        }
+
+        if (parsed.Ports.Count == 0 && parsed.Applications.Count == 0 &&
+            parsed.NodeCall.Trim().Length == 0)
+        {
+            return new ImportPreview(false,
+                $"{name} does not look like a bpq32.cfg: it names no port, no application " +
+                "and no node callsign. Nothing was changed.", null);
+        }
+
+        string before;
+
+        try
+        {
+            before = File.Exists(ConfigPath) ? File.ReadAllText(ConfigPath) : "";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            before = "";
+        }
+
+        string summary = ConfigDiff.Describe(before, parser.Serialize(parsed));
+
+        string message = $"{name} describes {parsed.Ports.Count} port(s) and " +
+            $"{parsed.Applications.Count} application(s).\n\n"
+            + (summary.Length > 0 ? summary : "The file would not change.")
+            + DescribeImportProblems(parsed)
+            + "\n\nA copy of the old file is kept beside it.";
+
+        return new ImportPreview(true, message, parsed);
+    }
+
+    /// <summary>The lines of an imported file that the parser could not use.</summary>
+    private static string DescribeImportProblems(QspacketConfig parsed)
+    {
+        var problems = parsed.Diagnostics
+            .Where(d => d.Severity != DiagnosticSeverity.Info)
+            .ToList();
+
+        if (problems.Count == 0) return "";
+
+        var sb = new System.Text.StringBuilder();
+        sb.Append("\n\nLines this program could not use, or that look wrong:");
+
+        foreach (var problem in problems.Take(6))
+            sb.Append("\n  ").Append(problem);
+
+        if (problems.Count > 6) sb.Append($"\n  and {problems.Count - 6} more");
+
+        return sb.ToString();
+    }
+
+    [RelayCommand]
+    private async Task ImportConfigAsync()
+    {
+        if (RequestPathAsync is null) return;
+
+        string? path = await RequestPathAsync(new PickerRequest
+        {
+            Title = "Choose a bpq32.cfg or a qspacket.cfg",
+            Placeholder = "bpq32.cfg",
+            TypeName = "Node configuration",
+            Patterns = ["*.cfg", "*.txt"],
+        });
+
+        if (path is null) return;
+
+        string text;
+
+        try
+        {
+            text = await File.ReadAllTextAsync(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ImportMessage = $"That file could not be read: {ex.Message}";
+            return;
+        }
+
+        ImportMessage = await ImportConfigAsync(Path.GetFileName(path), text);
+    }
+
+    /// <summary>
+    /// Replaces the saved configuration with an imported file, after the preview
+    /// is confirmed. The old file is kept as a backup, as for any save.
+    /// </summary>
+    public async Task<string> ImportConfigAsync(string name, string text)
+    {
+        ImportPreview preview = PreviewImport(name, text);
+
+        if (!preview.Usable || preview.Config is null) return preview.Message;
+
+        string message = preview.Message +
+            "\n\nThis replaces the saved file. Unsaved edits in this window are discarded.";
+
+        if (ConfirmAsync is not null &&
+            !await ConfirmAsync(new ConfirmRequest
+            {
+                Title = $"Import {name}?",
+                Message = message,
+                ConfirmLabel = "Replace and reload",
+            }))
+        {
+            return "Import cancelled. Nothing was changed.";
+        }
+
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(ConfigPath) ?? ".");
+
+            if (File.Exists(ConfigPath)) ConfigBackups.CopyBeforeSave(ConfigPath);
+
+            await File.WriteAllTextAsync(ConfigPath, new ConfigParser().Serialize(preview.Config));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return $"The configuration could not be written: {ex.Message}";
+        }
+
+        await _main.ReloadConfigAsync();
+        LoadFrom(_main.Config);
+
+        return $"Imported {preview.Config.Ports.Count} port(s) and " +
+            $"{preview.Config.Applications.Count} application(s) from {name}. " +
+            "The node reloaded and these tabs show the new file.";
+    }
+
+    /// <summary>
+    /// Puts a configuration into the fields on screen without saving it: the
+    /// reverse of <see cref="ApplyToConfig"/>. A starting point or an imported
+    /// file is shown before it is written, so Cancel still changes nothing.
+    /// </summary>
+    public void LoadFrom(QspacketConfig source)
+    {
+        // One refresh at the end, not one per field: a configuration has a lot
+        // of fields, and each one would otherwise re-check the whole preview.
+        _validating = true;
+
+        try
+        {
+            NodeCall = source.NodeCall;
+            NodeAlias = source.NodeAlias;
+            Locator = source.Locator;
+            MapComment = source.MapComment;
+
+            IdleTimeoutMinutes = source.IdleTimeoutMinutes;
+            SysopPassword = source.SysopPassword;
+            ConnectText = source.ConnectText;
+
+            AprsIsGate = source.AprsIsGateEnabled;
+            WinlinkRms = source.WinlinkRmsEnabled;
+            RmsAccessKey = source.RmsAccessKey;
+            CmsPassword = source.CmsPassword;
+            CmsHost = source.CmsHost;
+            CmsPort = source.CmsPort.ToString();
+            CmsPollMinutes = source.CmsPollMinutes.ToString();
+            RmsTelnetPort = source.RmsTelnetPort > 0 ? source.RmsTelnetPort.ToString() : "";
+            RmsTelnetBind = source.RmsTelnetBind;
+            RmsTelnetPassword = source.RmsTelnetPassword;
+
+            Ardop = source.ArdopEnabled;
+            ArdopCallsign = source.ArdopCallsign;
+            ArdopModem = source.ArdopModem;
+            ArdopCapture = source.ArdopCapture;
+            ArdopPlayback = source.ArdopPlayback;
+            ArdopPtt = source.ArdopPtt;
+            ArdopPttPort = source.ArdopPttPort;
+            ArdopGrid = source.ArdopGrid;
+            ArdopHost = source.ArdopHost;
+            ArdopCommandPort = source.ArdopCommandPort.ToString();
+            ArdopDataPort = source.ArdopDataPort.ToString();
+            ArdopBandwidth = source.ArdopBandwidth.ToString();
+            ArdopBusyBlock = source.ArdopBusyBlock;
+
+            DxCluster = source.DxClusterEnabled;
+            DxClusterHost = source.DxClusterHost;
+            DxClusterPort = source.DxClusterPort.ToString();
+            NodeMap = source.NodeMapEnabled;
+            Snmp = source.SnmpEnabled;
+            AxipUdp = source.AxipUdpEnabled;
+            Telnet = source.TelnetEnabled;
+            TelnetPort = source.TelnetPort > 0 ? source.TelnetPort.ToString() : "";
+            TelnetBind = source.TelnetBind;
+
+            AprsIsHost = source.AprsIsHost;
+            AprsIsPort = source.AprsIsPort.ToString();
+            AprsIsFilter = source.AprsIsFilter;
+            AprsRfPort = source.AprsRfPort > 0 ? source.AprsRfPort.ToString() : "";
+            NodeMapServer = source.NodeMapServer;
+            NodeMapPort = source.NodeMapPort.ToString();
+            NodeMapInterval = source.NodeMapIntervalMinutes.ToString();
+            SnmpPort = source.SnmpPort.ToString();
+            SnmpBind = source.SnmpBind;
+            SnmpCommunity = source.SnmpCommunity;
+            NetRomOnHf = source.NetRomOnHfEnabled;
+            Inp3 = source.Inp3Enabled;
+
+            LlmEnabled = source.LlmEnabled;
+            LlmModelPath = source.LlmModelPath;
+            DireWolfPath = source.DireWolfPath;
+
+            Ports.Clear();
+            foreach (var port in source.Ports.OrderBy(p => p.PortNum))
+                Ports.Add(PortEditRow.From(port));
+
+            SelectedPort = Ports.FirstOrDefault();
+            _pendingApplications = source.Applications
+                .Select(app => new ApplicationConfig
+                {
+                    ApplNum = app.ApplNum,
+                    Callsign = app.Callsign,
+                    Alias = app.Alias,
+                    Quality = app.Quality,
+                    AnswersOnSsid = app.AnswersOnSsid,
+                    ShowsOnMainScreen = app.ShowsOnMainScreen,
+                })
+                .ToList();
+        }
+        finally
+        {
+            _validating = false;
+        }
+
+        SelectChoiceFor(LlmModelPath);
+        RefreshValidation();
+        RefreshEffectiveValues();
+        OnPropertyChanged(nameof(LlmStatus));
+    }
+
     // ----------------------------------------------------------- validation
 
     /// <summary>What is wrong with the settings on screen, worst first.</summary>
@@ -1373,6 +1715,7 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         }
 
         ApplyToConfig(_working);
+        _pendingApplications = null;
         Theme.Save();
         await _main.SaveConfigAsync();
         await _main.ReloadConfigAsync();
@@ -1512,6 +1855,26 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         target.Ports.Clear();
         foreach (var row in Ports.OrderBy(p => p.PortNum))
             target.Ports.Add(row.ToConfig());
+
+        // A starting point or an import may name applications; an ordinary edit
+        // leaves the saved list alone, which is what null means here.
+        if (_pendingApplications is not null)
+        {
+            target.Applications.Clear();
+
+            foreach (var app in _pendingApplications)
+            {
+                target.Applications.Add(new ApplicationConfig
+                {
+                    ApplNum = app.ApplNum,
+                    Callsign = app.Callsign,
+                    Alias = app.Alias,
+                    Quality = app.Quality,
+                    AnswersOnSsid = app.AnswersOnSsid,
+                    ShowsOnMainScreen = app.ShowsOnMainScreen,
+                });
+            }
+        }
 
         // A preview is checked before it is applied, so the panel is left alone.
         if (!includeLicenses) return;

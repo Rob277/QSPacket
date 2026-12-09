@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:QSPacket.App.ViewModels"
+        xmlns:config="using:QSPacket.Core.Config"
         xmlns:conv="using:QSPacket.App.Converters"
         x:Class="QSPacket.App.Views.SetupMenuWindow"
         x:DataType="vm:SetupMenuViewModel"
@@ -150,6 +151,56 @@
                                      TextWrapping="Wrap" />
                             <TextBlock Classes="hint" Text="Blank lines are preserved." />
                         </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!--   Start: a beginning for a new node, or an existing BPQ node
+                   brought over. Both show what will change before it is saved.   -->
+            <TabItem Header="Start">
+                <ScrollViewer Padding="16">
+                    <StackPanel Spacing="14" MaxWidth="560" HorizontalAlignment="Left">
+                        <TextBlock FontSize="11.5" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource MutedBrush}"
+                                   Text="A starting point sets the ports and the applications. It never sets your callsign, your locator or a password: those are yours to choose." />
+
+                        <TextBlock Text="Starting points" FontWeight="SemiBold" FontSize="12.5" />
+
+                        <ListBox ItemsSource="{Binding StartPresets}"
+                                 SelectedItem="{Binding SelectedPreset}"
+                                 MinHeight="160" MaxHeight="240">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="config:StartPreset">
+                                    <StackPanel Spacing="2" Margin="0,3">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding Summary}" FontSize="11.5"
+                                                   TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource MutedBrush}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+
+                        <Button Content="Use this starting point"
+                                Command="{Binding ApplyPresetCommand}"
+                                MinWidth="180" HorizontalAlignment="Left" />
+                        <TextBlock Text="{Binding PresetMessage}"
+                                   IsVisible="{Binding HasPresetMessage}"
+                                   FontSize="11.5" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource MutedBrush}" />
+
+                        <Separator />
+
+                        <TextBlock Text="Import an existing BPQ node" FontWeight="SemiBold" FontSize="12.5" />
+                        <TextBlock Classes="hint" TextWrapping="Wrap"
+                                   Text="A bpq32.cfg from another node is read with the same parser this program uses at load. You see the changes first, and the old file is kept as a backup. Licence settings from the other file are not carried over." />
+                        <Button Content="Import a configuration file…"
+                                Command="{Binding ImportConfigCommand}"
+                                MinWidth="200" HorizontalAlignment="Left" />
+                        <TextBlock Text="{Binding ImportMessage}"
+                                   IsVisible="{Binding HasImportMessage}"
+                                   FontSize="11.5" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource MutedBrush}" />
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

@@ -60,6 +60,12 @@ Setup has a search box at the top. Type a label or a directive name (`TELNETPORT
 
 Setup checks the settings while they are typed and lists what is wrong at the top of the window: a call sign or locator that will not work, two listeners on one TCP or UDP port, a soundcard port whose Dire Wolf binary is not there, a telnet console with no port, SNMP with no community. The call sign and locator problems also appear under their fields. An error stops the save; a warning is shown and does not. Pressing Apply or OK then shows a summary first: the changed lines as the file names them (`NODECALL=W1XYZ-7`), and the services that restart. Cancel there leaves the running node alone. The PTT test asks before it keys the transmitter, because it puts a carrier on the air.
 
+The Start tab offers starting points for a node that answers at once: one VHF port with a BBS, the same with chat, a packet Winlink RMS with the local telnet port for Pat and Winlink Express, or a telnet console with no radio. A starting point sets the ports and the applications, named after your own call (the BBS is your call with -1). It never sets a callsign, a locator or a password, and it turns on no internet bridge except the one it names. The changes are shown before they are used, and nothing is written until you press Apply.
+
+The same tab imports an existing node. A `bpq32.cfg` from another BPQ node is read with the parser this program uses at load, and you see what would change, plus any line the parser could not use, before you accept it. The old file is kept as a backup and the imported one is written in QSPacket's own form.
+
+The main window shows a note for a condition that stays true and needs a decision: the last run did not stop cleanly, the node has no callsign, there are no ports, a listener answers on an address other than loopback, or the assistant's model file is missing. Errors come first. **Show warnings** opens the Warnings table and **Dismiss** hides that note, on this run and the next; a new condition still shows itself.
+
 1. **Station** — callsign, alias, locator
 2. **Ports** — add a port and choose the connection type:
    - **Serial** — KISS TNC on a serial port

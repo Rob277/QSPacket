@@ -74,6 +74,31 @@
             </MenuItem>
         </Menu>
 
+        <!--   A note stays until it is read: the console scrolls and the
+               Warnings table has to be opened.   -->
+        <Border DockPanel.Dock="Top"
+                IsVisible="{Binding HasNote}"
+                Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource WarnBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="12,7">
+            <Grid ColumnDefinitions="*,Auto,Auto">
+                <TextBlock Grid.Column="0"
+                           Text="{Binding NoteText}"
+                           TextWrapping="Wrap"
+                           FontSize="12"
+                           VerticalAlignment="Center" />
+                <Button Grid.Column="1" Content="Show warnings"
+                        Command="{Binding State.ShowConfigWarningsCommand}"
+                        FontSize="11" Margin="10,0,6,0"
+                        ToolTip.Tip="Open the Warnings table" />
+                <Button Grid.Column="2" Content="Dismiss"
+                        Command="{Binding DismissNoteCommand}"
+                        FontSize="11"
+                        ToolTip.Tip="Hide this note. It stays hidden on the next start." />
+            </Grid>
+        </Border>
+
         <!--   status bar -->
         <Border DockPanel.Dock="Bottom"
                 Background="{DynamicResource PanelBrush}"

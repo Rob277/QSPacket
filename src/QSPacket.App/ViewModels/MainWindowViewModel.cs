@@ -366,6 +366,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         IsRunning = true;
         StatusMessage = "Running";
         AppendLine(ConsoleLineKind.Info, "Type HELP for the command list.");
+        RefreshNotes();
     }
 
     private async Task LoadLicenseDatabaseAsync()
@@ -1436,6 +1437,56 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
         State.Refresh();
         StatusMessage = "Running";
+        RefreshNotes();
+    }
+
+    // -------------------------------------------------------------- notes
+
+    /// <summary>
+    /// The note the banner shows: the worst one that has not been dismissed.
+    /// Null when there is nothing to say, which is most of the time.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNote))]
+    [NotifyPropertyChangedFor(nameof(NoteText))]
+    private ConfigNote? _currentNote;
+
+    /// <summary>Every note still to be read, worst first. For a test or a count.</summary>
+    public IReadOnlyList<ConfigNote> Notes { get; private set; } = [];
+
+    public bool HasNote => CurrentNote is not null;
+
+    public string NoteText => CurrentNote?.Text ?? "";
+
+    /// <summary>
+    /// Re-reads the notes for the configuration now running. Called at start,
+    /// after a reload and after a dismissal; the notes are conditions, so they
+    /// are worked out again rather than remembered.
+    /// </summary>
+    public void RefreshNotes()
+    {
+        var notes = ConfigNotes.Build(Config, _safeMode, ModelFileMissing());
+        var dismissed = new ConfigNoteStore(DataDirectory).Dismissed();
+
+        Notes = notes.Where(note => !dismissed.Contains(note.Id)).ToList();
+        CurrentNote = Notes.FirstOrDefault();
+    }
+
+    /// <summary>True when the assistant is on but the model it names is not there.</summary>
+    private bool ModelFileMissing()
+    {
+        string path = Config.LlmModelPath.Trim();
+        return Config.LlmEnabled && path.Length > 0 && !File.Exists(path);
+    }
+
+    /// <summary>Hides the note on screen; the next start keeps it hidden.</summary>
+    [RelayCommand]
+    private void DismissNote()
+    {
+        if (CurrentNote is not { } note) return;
+
+        new ConfigNoteStore(DataDirectory).Dismiss(note.Id);
+        RefreshNotes();
     }
 
     /// <summary>
