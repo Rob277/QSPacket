@@ -45,6 +45,42 @@ public partial class MainWindow : Window
         }
     }
 
+    private UserDirectoryWindow? _users;
+
+    /// <summary>
+    /// The user directory edits the store the mailbox reads on the next login,
+    /// so a block saved here is a block at the door. It needs the mailbox up.
+    /// </summary>
+    private void ShowUsers(MainWindowViewModel vm)
+    {
+        if (_users is { IsVisible: true })
+        {
+            _users.Activate();
+            return;
+        }
+
+        if (vm.BbsUsers is not { } users)
+        {
+            vm.AppendLine(ConsoleLineKind.Warning,
+                "The mailbox is not running, so there is no user list to show. " +
+                "Add a BBS application, then reload the configuration.");
+            return;
+        }
+
+        try
+        {
+            _users = new UserDirectoryWindow { DataContext = new UserDirectoryViewModel(users) };
+            _users.AskBeforeBlocking();
+            _users.Closed += (_, _) => _users = null;
+            _users.Show(this);
+        }
+        catch (Exception ex)
+        {
+            _users = null;
+            vm.AppendLine(ConsoleLineKind.Error, $"Could not open the user directory: {ex.Message}");
+        }
+    }
+
     /// <summary>
     /// The forwarding window reads the live node once a second, so it is a
     /// second view of the same state and never a copy that can go stale.
@@ -740,6 +776,9 @@ public partial class MainWindow : Window
                 break;
             case "forwarding":
                 ShowForwarding(vm);
+                break;
+            case "users":
+                ShowUsers(vm);
                 break;
         }
     }

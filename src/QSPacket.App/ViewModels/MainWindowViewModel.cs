@@ -674,6 +674,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// </summary>
     public BbsStore? BbsStore => _host?.Mailbox?.Store;
 
+    /// <summary>
+    /// The running mailbox's user list, or null when no BBS is running. The
+    /// directory edits this one, because the BBS reads it on the next login:
+    /// a block saved here is a block at the door.
+    /// </summary>
+    public BbsUserStore? BbsUsers => _host?.Mailbox?.Users;
+
     /// <summary>A one-line BBS status for the UI.</summary>
     [ObservableProperty] private string _bbsState = "No BBS is configured.";
 

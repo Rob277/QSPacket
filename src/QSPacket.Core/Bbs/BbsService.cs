@@ -45,6 +45,13 @@ public sealed class BbsService
     private readonly Dictionary<string, (PasswordStep Step, int Failures)> _passwordWaits =
         new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Callers refused at the door for a block. Kept so every later line is
+    /// refused too: a blocked station must not reach a command by typing one
+    /// after the refusal.
+    /// </summary>
+    private readonly HashSet<string> _refused = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Wrong mailbox passwords allowed before the caller is put out.</summary>
     public const int MaximumPasswordAttempts = 3;
 
@@ -96,10 +103,26 @@ public sealed class BbsService
     /// </summary>
     public IEnumerable<string> Enter(UserSession user)
     {
+        // A blocked call sign is turned away before the password or the
+        // first-visit questions: a block is the sysop's decision and there is
+        // nothing a caller can type to undo it. A sysop is never blocked out.
+        var known = _users?.Find(user.Call);
+
+        if (UserDirectory.IsRefused(known, user.Role == UserRole.Sysop))
+        {
+            lock (_refused) _refused.Add(user.Call);
+
+            yield return "";
+            yield return UserDirectory.Refusal(_boardCall, known!);
+            yield break;
+        }
+
+        lock (_refused) _refused.Remove(user.Call);
+
         // A caller who set a mailbox password answers it before anything else.
         // The board holds a hash, never the password, so a copied user list
         // cannot be replayed.
-        if (_users?.Find(user.Call) is { } known && BbsPassword.IsHash(known.PasswordHash))
+        if (known is not null && BbsPassword.IsHash(known.PasswordHash))
         {
             lock (_passwordWaits) _passwordWaits[user.Call] = (PasswordStep.Login, 0);
 
@@ -127,7 +150,7 @@ public sealed class BbsService
         // address; without a home BBS, it cannot be routed onward.
         if (_users is not null)
         {
-            var record = _users.Touch(user.Call);
+            var record = _users.Touch(user.Call, _clock());
 
             if (record.Name.Length == 0)
             {
@@ -232,6 +255,18 @@ public sealed class BbsService
     public Reply Handle(string line, UserSession user)
     {
         var reply = new Reply();
+
+        // A refused caller gets the same sentence whatever is typed, and is
+        // asked to leave, so no command is reachable through a block.
+        bool refused;
+        lock (_refused) refused = _refused.Contains(user.Call);
+
+        if (refused)
+        {
+            reply.Lines.Add(UserDirectory.Refusal(_boardCall, _users?.Find(user.Call) ?? new BbsUserRecord()));
+            reply.Leave = true;
+            return reply;
+        }
 
         (PasswordStep Step, int Failures) waiting;
         bool passwordPending;
@@ -685,6 +720,36 @@ public sealed class BbsService
             return (lines, false);
         }
 
+        // The directory's rules apply here, at the one place a message is kept,
+        // so a limit cannot be dodged by another entry to the board.
+        var sender = _users?.Find(from);
+        bool isSysop = false;
+
+        if (UserDirectory.IsRefused(sender, isSysop))
+        {
+            lines.Add(UserDirectory.Refusal(_boardCall, sender!));
+            return (lines, false);
+        }
+
+        if (request.Type == B2MessageType.Private)
+        {
+            var recipient = _users?.Find(request.To);
+            int held = _store.VisibleTo(request.To)
+                .Count(m => !m.Killed && m.Type == B2MessageType.Private && m.To.Contains(request.To, StringComparer.OrdinalIgnoreCase));
+
+            if (!UserDirectory.HasRoom(recipient, held))
+            {
+                lines.Add(UserDirectory.Full(request.To, recipient!.MaxHeld));
+                return (lines, false);
+            }
+        }
+
+        if (!UserDirectory.TryCountSend(sender, _clock(), out string? refusal))
+        {
+            lines.Add(refusal!);
+            return (lines, false);
+        }
+
         var message = new BbsMessage
         {
             Type = request.Type,
@@ -696,6 +761,10 @@ public sealed class BbsService
         };
 
         await _store.StoreAsync(message, cancellationToken).ConfigureAwait(false);
+
+        // The counter belongs to the file, so a restart does not hand the caller
+        // a fresh day.
+        if (sender is not null) _users?.Save();
 
         lines.Add($"Message {message.Number} stored" +
                   (request.Type == B2MessageType.Bulletin

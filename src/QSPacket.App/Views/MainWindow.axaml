@@ -92,6 +92,8 @@
                           ToolTip.Tip="Read qspacket.log with a severity, category and text filter. The file is never changed." />
                 <MenuItem Header="Show the _forwarding queue…" Command="{Binding OpenForwardingCommand}"
                           ToolTip.Tip="The mail waiting for each peer, why it is waiting, and the node's own lines about it. Read-only." />
+                <MenuItem Header="Show the _user directory…" Command="{Binding OpenUserDirectoryCommand}"
+                          ToolTip.Tip="Who has used the mailbox: their notes, their limits, and a block that turns them away at the door." />
                 <Separator />
                 <MenuItem Header="_Clear Console" Command="{Binding ClearConsoleCommand}" />
                 <Separator />

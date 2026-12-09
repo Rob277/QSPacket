@@ -33,6 +33,38 @@ public sealed class BbsUserRecord
     public DateTimeOffset FirstSeen { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset LastSeen { get; set; } = DateTimeOffset.UtcNow;
     public int Visits { get; set; }
+
+    /// <summary>
+    /// The sysop's own note about this caller. A prompt for a name, a reminder
+    /// that a station is a club, or a reason a station was let back in. ASCII so
+    /// it survives a round trip through older tools.
+    /// </summary>
+    public string Note { get; set; } = "";
+
+    /// <summary>A blocked caller is refused at the mailbox door, not inside it.</summary>
+    public bool Blocked { get; set; }
+
+    /// <summary>Why the block is there, in the sysop's words. Shown on the record.</summary>
+    public string BlockReason { get; set; } = "";
+
+    /// <summary>
+    /// Messages this caller may send per day. 0 means no limit. The counter is
+    /// kept per day rather than as a rolling rate, because "you may send five a
+    /// day" is what a sysop says and what a caller can understand.
+    /// </summary>
+    public int MessagesPerDay { get; set; }
+
+    /// <summary>
+    /// Most private messages this caller may hold here at once. 0 means no
+    /// limit. It protects a small mailbox from one person filling it.
+    /// </summary>
+    public int MaxHeld { get; set; }
+
+    /// <summary>The UTC day the send counter belongs to, as yyyy-MM-dd.</summary>
+    public string DayKey { get; set; } = "";
+
+    /// <summary>Messages sent on <see cref="DayKey"/>.</summary>
+    public int DayCount { get; set; }
 }
 
 /// <summary>
@@ -114,20 +146,31 @@ public sealed class BbsUserStore
     }
 
     /// <summary>
+    /// Every record, in call-sign order. The directory shows the list as it is;
+    /// the records are the live ones, so a saved edit needs <see cref="Save"/>.
+    /// </summary>
+    public IReadOnlyList<BbsUserRecord> All()
+    {
+        lock (_gate) return [.. _users.Values.OrderBy(u => u.Call, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    /// <summary>
     /// Returns the record for a caller, creating it on first visit and stamping
     /// the visit. The caller decides whether the first-visit questions are due.
     /// </summary>
-    public BbsUserRecord Touch(string callsign)
+    public BbsUserRecord Touch(string callsign, DateTimeOffset? now = null)
     {
+        DateTimeOffset stamp = now ?? DateTimeOffset.UtcNow;
+
         lock (_gate)
         {
             if (!_users.TryGetValue(callsign, out var user))
             {
-                user = new BbsUserRecord { Call = callsign, FirstSeen = DateTimeOffset.UtcNow };
+                user = new BbsUserRecord { Call = callsign, FirstSeen = stamp };
                 _users[callsign] = user;
             }
 
-            user.LastSeen = DateTimeOffset.UtcNow;
+            user.LastSeen = stamp;
             user.Visits++;
             return user;
         }
