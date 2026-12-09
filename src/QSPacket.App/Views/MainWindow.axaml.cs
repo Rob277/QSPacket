@@ -359,7 +359,7 @@ public partial class MainWindow : Window
         // Both traces follow their newest row. Watching the collections rather
         // than a display string means nothing has to be rebuilt to notice.
         vm.Monitor.Lines.CollectionChanged += (_, _) => ScrollMonitorToEnd();
-        vm.Lines.CollectionChanged += (_, _) => ScrollConsoleToEnd();
+        vm.Console.Lines.CollectionChanged += (_, _) => ScrollConsoleToEnd();
 
         vm.Monitor.RequestSavePathAsync = PickMonitorSavePathAsync;
 
@@ -401,19 +401,19 @@ public partial class MainWindow : Window
         if (_consoleToolsHooked) return;
         _consoleToolsHooked = true;
 
-        vm.ResumeScrollRequested += (_, _) => ScrollConsoleToEnd();
-        vm.FindMatchRequested += (_, index) => ScrollConsoleToLine(index);
+        vm.Console.ResumeScrollRequested += (_, _) => ScrollConsoleToEnd();
+        vm.Console.FindMatchRequested += (_, index) => ScrollConsoleToLine(index);
 
         // Focus is given on the next pass: the bar has to be laid out before a
         // box inside it can take the keyboard.
-        vm.FindOpened += (_, _) => Dispatcher.UIThread.Post(() =>
+        vm.Console.FindOpened += (_, _) => Dispatcher.UIThread.Post(() =>
         {
             var box = this.FindControl<TextBox>("FindBox");
             box?.Focus();
             box?.SelectAll();
         });
 
-        vm.HistoryOpened += (_, _) => Dispatcher.UIThread.Post(() =>
+        vm.Console.HistoryOpened += (_, _) => Dispatcher.UIThread.Post(() =>
         {
             var box = this.FindControl<TextBox>("HistoryBox");
             box?.Focus();
@@ -435,13 +435,13 @@ public partial class MainWindow : Window
         {
             case Key.F:
                 e.Handled = true;
-                if (!vm.IsFindOpen) vm.ToggleFindCommand.Execute(null);
+                if (!vm.Console.IsFindOpen) vm.Console.ToggleFindCommand.Execute(null);
                 else this.FindControl<TextBox>("FindBox")?.Focus();
                 break;
 
             case Key.R:
                 e.Handled = true;
-                if (!vm.IsHistoryOpen) vm.ToggleHistorySearchCommand.Execute(null);
+                if (!vm.Console.IsHistoryOpen) vm.Console.ToggleHistorySearchCommand.Execute(null);
                 else this.FindControl<TextBox>("HistoryBox")?.Focus();
                 break;
         }
@@ -456,13 +456,13 @@ public partial class MainWindow : Window
         {
             case Key.Enter:
                 e.Handled = true;
-                if (e.KeyModifiers.HasFlag(KeyModifiers.Shift)) vm.FindPreviousCommand.Execute(null);
-                else vm.FindNextCommand.Execute(null);
+                if (e.KeyModifiers.HasFlag(KeyModifiers.Shift)) vm.Console.FindPreviousCommand.Execute(null);
+                else vm.Console.FindNextCommand.Execute(null);
                 break;
 
             case Key.Escape:
                 e.Handled = true;
-                vm.CloseFindCommand.Execute(null);
+                vm.Console.CloseFindCommand.Execute(null);
                 break;
         }
     }
@@ -476,23 +476,23 @@ public partial class MainWindow : Window
         {
             case Key.Down:
                 e.Handled = true;
-                vm.MoveHistorySelectionCommand.Execute(1);
+                vm.Console.MoveHistorySelectionCommand.Execute(1);
                 break;
 
             case Key.Up:
                 e.Handled = true;
-                vm.MoveHistorySelectionCommand.Execute(-1);
+                vm.Console.MoveHistorySelectionCommand.Execute(-1);
                 break;
 
             case Key.Enter:
                 e.Handled = true;
-                vm.ApplyHistoryEntryCommand.Execute(null);
+                vm.Console.ApplyHistoryEntryCommand.Execute(null);
                 this.FindControl<TextBox>("CommandBox")?.Focus();
                 break;
 
             case Key.Escape:
                 e.Handled = true;
-                vm.CloseHistorySearchCommand.Execute(null);
+                vm.Console.CloseHistorySearchCommand.Execute(null);
                 break;
         }
     }
@@ -1168,7 +1168,7 @@ public partial class MainWindow : Window
     /// </summary>
     public void ScrollConsoleToEnd()
     {
-        if (ViewModel?.IsConsolePaused == true) return;
+        if (ViewModel?.Console.IsConsolePaused == true) return;
 
         ScrollConsoleToLast();
     }

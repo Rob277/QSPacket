@@ -4,8 +4,13 @@ using Xunit;
 namespace QSPacket.App.Tests;
 
 /// <summary>
-/// The console's tools from the window's side: the pause count, the find count,
-/// the history search and the sentence that says where typing goes.
+/// The console's tools: the pause count, the find count, the history search and
+/// the sentence that says where typing goes.
+/// <para>
+/// The tools moved into <see cref="ConsoleViewModel"/> in chunk 30, so a test
+/// that is about the tools asks the subject directly. The assertions are the
+/// ones the window view model answered before the split.
+/// </para>
 /// </summary>
 public class ConsoleToolsViewModelTests
 {
@@ -49,80 +54,84 @@ public class ConsoleToolsViewModelTests
     public void PausingKeepsEveryLineAndCountsTheNewOnes()
     {
         var vm = Console();
+        var console = vm.Console;
         int before = vm.Lines.Count;
 
-        vm.TogglePauseCommand.Execute(null);
-        Assert.True(vm.IsConsolePaused);
-        Assert.Equal("Follow", vm.PauseButtonText);
+        console.TogglePauseCommand.Execute(null);
+        Assert.True(console.IsConsolePaused);
+        Assert.Equal("Follow", console.PauseButtonText);
 
         vm.AppendLine(ConsoleLineKind.Info, "Port 1 up");
         vm.AppendLine(ConsoleLineKind.Info, "Port 2 up");
 
         // Nothing is lost: the lines are all there, only the scroll has stopped.
         Assert.Equal(before + 2, vm.Lines.Count);
-        Assert.Equal(2, vm.PausedLineCount);
-        Assert.True(vm.HasPausedLines);
-        Assert.Equal("Paused — 2 new lines held", vm.PauseBanner);
+        Assert.Equal(2, console.PausedLineCount);
+        Assert.True(console.HasPausedLines);
+        Assert.Equal("Paused — 2 new lines held", console.PauseBanner);
 
-        vm.ResumeConsoleCommand.Execute(null);
+        console.ResumeConsoleCommand.Execute(null);
 
-        Assert.False(vm.IsConsolePaused);
-        Assert.Equal(0, vm.PausedLineCount);
-        Assert.Equal("Pause", vm.PauseButtonText);
+        Assert.False(console.IsConsolePaused);
+        Assert.Equal(0, console.PausedLineCount);
+        Assert.Equal("Pause", console.PauseButtonText);
     }
 
     [Fact]
     public void FindCountsTheLinesAndMovesThroughThem()
     {
         var vm = Console();
+        var console = vm.Console;
 
-        vm.IsFindOpen = true;
-        vm.FindText = "Port 1";
+        console.IsFindOpen = true;
+        console.FindText = "Port 1";
 
-        Assert.Equal(0, vm.FindCount);
-        Assert.Equal("No matches", vm.FindStatus);
+        Assert.Equal(0, console.FindCount);
+        Assert.Equal("No matches", console.FindStatus);
 
         vm.AppendLine(ConsoleLineKind.Info, "Port 1 is up");
         vm.AppendLine(ConsoleLineKind.Info, "Port 2 is down");
         vm.AppendLine(ConsoleLineKind.Info, "Port 1 heard W1ABC");
 
-        Assert.Equal(2, vm.FindCount);
-        Assert.Equal("1 of 2", vm.FindStatus);
+        Assert.Equal(2, console.FindCount);
+        Assert.Equal("1 of 2", console.FindStatus);
 
-        vm.FindNextCommand.Execute(null);
-        Assert.Equal("2 of 2", vm.FindStatus);
+        console.FindNextCommand.Execute(null);
+        Assert.Equal("2 of 2", console.FindStatus);
 
         // The next one wraps, so the bar never gets stuck on the last match.
-        vm.FindNextCommand.Execute(null);
-        Assert.Equal("1 of 2", vm.FindStatus);
+        console.FindNextCommand.Execute(null);
+        Assert.Equal("1 of 2", console.FindStatus);
 
-        vm.FindPreviousCommand.Execute(null);
-        Assert.Equal("2 of 2", vm.FindStatus);
+        console.FindPreviousCommand.Execute(null);
+        Assert.Equal("2 of 2", console.FindStatus);
     }
 
     [Fact]
     public void ANewLineUpdatesTheFindCountWithoutMovingTheMatch()
     {
         var vm = Console();
+        var console = vm.Console;
 
-        vm.IsFindOpen = true;
+        console.IsFindOpen = true;
         vm.AppendLine(ConsoleLineKind.Info, "Port 1 is up");
-        vm.FindText = "Port 1";
+        console.FindText = "Port 1";
 
-        Assert.Equal(1, vm.FindCount);
-        Assert.Equal(0, vm.FindIndex);
+        Assert.Equal(1, console.FindCount);
+        Assert.Equal(0, console.FindIndex);
 
         vm.AppendLine(ConsoleLineKind.Info, "Port 1 heard W1ABC");
 
-        Assert.Equal(2, vm.FindCount);
-        Assert.Equal(0, vm.FindIndex);
-        Assert.Equal("1 of 2", vm.FindStatus);
+        Assert.Equal(2, console.FindCount);
+        Assert.Equal(0, console.FindIndex);
+        Assert.Equal("1 of 2", console.FindStatus);
     }
 
     [Fact]
     public async Task TheHistorySearchFindsACommandAndPutsItInTheBox()
     {
         var vm = Console();
+        var console = vm.Console;
 
         // The history is what a sysop typed, so type it.
         foreach (string command in new[] { "HELP", "PORTS", "STATUS" })
@@ -131,26 +140,27 @@ public class ConsoleToolsViewModelTests
             await vm.SendCommandCoreAsync();
         }
 
-        vm.ToggleHistorySearchCommand.Execute(null);
-        Assert.True(vm.IsHistoryOpen);
+        console.ToggleHistorySearchCommand.Execute(null);
+        Assert.True(console.IsHistoryOpen);
 
-        vm.HistoryQuery = "port";
+        console.HistoryQuery = "port";
 
-        Assert.Single(vm.HistoryResults);
-        Assert.Equal("PORTS", vm.HistoryResults[0]);
-        Assert.Equal("PORTS", vm.SelectedHistoryEntry);
+        Assert.Single(console.HistoryResults);
+        Assert.Equal("PORTS", console.HistoryResults[0]);
+        Assert.Equal("PORTS", console.SelectedHistoryEntry);
 
         vm.CommandInput = "";
-        vm.ApplyHistoryEntryCommand.Execute(null);
+        console.ApplyHistoryEntryCommand.Execute(null);
 
         Assert.Equal("PORTS", vm.CommandInput);
-        Assert.False(vm.IsHistoryOpen);
+        Assert.False(console.IsHistoryOpen);
     }
 
     [Fact]
     public async Task AnEmptyHistoryQueryShowsTheRecentCommands()
     {
         var vm = Console();
+        var console = vm.Console;
 
         foreach (string command in new[] { "HELP", "STATUS" })
         {
@@ -158,25 +168,26 @@ public class ConsoleToolsViewModelTests
             await vm.SendCommandCoreAsync();
         }
 
-        vm.ToggleHistorySearchCommand.Execute(null);
+        console.ToggleHistorySearchCommand.Execute(null);
 
-        Assert.Equal("STATUS", vm.HistoryResults[0]);
-        Assert.Equal("HELP", vm.HistoryResults[1]);
+        Assert.Equal("STATUS", console.HistoryResults[0]);
+        Assert.Equal("HELP", console.HistoryResults[1]);
     }
 
     [Fact]
     public void TheHistorySelectionMovesAndStopsAtTheEnds()
     {
         var vm = Console();
+        var console = vm.Console;
 
-        vm.HistoryResults.Add("HELP");
-        vm.HistoryResults.Add("STATUS");
-        vm.SelectedHistoryEntry = "HELP";
+        console.HistoryResults.Add("HELP");
+        console.HistoryResults.Add("STATUS");
+        console.SelectedHistoryEntry = "HELP";
 
-        vm.MoveHistorySelectionCommand.Execute(-1);
-        Assert.Equal("HELP", vm.SelectedHistoryEntry);
+        console.MoveHistorySelectionCommand.Execute(-1);
+        Assert.Equal("HELP", console.SelectedHistoryEntry);
 
-        vm.MoveHistorySelectionCommand.Execute(1);
-        Assert.Equal("STATUS", vm.SelectedHistoryEntry);
+        console.MoveHistorySelectionCommand.Execute(1);
+        Assert.Equal("STATUS", console.SelectedHistoryEntry);
     }
 }

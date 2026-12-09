@@ -12,6 +12,7 @@ using QSPacket.App.Services;
 using QSPacket.Core.Bbs;
 using QSPacket.Core.Chat;
 using QSPacket.Core.Config;
+using QSPacket.Core.ConsoleTools;
 using QSPacket.Core.Internet;
 using QSPacket.Core.Licensing;
 using QSPacket.Core.Node;
@@ -31,8 +32,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     private readonly NodeRuntime _runtime = new();
     private readonly ConfigParser _parser = new();
     private readonly CommandProcessor _commands;
-    private readonly List<string> _history = [];
-    private int _historyIndex;
 
     /// <summary>
     /// The link layer: ports, NET/ROM routing and beacons. Null before the node
@@ -163,6 +162,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             tab.IsSelected = ReferenceEquals(tab, value);
 
         OnPropertyChanged(nameof(EntryHint));
+
+        // The tab is what decides the sentence, so it is worked out here and
+        // handed to the console that shows it.
+        UpdateTypingTarget();
         OnPropertyChanged(nameof(TypingTarget));
     }
 
@@ -241,7 +244,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     public LicenseDatabase? Licenses => _licenses;
 
     [ObservableProperty] private string _configPath = "";
-    [ObservableProperty] private string _commandInput = "";
+
+    /// <summary>
+    /// The console subject: its lines, its command box, its pause and find tools
+    /// and its typed history. Kept here as a pass-through because a dozen tests
+    /// and the command path read it through the window, and the gain from
+    /// repathing all of them is small.
+    /// </summary>
+    public string CommandInput
+    {
+        get => Console.CommandInput;
+        set => Console.CommandInput = value;
+    }
 
     /// <summary>
     /// True while the assistant is working on a line. Send is disabled for the
@@ -272,13 +286,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
     partial void OnIsAssistantBusyChanged(bool value) => SendCommandCommand.NotifyCanExecuteChanged();
 
-    /// <summary>
-    /// The whole console as text, for copying to a file. Built on demand: the
-    /// view draws <see cref="Lines"/> directly, so appending a line no longer
-    /// rebuilds a 5,000-line string.
-    /// </summary>
-    public string OutputText =>
-        string.Join(Environment.NewLine, Lines.Select(line => $"[{line.Timestamp}] {line.Text}"));
+    /// <summary>The whole console as text, for copying to a file.</summary>
+    public string OutputText => Console.OutputText;
     [ObservableProperty] private string _statusMessage = "Ready";
 
     /// <summary>Selected real node-table tab, shared with the desktop view.</summary>
@@ -296,10 +305,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
     [ObservableProperty] private bool _isFirstRun;
 
+    /// <summary>The console subject, and a pass-through for its lines.</summary>
+    public ConsoleViewModel Console { get; } = new();
+
+    public ObservableCollection<ConsoleLine> Lines => Console.Lines;
+
+    /// <summary>The sentence above the command box, owned by the console.</summary>
+    public string TypingTarget => Console.TypingTarget;
+
     /// <summary>
-    /// Console lines, kept separately so the view can colour them by kind.
+    /// Works out where typing goes from the open tab and tells the console. The
+    /// tab is the window's business, so the sentence is computed here and shown
+    /// there.
     /// </summary>
-    public ObservableCollection<ConsoleLine> Lines { get; } = [];
+    private void UpdateTypingTarget() =>
+        Console.TypingTarget = ConsoleTargets.Describe(
+            SelectedTerminal is null or { IsConsole: true },
+            SelectedTerminal?.RemoteCall ?? "",
+            SelectedTerminal?.Title ?? "",
+            SelectedTerminal?.PortNum ?? 0);
 
     /// <summary>Raised when a modal window should be shown.</summary>
     public event EventHandler<string>? WindowRequested;
@@ -764,12 +788,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             return;
         }
 
-        string input = CommandInput.Trim();
+        string input = Console.CommandInput.Trim();
         if (input.Length == 0 || IsAssistantBusy) return;
 
-        CommandInput = "";
-        _history.Add(input);
-        _historyIndex = _history.Count;
+        Console.CommandInput = "";
+        Console.PushHistory(input);
 
         AppendLine(ConsoleLineKind.Command, $"> {input}");
 
@@ -1208,36 +1231,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     }
 
     /// <summary>Recalls a previous command, for the up/down arrow keys.</summary>
-    public void RecallHistory(int direction)
-    {
-        if (_history.Count == 0) return;
-
-        _historyIndex = Math.Clamp(_historyIndex + direction, 0, _history.Count);
-        CommandInput = _historyIndex < _history.Count ? _history[_historyIndex] : "";
-    }
+    public void RecallHistory(int direction) => Console.RecallHistory(direction);
 
     /// <summary>Completes the current input against the command list.</summary>
-    public void CompleteCommand()
-    {
-        string prefix = CommandInput.Trim().ToUpperInvariant();
-        if (prefix.Length == 0) return;
-
-        var matches = CommandProcessor.CommandNames
-            .Where(c => c.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            .ToList();
-
-        if (matches.Count == 1)
-            CommandInput = matches[0];
-        else if (matches.Count > 1)
-            AppendLine(ConsoleLineKind.Info, string.Join("  ", matches));
-    }
+    public void CompleteCommand() => Console.CompleteCommand();
 
     [RelayCommand]
-    private void ClearConsole()
-    {
-        Lines.Clear();
-        AppendLine(ConsoleLineKind.Info, "Console cleared.");
-    }
+    private void ClearConsole() => Console.ClearConsoleCommand.Execute(null);
 
     // ------------------------------------------------------------------- windows
 
@@ -2084,20 +2084,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
     public void AppendLine(ConsoleLineKind kind, string text)
     {
-        Lines.Add(new ConsoleLine(kind, text, DateTimeOffset.Now));
-
-        // Cap the console so a long-running node does not grow without bound.
-        // The view is a virtualised list, so adding a line costs one row.
-        while (Lines.Count > 5_000) Lines.RemoveAt(0);
+        Console.Append(kind, text);
 
         // The screen is not a record: it is capped and it dies with the window.
         // The same line goes to the log beside the configuration, so a sysop
         // can send the lines from before a fault.
         WriteToLog(kind, text);
-
-        // The pause and find tools count new lines here, so the console
-        // keeps every line whether or not it is following the newest.
-        NoteConsoleLine();
     }
 
     private NodeLogFile? _logFile;
