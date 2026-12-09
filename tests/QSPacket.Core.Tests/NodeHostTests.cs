@@ -399,6 +399,288 @@ public class NodeHostTests
         Assert.True(host.Ports!.IsPortRunning(1));
     }
 
+    // ------------------------------------------------------------ net services
+
+    private static int FreeTcpPort()
+    {
+        var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        probe.Start();
+        int port = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+        return port;
+    }
+
+    private static int FreeUdpPort()
+    {
+        var probe = new System.Net.Sockets.UdpClient(
+            new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0));
+        int port = ((System.Net.IPEndPoint)probe.Client.LocalEndPoint!).Port;
+        probe.Close();
+        return port;
+    }
+
+    private sealed class CapturingMapTransport : QSPacket.Core.Internet.INodeMapTransport
+    {
+        public string Description => "map.test:81";
+        public List<byte[]> Datagrams { get; } = [];
+
+        public Task SendAsync(ReadOnlyMemory<byte> datagram, CancellationToken cancellationToken)
+        {
+            lock (Datagrams) Datagrams.Add(datagram.ToArray());
+            return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>
+    /// The telnet console is a socket the host opens, so a caller reaches the
+    /// node prompt without a window. Off, it opens nothing.
+    /// </summary>
+    [Fact]
+    public async Task The_telnet_console_follows_its_switch()
+    {
+        var config = Config(InternalPort());
+        config.TelnetEnabled = true;
+        config.TelnetBind = "127.0.0.1";
+        config.TelnetPort = FreeTcpPort();
+
+        var runtime = new NodeRuntime();
+        await using var host = new NodeHost(runtime, () => config);
+        await host.StartAsync();
+
+        Assert.NotNull(host.TelnetConsole);
+        Assert.Equal(config.TelnetPort, host.TelnetConsole!.Port);
+
+        using var client = new System.Net.Sockets.TcpClient();
+        await client.ConnectAsync(System.Net.IPAddress.Loopback, host.TelnetConsole.Port);
+
+        await host.StopSessionsAsync();
+
+        Assert.Null(host.TelnetConsole);
+        Assert.True(host.Ports!.IsPortRunning(1));
+
+        var off = Config(InternalPort());
+        off.TelnetPort = FreeTcpPort();
+
+        await using var second = new NodeHost(new NodeRuntime(), () => off);
+        await second.StartAsync();
+
+        Assert.Null(second.TelnetConsole);
+    }
+
+    /// <summary>
+    /// The APRS gateway is wired by the host: the client logs in to the
+    /// configured server, and a frame raised on the port reaches the bridge.
+    /// The server here is a local listener, so nothing leaves the machine.
+    /// </summary>
+    [Fact]
+    public async Task The_aprs_gateway_connects_and_hears_port_frames()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        int serverPort = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+
+        var config = Config(InternalPort());
+        config.AprsIsGateEnabled = true;
+        config.AprsIsHost = "127.0.0.1";
+        config.AprsIsPort = serverPort;
+        config.AprsRfPort = 1;
+        config.AprsIsFilter = "";
+
+        var runtime = new NodeRuntime();
+        await using var host = new NodeHost(runtime, () => config);
+        await host.StartAsync();
+
+        Assert.NotNull(host.AprsIs);
+        Assert.NotNull(host.AprsBridge);
+
+        using var accepted = await listener
+            .AcceptTcpClientAsync()
+            .WaitAsync(TimeSpan.FromSeconds(10));
+        using var stream = accepted.GetStream();
+        using var reader = new System.IO.StreamReader(stream, System.Text.Encoding.ASCII);
+
+        string? login = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Contains("user GB7TST ", login ?? "");
+
+        // A UI frame addressed to APRS on the gated port is handed to the
+        // bridge, which sends it up the internet link.
+        Assert.True(QSPacket.Core.Aprs.AprsPacket.TryParse(
+            "N0CALL>APRS,WIDE1-1:!4903.50N/07201.75W-Test packet", out var packet));
+        byte[] frame = packet.ToAx25().ToBytes();
+
+        Task<string?> readLine = reader.ReadLineAsync();
+        host.Ports!.RaiseFrameReceivedForTest(1, frame);
+
+        string? gated = await readLine.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal("N0CALL>APRS,WIDE1-1:!4903.50N/07201.75W-Test packet", gated);
+        Assert.Equal(1, host.AprsBridge!.GatedUp);
+
+        await host.StopSessionsAsync();
+
+        Assert.Null(host.AprsIs);
+        Assert.Null(host.AprsBridge);
+        listener.Stop();
+    }
+
+    /// <summary>
+    /// With no call it says so and starts nothing, rather than logging in as
+    /// nobody.
+    /// </summary>
+    [Fact]
+    public async Task The_aprs_gateway_needs_a_node_call()
+    {
+        var config = Config(InternalPort());
+        config.NodeCall = "";
+        config.AprsIsGateEnabled = true;
+        config.AprsIsHost = "127.0.0.1";
+        config.AprsIsPort = 1;
+
+        var runtime = new NodeRuntime();
+        var logs = new List<NodeHostLogEventArgs>();
+        await using var host = new NodeHost(runtime, () => config);
+        host.Logged += (_, e) => logs.Add(e);
+
+        await host.StartAsync();
+
+        Assert.Null(host.AprsIs);
+        Assert.Null(host.AprsBridge);
+        Assert.Contains(logs, line => line.Message.Contains("no callsign"));
+    }
+
+    /// <summary>
+    /// Node map registration sends through the transport the host is given,
+    /// so off-air the report is captured rather than transmitted.
+    /// </summary>
+    [Fact]
+    public async Task The_node_map_reports_through_the_given_transport()
+    {
+        var transport = new CapturingMapTransport();
+
+        var config = Config(InternalPort());
+        config.NodeMapEnabled = true;
+        config.Locator = "IO91WM";
+        config.MapComment = "test node";
+        config.NodeMapIntervalMinutes = 15;
+
+        var runtime = new NodeRuntime();
+        var options = new NodeHostOptions { NodeMapTransport = _ => transport, NodeMapStartupDelay = TimeSpan.Zero };
+        await using var host = new NodeHost(runtime, () => config, options);
+
+        await host.StartAsync();
+
+        Assert.NotNull(host.NodeMap);
+
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (DateTime.UtcNow < deadline)
+        {
+            lock (transport.Datagrams)
+            {
+                if (transport.Datagrams.Count > 0) break;
+            }
+            await Task.Delay(20);
+        }
+
+        lock (transport.Datagrams)
+        {
+            Assert.True(transport.Datagrams.Count > 0, "no node map report was sent");
+            string information = QSPacket.Core.Internet.NodeMapReporter.BuildInformation(
+                new QSPacket.Core.Internet.NodeMapReport
+                {
+                    NodeCall = "GB7TST",
+                    Locator = "IO91WM",
+                    Comment = "test node",
+                });
+            Assert.Contains(information, System.Text.Encoding.ASCII.GetString(transport.Datagrams[0]));
+        }
+
+        await host.StopSessionsAsync();
+        Assert.Null(host.NodeMap);
+    }
+
+    /// <summary>
+    /// The SNMP agent answers on the configured UDP port with the node's own
+    /// snapshot, and stops with the sessions.
+    /// </summary>
+    [Fact]
+    public async Task The_snmp_agent_answers_with_the_node_snapshot()
+    {
+        var config = Config(InternalPort());
+        config.SnmpEnabled = true;
+        config.SnmpBind = "127.0.0.1";
+        config.SnmpPort = FreeUdpPort();
+        config.SnmpCommunity = "qstest";
+        config.Locator = "IO91WM";
+
+        var runtime = new NodeRuntime();
+        await using var host = new NodeHost(runtime, () => config);
+        await host.StartAsync();
+
+        Assert.NotNull(host.Snmp);
+        Assert.Equal(config.SnmpPort, host.Snmp!.Port);
+
+        byte[] request = BuildSnmpGetRequest("qstest", [1, 3, 6, 1, 2, 1, 1, 1, 0]);
+
+        using var client = new System.Net.Sockets.UdpClient(System.Net.Sockets.AddressFamily.InterNetwork);
+        var endpoint = new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, host.Snmp.Port);
+        await client.SendAsync(request, endpoint);
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var received = await client.ReceiveAsync(timeout.Token);
+
+        string text = System.Text.Encoding.ASCII.GetString(received.Buffer);
+        Assert.Contains("QSPacket node GB7TST", text);
+        Assert.True(host.Snmp.RequestsServed >= 1);
+
+        await host.StopSessionsAsync();
+        Assert.Null(host.Snmp);
+    }
+
+    private static byte[] BuildSnmpGetRequest(string community, int[] oid)
+    {
+        static byte[] Tlv(byte tag, byte[] body)
+        {
+            var bytes = new List<byte> { tag, (byte)body.Length };
+            bytes.AddRange(body);
+            return [.. bytes];
+        }
+
+        static byte[] Integer(int value) => Tlv(0x02, [(byte)value]);
+
+        static byte[] OidBytes(int[] arcs)
+        {
+            var body = new List<byte> { (byte)(arcs[0] * 40 + arcs[1]) };
+            foreach (int arc in arcs.Skip(2))
+            {
+                var stack = new List<byte>();
+                int v = arc;
+                do
+                {
+                    stack.Add((byte)(v & 0x7F));
+                    v >>= 7;
+                }
+                while (v > 0);
+                stack.Reverse();
+                for (int i = 0; i < stack.Count - 1; i++) stack[i] |= 0x80;
+                body.AddRange(stack);
+            }
+            return Tlv(0x06, [.. body]);
+        }
+
+        var binds = Tlv(0x30, [.. OidBytes(oid), 0x05, 0x00]);
+        var pduBody = new List<byte>();
+        pduBody.AddRange(Integer(42));
+        pduBody.AddRange(Integer(0));
+        pduBody.AddRange(Integer(0));
+        pduBody.AddRange(Tlv(0x30, binds));
+        var pdu = Tlv(0xA0, [.. pduBody]);
+
+        var messageBody = new List<byte>();
+        messageBody.AddRange(Integer(0));
+        messageBody.AddRange(Tlv(0x04, System.Text.Encoding.ASCII.GetBytes(community)));
+        messageBody.AddRange(pdu);
+        return Tlv(0x30, [.. messageBody]);
+    }
+
     /// <summary>
     /// A policy turns licence checking on, and the port hook runs once per
     /// attached port so the application can register its own callsigns.

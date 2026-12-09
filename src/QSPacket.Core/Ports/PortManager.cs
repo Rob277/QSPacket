@@ -276,6 +276,9 @@ public sealed class PortManager : IAsyncDisposable
     internal void RecordBadFrame(int portNum) =>
         _runtime.RecordPortTraffic(portNum, transmitted: false, bytes: 0, bad: true);
 
+    internal void RaiseFrameReceivedForTest(int portNum, byte[] frame) =>
+        RaiseFrameReceived(portNum, frame);
+
     internal void RaiseFrameReceived(int portNum, byte[] frame) =>
         FrameReceived?.Invoke(this, new PortFrameEventArgs { PortNum = portNum, Frame = frame });
 

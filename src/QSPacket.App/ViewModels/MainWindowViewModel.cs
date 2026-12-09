@@ -56,12 +56,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
     /// <summary>Shared client for the internet-backed applications (WX, PROP).</summary>
 
-    // Optional network services. Each is null unless its switch is on.
-    private QSPacket.Core.Internet.TelnetServer? _telnetConsole;
-    private QSPacket.Core.Aprs.AprsIsClient? _aprsIs;
-    private QSPacket.Core.Aprs.AprsBridge? _aprsBridge;
-    private QSPacket.Core.Internet.NodeMapReporter? _nodeMap;
-    private QSPacket.Core.Internet.SnmpAgent? _snmp;
     private ArdopGateway? _ardop;
     private ArdopSoundcardStation? _ardopStation;
     private LlmCommandService? _llmService;
@@ -569,13 +563,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
                 RmsStarted = StartHfGatewayAsync,
             },
 
-            // Chat, weather, propagation and the DX feed live in the host too.
-            // What is left here is the network services, which answer on their
-            // own sockets rather than on the node prompt.
-            OnSessionsCreated = async () =>
-            {
-                await StartNetServicesAsync();
-            },
+            // Chat, weather, propagation and the DX feed live in the host,
+            // and so do the network services (telnet console, APRS-IS
+            // gateway, node map and SNMP), which answer on their own
+            // sockets rather than on the node prompt.
         });
         _host.Logged += (_, e) => AppendLine(SeverityToKind(e.Severity), e.Message);
         _host.MailboxChanged += (_, _) => OnMailboxChanged();
@@ -783,238 +774,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         }
     }
 
-    // ---------------------------------------------- telnet, APRS, map and SNMP
-
-    /// <summary>
-    /// Starts the four optional network services. Each is off unless its switch
-    /// is on, and each failure is logged and survived: a busy SNMP port must not
-    /// take the node off the air.
-    /// </summary>
-    private async Task StartNetServicesAsync()
-    {
-        await StopNetServicesAsync();
-
-        StartTelnetConsole();
-        StartAprsGateway();
-        StartNodeMap();
-        StartSnmp();
-    }
-
-    /// <summary>Turns a configured bind address into the one the listeners use.</summary>
-    private static IPAddress NetBind(string text) => text.Trim().ToLowerInvariant() switch
-    {
-        "" or "loopback" or "localhost" => IPAddress.Loopback,
-        "any" or "0.0.0.0" or "*" => IPAddress.Any,
-        _ => IPAddress.TryParse(text.Trim(), out var address) ? address : IPAddress.Loopback,
-    };
-
-    private void StartTelnetConsole()
-    {
-        if (!Config.TelnetEnabled || RfCommands is null) return;
-
-        if (Config.TelnetPort <= 0)
-        {
-            AppendLine(ConsoleLineKind.Warning,
-                "Telnet console is switched on but TELNETPORT is 0, so no listener was opened.");
-            return;
-        }
-
-        IPAddress bind = NetBind(Config.TelnetBind);
-
-        try
-        {
-            _telnetConsole = new QSPacket.Core.Internet.TelnetServer(
-                new NodeTelnetConsole(RfCommands), bind, Config.TelnetPort,
-                log: message => AppendLine(ConsoleLineKind.Info, message));
-
-            _telnetConsole.Start();
-
-            AppendLine(ConsoleLineKind.Info,
-                $"Telnet console open on {bind}:{_telnetConsole.Port}; callers log in with a callsign, " +
-                "and sysop commands still need PASSWORD.");
-
-            // A console caller is not licence-checked: there is no AX.25 port to
-            // check against. On loopback that is the sysop's own machine; on any
-            // other address it is an open door, and the log has to say so.
-            if (!bind.Equals(IPAddress.Loopback) && !bind.Equals(IPAddress.IPv6Loopback))
-            {
-                AppendLine(ConsoleLineKind.Warning,
-                    $"Telnet console is reachable from the network on {bind}: callers are not " +
-                    "licence-checked and can read the node's tables. Only sysop commands need PASSWORD.");
-            }
-        }
-        catch (Exception ex) when (ex is SocketException or ArgumentException)
-        {
-            _telnetConsole = null;
-            AppendLine(ConsoleLineKind.Error,
-                $"Telnet console could not start on {Config.TelnetBind}:{Config.TelnetPort}: {ex.Message}");
-        }
-    }
-
-    private void StartAprsGateway()
-    {
-        if (!Config.AprsIsGateEnabled) return;
-
-        string call = Config.NodeCall.Trim().ToUpperInvariant();
-
-        if (call.Length == 0)
-        {
-            AppendLine(ConsoleLineKind.Warning,
-                "APRS-IS is switched on but this node has no callsign, so the gateway did not start.");
-            return;
-        }
-
-        _aprsIs = new QSPacket.Core.Aprs.AprsIsClient(
-            Config.AprsIsHost, Config.AprsIsPort, call,
-            QSPacket.Core.Aprs.AprsPasscode.Of(call), Config.AprsIsFilter,
-            log: message => AppendLine(ConsoleLineKind.Info, $"APRS-IS: {message}"));
-
-        _aprsBridge = new QSPacket.Core.Aprs.AprsBridge(
-            () => Config.AprsRfPort,
-            port => Ports!.IsPortRunning(port),
-            (port, bytes, token) => Ports!.SendAsync(port, bytes, token),
-            (line, token) => _aprsIs!.SendAsync(line, token),
-            call,
-            message => AppendLine(ConsoleLineKind.Info, message));
-
-        _aprsIs.PacketReceived += line => _ = _aprsBridge!.OnInternetLineAsync(line);
-        Ports!.FrameReceived += OnAprsFrame;
-
-        _aprsIs.Start();
-
-        AppendLine(ConsoleLineKind.Info, Config.AprsRfPort > 0
-            ? $"APRS-IS gateway: {call} gating port {Config.AprsRfPort} to " +
-              $"{Config.AprsIsHost}:{Config.AprsIsPort}"
-            : $"APRS-IS gateway: {call} connecting to {Config.AprsIsHost}:{Config.AprsIsPort}, " +
-              "but no APRSISRFPORT is set, so nothing will be transmitted.");
-    }
-
-    private void OnAprsFrame(object? sender, PortFrameEventArgs e)
-    {
-        if (_aprsBridge is null) return;
-
-        if (!Packet.Ax25.Ax25Frame.TryParse(
-                e.Frame, Packet.Core.Ax25ParseOptions.Lenient, out var frame))
-            return;
-
-        _ = _aprsBridge.OnRadioFrameAsync(e.PortNum, frame);
-    }
-
-    private void StartNodeMap()
-    {
-        if (!Config.NodeMapEnabled) return;
-
-        string call = Config.NodeCall.Trim().ToUpperInvariant();
-        string locator = Config.Locator.Trim().ToUpperInvariant();
-
-        if (call.Length == 0 || locator.Length == 0)
-        {
-            AppendLine(ConsoleLineKind.Warning,
-                "Node map registration is on but needs NODECALL and LOCATOR; it was not started.");
-            return;
-        }
-
-        _nodeMap = new QSPacket.Core.Internet.NodeMapReporter(
-            new QSPacket.Core.Internet.UdpNodeMapTransport(Config.NodeMapServer, Config.NodeMapPort),
-            () => new QSPacket.Core.Internet.NodeMapReport
-            {
-                NodeCall = call,
-                Locator = locator,
-                Comment = Config.MapComment.Trim(),
-            },
-            TimeSpan.FromMinutes(Config.NodeMapIntervalMinutes),
-            log: message => AppendLine(ConsoleLineKind.Info, $"Node map: {message}"));
-
-        try
-        {
-            _nodeMap.Start();
-
-            AppendLine(ConsoleLineKind.Info,
-                $"Node map: reporting {call} at {locator} to " +
-                $"{Config.NodeMapServer}:{Config.NodeMapPort} every " +
-                $"{Config.NodeMapIntervalMinutes} minute(s).");
-        }
-        catch (InvalidOperationException ex)
-        {
-            _nodeMap = null;
-            AppendLine(ConsoleLineKind.Error, $"Node map registration could not start: {ex.Message}");
-        }
-    }
-
-    private void StartSnmp()
-    {
-        if (!Config.SnmpEnabled) return;
-
-        IPAddress bind = NetBind(Config.SnmpBind);
-
-        try
-        {
-            _snmp = new QSPacket.Core.Internet.SnmpAgent(
-                () => new QSPacket.Core.Internet.SnmpSnapshot(
-                    Config.NodeCall.Trim().ToUpperInvariant(),
-                    Config.NodeAlias.Trim().ToUpperInvariant(),
-                    $"QSPacket node {Config.NodeCall.Trim().ToUpperInvariant()}",
-                    "",
-                    Config.Locator.Trim().ToUpperInvariant(),
-                    // sysUpTime is time since the agent's host was initialised;
-                    // the machine's tick count is the honest available value.
-                    TimeSpan.FromMilliseconds(Environment.TickCount64),
-                    _runtime.Ports.Select(port => new QSPacket.Core.Internet.SnmpPort(
-                        port.PortNum, port.Id, port.IsActive,
-                        (ulong)Math.Max(0, port.BytesRx), (ulong)Math.Max(0, port.BytesTx),
-                        (ulong)Math.Max(0, port.FramesRx), (ulong)Math.Max(0, port.FramesTx))).ToList()),
-                bind, Config.SnmpPort, Config.SnmpCommunity,
-                message => AppendLine(ConsoleLineKind.Info, $"SNMP: {message}"));
-
-            _snmp.Start();
-
-            AppendLine(ConsoleLineKind.Info,
-                $"SNMP agent on {bind}:{_snmp.Port}, read-only, community protected.");
-        }
-        catch (Exception ex) when (ex is SocketException or ArgumentException)
-        {
-            _snmp = null;
-            AppendLine(ConsoleLineKind.Error,
-                $"SNMP agent could not start on {Config.SnmpBind}:{Config.SnmpPort}: {ex.Message}");
-        }
-    }
-
-    private async Task StopNetServicesAsync()
-    {
-        if (_aprsBridge is not null)
-        {
-            Ports!.FrameReceived -= OnAprsFrame;
-            _aprsBridge = null;
-        }
-
-        if (_aprsIs is not null)
-        {
-            var client = _aprsIs;
-            _aprsIs = null;
-            try { await client.DisposeAsync().ConfigureAwait(false); } catch { /* logged by the client */ }
-        }
-
-        if (_telnetConsole is not null)
-        {
-            var console = _telnetConsole;
-            _telnetConsole = null;
-            try { await console.DisposeAsync().ConfigureAwait(false); } catch { /* sessions log their own ending */ }
-        }
-
-        if (_nodeMap is not null)
-        {
-            var map = _nodeMap;
-            _nodeMap = null;
-            try { await map.DisposeAsync().ConfigureAwait(false); } catch { /* stopped already */ }
-        }
-
-        if (_snmp is not null)
-        {
-            var agent = _snmp;
-            _snmp = null;
-            try { await agent.DisposeAsync().ConfigureAwait(false); } catch { /* stopped already */ }
-        }
-    }
 
     /// <summary>The live chat room, owned by the node host.</summary>
     public ChatService? Chat => _host?.Chat;
@@ -2059,12 +1818,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         State.StopActivityTimer();
         StopLlm();
         await StopArdopAsync();
-        await StopNetServicesAsync();
 
-        // The host stops the chat room and the DX feed, then the mailbox, then
-        // the command server and the session layer, then NET/ROM and the
-        // beacons, then the ports: each holds a subscription to the one below
-        // and sends through it.
+        // The host stops the network services and the chat room and the DX
+        // feed, then the mailbox, then the command server and the session
+        // layer, then NET/ROM and the beacons, then the ports: each holds a
+        // subscription to the one below and sends through it.
         if (_host is not null)
         {
             await _host.DisposeAsync();

@@ -1,3 +1,8 @@
+using System.Net;
+using System.Net.Sockets;
+using Packet.Ax25;
+using Packet.Core;
+using QSPacket.Core.Aprs;
 using QSPacket.Core.Chat;
 using QSPacket.Core.Config;
 using QSPacket.Core.Internet;
@@ -26,6 +31,11 @@ public sealed class NodeHost : IAsyncDisposable
     private readonly NodeHostOptions _options;
     private BeaconService? _beacon;
     private HttpClient? _http;
+    private TelnetServer? _telnetConsole;
+    private AprsIsClient? _aprsIs;
+    private AprsBridge? _aprsBridge;
+    private NodeMapReporter? _nodeMap;
+    private SnmpAgent? _snmp;
 
     public NodeHost(
         NodeRuntime runtime,
@@ -72,6 +82,21 @@ public sealed class NodeHost : IAsyncDisposable
 
     /// <summary>The periodic beacon sender, or null when it is not running.</summary>
     public BeaconService? Beacons => _beacon;
+
+    /// <summary>The telnet console listener, or null when it is off.</summary>
+    public TelnetServer? TelnetConsole => _telnetConsole;
+
+    /// <summary>The APRS-IS client, or null when the gateway is off.</summary>
+    public AprsIsClient? AprsIs => _aprsIs;
+
+    /// <summary>The APRS bridge between the radio port and APRS-IS.</summary>
+    public AprsBridge? AprsBridge => _aprsBridge;
+
+    /// <summary>The node map reporter, or null when registration is off.</summary>
+    public NodeMapReporter? NodeMap => _nodeMap;
+
+    /// <summary>The SNMP agent, or null when it is off.</summary>
+    public SnmpAgent? Snmp => _snmp;
 
     public bool IsRunning => Ports is not null;
 
@@ -279,6 +304,11 @@ public sealed class NodeHost : IAsyncDisposable
         // for the same reason: a station may type WX or CHAT at any time.
         await StartAppsAsync(commands).ConfigureAwait(false);
 
+        // The optional network services have sockets of their own, so they
+        // start here too: after the command server they serve, before any
+        // port is attached.
+        await StartNetServicesAsync(commands).ConfigureAwait(false);
+
         // The mailbox is built on the command server, so it is started here,
         // before any port is attached: a station connecting immediately must
         // find a working mailbox rather than one that is still coming up.
@@ -327,6 +357,10 @@ public sealed class NodeHost : IAsyncDisposable
     /// </summary>
     public async Task StopSessionsAsync()
     {
+        // The network services hold sockets of their own and the APRS bridge
+        // holds a subscription to the ports, so they let go first.
+        await StopNetServicesAsync().ConfigureAwait(false);
+
         // The applications hand their services to the command server, so they
         // let go before it is disposed.
         await StopAppsAsync(Commands).ConfigureAwait(false);
@@ -461,6 +495,246 @@ public sealed class NodeHost : IAsyncDisposable
         AppsChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>
+    /// Starts the four optional network services. Each is off unless its switch
+    /// is on, and each failure is logged and survived: a busy SNMP port must not
+    /// take the node off the air.
+    /// </summary>
+    private async Task StartNetServicesAsync(NodeCommandServer commands)
+    {
+        await StopNetServicesAsync().ConfigureAwait(false);
+
+        StartTelnetConsole(commands);
+        StartAprsGateway();
+        StartNodeMap();
+        StartSnmp();
+    }
+
+    /// <summary>Turns a configured bind address into the one the listeners use.</summary>
+    private static IPAddress NetBind(string text) => text.Trim().ToLowerInvariant() switch
+    {
+        "" or "loopback" or "localhost" => IPAddress.Loopback,
+        "any" or "0.0.0.0" or "*" => IPAddress.Any,
+        _ => IPAddress.TryParse(text.Trim(), out var address) ? address : IPAddress.Loopback,
+    };
+
+    private void StartTelnetConsole(NodeCommandServer commands)
+    {
+        QspacketConfig config = _config();
+        if (!config.TelnetEnabled) return;
+
+        if (config.TelnetPort <= 0)
+        {
+            Log(DiagnosticSeverity.Warning,
+                "Telnet console is switched on but TELNETPORT is 0, so no listener was opened.");
+            return;
+        }
+
+        IPAddress bind = NetBind(config.TelnetBind);
+
+        try
+        {
+            _telnetConsole = new TelnetServer(
+                new NodeTelnetConsole(commands), bind, config.TelnetPort,
+                log: message => Log(DiagnosticSeverity.Info, message));
+
+            _telnetConsole.Start();
+
+            Log(DiagnosticSeverity.Info,
+                $"Telnet console open on {bind}:{_telnetConsole.Port}; callers log in with a callsign, " +
+                "and sysop commands still need PASSWORD.");
+
+            // A console caller is not licence-checked: there is no AX.25 port to
+            // check against. On loopback that is the sysop's own machine; on any
+            // other address it is an open door, and the log has to say so.
+            if (!bind.Equals(IPAddress.Loopback) && !bind.Equals(IPAddress.IPv6Loopback))
+            {
+                Log(DiagnosticSeverity.Warning,
+                    $"Telnet console is reachable from the network on {bind}: callers are not " +
+                    "licence-checked and can read the node's tables. Only sysop commands need PASSWORD.");
+            }
+        }
+        catch (Exception ex) when (ex is SocketException or ArgumentException)
+        {
+            _telnetConsole = null;
+            Log(DiagnosticSeverity.Error,
+                $"Telnet console could not start on {config.TelnetBind}:{config.TelnetPort}: {ex.Message}");
+        }
+    }
+
+    private void StartAprsGateway()
+    {
+        QspacketConfig config = _config();
+        if (!config.AprsIsGateEnabled || Ports is null) return;
+
+        string call = config.NodeCall.Trim().ToUpperInvariant();
+
+        if (call.Length == 0)
+        {
+            Log(DiagnosticSeverity.Warning,
+                "APRS-IS is switched on but this node has no callsign, so the gateway did not start.");
+            return;
+        }
+
+        _aprsIs = new AprsIsClient(
+            config.AprsIsHost, config.AprsIsPort, call,
+            AprsPasscode.Of(call), config.AprsIsFilter,
+            log: message => Log(DiagnosticSeverity.Info, $"APRS-IS: {message}"));
+
+        var ports = Ports;
+        _aprsBridge = new AprsBridge(
+            () => _config().AprsRfPort,
+            port => ports.IsPortRunning(port),
+            (port, bytes, token) => ports.SendAsync(port, bytes, token),
+            (line, token) => _aprsIs!.SendAsync(line, token),
+            call,
+            message => Log(DiagnosticSeverity.Info, message));
+
+        _aprsIs.PacketReceived += line => _ = _aprsBridge!.OnInternetLineAsync(line);
+        ports.FrameReceived += OnAprsFrame;
+
+        _aprsIs.Start();
+
+        Log(DiagnosticSeverity.Info, config.AprsRfPort > 0
+            ? $"APRS-IS gateway: {call} gating port {config.AprsRfPort} to " +
+              $"{config.AprsIsHost}:{config.AprsIsPort}"
+            : $"APRS-IS gateway: {call} connecting to {config.AprsIsHost}:{config.AprsIsPort}, " +
+              "but no APRSISRFPORT is set, so nothing will be transmitted.");
+    }
+
+    private void OnAprsFrame(object? sender, PortFrameEventArgs e)
+    {
+        if (_aprsBridge is null) return;
+
+        if (!Ax25Frame.TryParse(
+                e.Frame, Ax25ParseOptions.Lenient, out var frame))
+            return;
+
+        _ = _aprsBridge.OnRadioFrameAsync(e.PortNum, frame);
+    }
+
+    private void StartNodeMap()
+    {
+        QspacketConfig config = _config();
+        if (!config.NodeMapEnabled) return;
+
+        string call = config.NodeCall.Trim().ToUpperInvariant();
+        string locator = config.Locator.Trim().ToUpperInvariant();
+
+        if (call.Length == 0 || locator.Length == 0)
+        {
+            Log(DiagnosticSeverity.Warning,
+                "Node map registration is on but needs NODECALL and LOCATOR; it was not started.");
+            return;
+        }
+
+        INodeMapTransport transport = _options.NodeMapTransport?.Invoke(config)
+            ?? new UdpNodeMapTransport(config.NodeMapServer, config.NodeMapPort);
+
+        _nodeMap = new NodeMapReporter(
+            transport,
+            () => new NodeMapReport
+            {
+                NodeCall = call,
+                Locator = locator,
+                Comment = _config().MapComment.Trim(),
+            },
+            TimeSpan.FromMinutes(Math.Max(1, config.NodeMapIntervalMinutes)),
+            startupDelay: _options.NodeMapStartupDelay,
+            log: message => Log(DiagnosticSeverity.Info, $"Node map: {message}"));
+
+        try
+        {
+            _nodeMap.Start();
+
+            Log(DiagnosticSeverity.Info,
+                $"Node map: reporting {call} at {locator} to " +
+                $"{config.NodeMapServer}:{config.NodeMapPort} every " +
+                $"{config.NodeMapIntervalMinutes} minute(s).");
+        }
+        catch (InvalidOperationException ex)
+        {
+            _nodeMap = null;
+            Log(DiagnosticSeverity.Error, $"Node map registration could not start: {ex.Message}");
+        }
+    }
+
+    private void StartSnmp()
+    {
+        QspacketConfig config = _config();
+        if (!config.SnmpEnabled) return;
+
+        IPAddress bind = NetBind(config.SnmpBind);
+
+        try
+        {
+            _snmp = new SnmpAgent(
+                () => new SnmpSnapshot(
+                    _config().NodeCall.Trim().ToUpperInvariant(),
+                    _config().NodeAlias.Trim().ToUpperInvariant(),
+                    $"QSPacket node {_config().NodeCall.Trim().ToUpperInvariant()}",
+                    "",
+                    _config().Locator.Trim().ToUpperInvariant(),
+                    // sysUpTime is time since the agent's host was initialised;
+                    // the machine's tick count is the honest available value.
+                    TimeSpan.FromMilliseconds(Environment.TickCount64),
+                    _runtime.Ports.Select(port => new SnmpPort(
+                        port.PortNum, port.Id, port.IsActive,
+                        (ulong)Math.Max(0, port.BytesRx), (ulong)Math.Max(0, port.BytesTx),
+                        (ulong)Math.Max(0, port.FramesRx), (ulong)Math.Max(0, port.FramesTx))).ToList()),
+                bind, config.SnmpPort, config.SnmpCommunity,
+                message => Log(DiagnosticSeverity.Info, $"SNMP: {message}"));
+
+            _snmp.Start();
+
+            Log(DiagnosticSeverity.Info,
+                $"SNMP agent on {bind}:{_snmp.Port}, read-only, community protected.");
+        }
+        catch (Exception ex) when (ex is SocketException or ArgumentException)
+        {
+            _snmp = null;
+            Log(DiagnosticSeverity.Error,
+                $"SNMP agent could not start on {config.SnmpBind}:{config.SnmpPort}: {ex.Message}");
+        }
+    }
+
+    private async Task StopNetServicesAsync()
+    {
+        if (_aprsBridge is not null)
+        {
+            if (Ports is not null) Ports.FrameReceived -= OnAprsFrame;
+            _aprsBridge = null;
+        }
+
+        if (_aprsIs is not null)
+        {
+            var client = _aprsIs;
+            _aprsIs = null;
+            try { await client.DisposeAsync().ConfigureAwait(false); } catch { /* logged by the client */ }
+        }
+
+        if (_telnetConsole is not null)
+        {
+            var console = _telnetConsole;
+            _telnetConsole = null;
+            try { await console.DisposeAsync().ConfigureAwait(false); } catch { /* sessions log their own ending */ }
+        }
+
+        if (_nodeMap is not null)
+        {
+            var map = _nodeMap;
+            _nodeMap = null;
+            try { await map.DisposeAsync().ConfigureAwait(false); } catch { /* stopped already */ }
+        }
+
+        if (_snmp is not null)
+        {
+            var agent = _snmp;
+            _snmp = null;
+            try { await agent.DisposeAsync().ConfigureAwait(false); } catch { /* stopped already */ }
+        }
+    }
+
     /// <summary>Stops the session layer, routing and every port.</summary>
     public async Task StopAsync()
     {
@@ -543,4 +817,17 @@ public sealed record NodeHostOptions
     /// call gets an answer as soon as the port is live.
     /// </summary>
     public MailboxHostOptions? Mailbox { get; init; }
+
+    /// <summary>
+    /// How node map reports are sent, or null for the UDP transport to the
+    /// configured server. A hook exists so a test can capture a report
+    /// without the network.
+    /// </summary>
+    public Func<QspacketConfig, INodeMapTransport>? NodeMapTransport { get; init; }
+
+    /// <summary>
+    /// Delay before the first node map report, or null for the reporter's own
+    /// two minutes. A hook exists so a test does not wait two minutes.
+    /// </summary>
+    public TimeSpan? NodeMapStartupDelay { get; init; }
 }
