@@ -1,0 +1,18 @@
+# Line endings are part of these files. The repository holds a mix: most files
+# are LF, and a few have always been CRLF. An edit through a tool that writes
+# LF used to rewrite such a file whole, and the real change hid in the noise.
+#
+# Git is therefore told to store bytes as they are and to convert nothing in
+# either direction. An editor that changes the endings of a file now shows that
+# change as a diff, which is what a reviewer needs to see.
+* -text
+
+# Binary files are never a diff of lines, and must never be converted.
+*.png binary
+*.jpg binary
+*.ico binary
+*.dll binary
+*.pdb binary
+*.exe binary
+*.gguf binary
+*.zip binary
