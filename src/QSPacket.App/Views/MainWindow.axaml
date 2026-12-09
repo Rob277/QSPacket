@@ -88,6 +88,8 @@
                           ToolTip.Tip="Put the files in a backup back, then reload the configuration" />
                 <MenuItem Header="Mail_box…" Command="{Binding ShowMailboxCommand}"
                           ToolTip.Tip="Read, write and kill messages in the mailbox" />
+                <MenuItem Header="Show the _log…" Command="{Binding OpenLogCommand}"
+                          ToolTip.Tip="Read qspacket.log with a severity, category and text filter. The file is never changed." />
                 <Separator />
                 <MenuItem Header="_Clear Console" Command="{Binding ClearConsoleCommand}" />
                 <Separator />
@@ -106,6 +108,14 @@
                     <MenuItem Header="Smaller" Command="{Binding ZoomOutCommand}" />
                     <MenuItem Header="Larger" Command="{Binding ZoomInCommand}" />
                     <MenuItem Header="Reset" Command="{Binding ZoomResetCommand}" />
+                </MenuItem>
+                <!--  Each entry says whether it is on, for the same reason the
+                      panel entries say what they will do.  -->
+                <MenuItem Header="_Notices">
+                    <MenuItem Header="{Binding NewMailMenuText}" Command="{Binding ToggleNoticeNewMailCommand}" />
+                    <MenuItem Header="{Binding InboundMenuText}" Command="{Binding ToggleNoticeInboundCommand}" />
+                    <MenuItem Header="{Binding PortDownMenuText}" Command="{Binding ToggleNoticePortDownCommand}" />
+                    <MenuItem Header="{Binding ForwardMenuText}" Command="{Binding ToggleNoticeForwardCommand}" />
                 </MenuItem>
             </MenuItem>
 
@@ -1627,6 +1637,40 @@
         </Grid>
     </DockPanel>
     </LayoutTransformControl>
+
+    <!--  Notices: the four things worth a glance while the console keeps
+          scrolling. Dismissed one by one, newest on top.  -->
+    <ItemsControl ItemsSource="{Binding Notices}"
+                  IsVisible="{Binding HasNotices}"
+                  HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                  Margin="0,0,20,56" MaxWidth="380">
+        <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:NoticeItem">
+                <Border Background="{DynamicResource PanelBrush}"
+                        BorderBrush="{DynamicResource AccentBrush}"
+                        BorderThickness="1"
+                        Padding="10,7" Margin="0,6,0,0">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <StackPanel Grid.Column="0" Spacing="1">
+                            <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="12"
+                                       Foreground="{DynamicResource TextBrush}" />
+                            <TextBlock Text="{Binding Time}" FontSize="10"
+                                       Foreground="{DynamicResource MutedBrush}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4"
+                                    VerticalAlignment="Top">
+                            <Button Content="Mailbox" FontSize="10" MinWidth="56"
+                                    IsVisible="{Binding OpensMailbox}"
+                                    Command="{Binding Open}"
+                                    ToolTip.Tip="Open the mailbox" />
+                            <Button Content="Dismiss" FontSize="10" MinWidth="56"
+                                    Command="{Binding Dismiss}" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </DataTemplate>
+        </ItemsControl.ItemTemplate>
+    </ItemsControl>
 
     <!--  Ctrl+K. A plain panel over the window rather than a separate
           window: the sysop keeps the console in sight while choosing.  -->

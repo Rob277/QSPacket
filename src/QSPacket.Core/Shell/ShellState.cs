@@ -1,4 +1,5 @@
 using System.Text.Json;
+using QSPacket.Core.Notice;
 
 namespace QSPacket.Core.Shell;
 
@@ -23,6 +24,10 @@ public sealed class ShellState
     /// <summary>Percent of the normal size: 100 is as shipped.</summary>
     public int TextScalePercent { get; set; } = 100;
 
+    /// <summary>Which notices are allowed to interrupt. Kept with the layout:
+    /// both answer "how do I want this machine to behave", not what the node is.</summary>
+    public NoticeSettings Notices { get; set; } = new();
+
     public ShellState Copy() => new()
     {
         LeftCollapsed = LeftCollapsed,
@@ -30,6 +35,7 @@ public sealed class ShellState
         LeftWidth = LeftWidth,
         RightWidth = RightWidth,
         TextScalePercent = TextScalePercent,
+        Notices = Notices.Copy(),
     };
 }
 
@@ -88,6 +94,7 @@ public static class ShellLimits
             LeftWidth = ClampLeftWidth(state.LeftWidth),
             RightWidth = ClampRightWidth(state.RightWidth),
             TextScalePercent = ClampScale(state.TextScalePercent),
+            Notices = (state.Notices ?? new NoticeSettings()).Copy(),
         };
     }
 }

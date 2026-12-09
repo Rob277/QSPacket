@@ -1,0 +1,92 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:QSPacket.App.ViewModels"
+        x:Class="QSPacket.App.Views.LogWindow"
+        x:DataType="vm:LogWindowViewModel"
+        Title="QSPacket log"
+        Width="900" Height="620"
+        MinWidth="640" MinHeight="400"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource SurfaceBrush}">
+
+    <DockPanel LastChildFill="True">
+
+        <Border DockPanel.Dock="Top"
+                Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="10,7">
+            <StackPanel Spacing="6">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+                    <TextBlock Grid.Column="0" Text="Severity" FontSize="11.5"
+                               Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding Severities}"
+                              SelectedItem="{Binding SelectedSeverity}" MaxWidth="160"
+                              HorizontalAlignment="Left" />
+                    <TextBlock Grid.Column="2" Text="Follow" FontSize="11.5"
+                               Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                    <CheckBox Grid.Column="3" IsChecked="{Binding Follow}"
+                              ToolTip.Tip="Read the file again every second" />
+                </Grid>
+
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+                    <TextBlock Grid.Column="0" Text="Category" FontSize="11.5"
+                               Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding Categories}"
+                              SelectedItem="{Binding SelectedCategory}" MaxWidth="200"
+                              HorizontalAlignment="Left" />
+                    <TextBox Grid.Column="2" Text="{Binding Search}" Watermark="Find in the log"
+                             MinWidth="200" />
+                    <Button Grid.Column="3" Content="Clear" Command="{Binding ClearFilterCommand}"
+                            FontSize="11" />
+                </Grid>
+
+                <TextBlock Text="{Binding Status}" FontSize="11" TextWrapping="Wrap"
+                           Foreground="{DynamicResource MutedBrush}" />
+            </StackPanel>
+        </Border>
+
+        <Border DockPanel.Dock="Bottom"
+                Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="10,7">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <TextBlock Grid.Column="0" Text="{Binding LogPath}" FontSize="10.5"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                           Foreground="{DynamicResource MutedBrush}" />
+                <Button Grid.Column="1" Content="Open the folder" Click="OnOpenFolderClick"
+                        FontSize="11"
+                        ToolTip.Tip="Show qspacket.log in the file manager, to send it to someone" />
+                <Button Grid.Column="2" Content="Refresh" Click="OnRefreshClick"
+                        FontSize="11" MinWidth="80" />
+            </Grid>
+        </Border>
+
+        <ListBox x:Name="LogLines"
+                 AutomationProperties.Name="Log lines"
+                 ItemsSource="{Binding Lines}"
+                 Padding="6,4"
+                 FontFamily="Cascadia Mono,Consolas,monospace"
+                 FontSize="11.5"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:LogLineItem">
+                    <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="8">
+                        <TextBlock Grid.Column="0" Text="{Binding Time}"
+                                   Foreground="{DynamicResource MutedBrush}" />
+                        <TextBlock Grid.Column="1" Text="{Binding Severity}"
+                                   Width="70"
+                                   Foreground="{DynamicResource TextBrush}" />
+                        <TextBlock Grid.Column="2" Text="{Binding Category}"
+                                   Foreground="{DynamicResource AccentBrush}" Width="80"
+                                   TextTrimming="CharacterEllipsis" />
+                        <SelectableTextBlock Grid.Column="3" Text="{Binding Text}"
+                                             TextWrapping="Wrap" />
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+
+    </DockPanel>
+</Window>

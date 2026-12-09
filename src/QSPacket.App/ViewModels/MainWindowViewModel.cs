@@ -1365,6 +1365,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
                     $"{line.Timestamp:HH:mm:ss} {line.Kind.ToString().ToUpperInvariant(),-7} {line.Text}");
             }
 
+            // What the ports are doing and the frames around the fault. Both are
+            // sections a support request asks for first, and both are written
+            // from the records the windows show, so they cannot disagree.
+            sb.AppendLine(QSPacket.Core.Logs.SupportSections.Ports(
+                _runtime.Ports.Select(port => PortDiagnosticsFor(port.PortNum)).OfType<QSPacket.Core.Node.PortDiagnostics>()));
+
+            sb.AppendLine(QSPacket.Core.Logs.SupportSections.Trace(Monitor.AllFrames));
+
             // Redacted twice on purpose: once for the config, once for the
             // whole file, in case a console line repeated a secret.
             string text = SecretRedaction.Redact(SecretRedaction.Redact(sb.ToString()));
@@ -1552,6 +1560,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             .ToList();
 
         Dashboard.Refresh(snapshot, activity, faults, down);
+
+        // The notices read the same state one second later, so a port going down
+        // or mail arriving is on screen before the sysop reads the console.
+        SampleNotices();
     }
 
     /// <summary>Takes one frame reading per port for the details panel's rates.</summary>

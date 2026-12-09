@@ -64,6 +64,13 @@ public sealed partial class TrafficMonitorViewModel : ObservableObject
     public const string AnyFrameType = MonitorFilter.AnyType;
 
     private readonly List<MonitorFrame> _all = [];
+
+    /// <summary>
+    /// Every frame the monitor holds, oldest first, without the filter. Read by
+    /// the diagnostics file, which wants what the port saw rather than what the
+    /// sysop was looking at.
+    /// </summary>
+    public IReadOnlyList<MonitorFrame> AllFrames => _all;
     private readonly Func<int, string> _portIdFor;
     private readonly Action<Action> _dispatch;
 

@@ -15,6 +15,33 @@ public partial class MainWindow : Window
     private SetupWizardWindow? _wizard;
     private SetupMenuWindow? _setup;
     private ApplicationsWindow? _applications;
+    private LogWindow? _log;
+
+    /// <summary>
+    /// The log window reads the file the node is still writing, so it is opened
+    /// as a second view rather than as a copy: no lock, no edit, no restart.
+    /// </summary>
+    private void ShowLog(MainWindowViewModel vm)
+    {
+        if (_log is { IsVisible: true })
+        {
+            _log.Activate();
+            return;
+        }
+
+        try
+        {
+            _log = new LogWindow { DataContext = new LogWindowViewModel(vm.ConfigPath) };
+            _log.Closed += (_, _) => _log = null;
+            _log.Show(this);
+        }
+        catch (Exception ex)
+        {
+            _log = null;
+            vm.AppendLine(ConsoleLineKind.Error, $"Could not open the log: {ex.Message}");
+        }
+    }
+
     private AboutWindow? _about;
     private readonly DispatcherTimer _yappTimer;
 
@@ -675,6 +702,9 @@ public partial class MainWindow : Window
                 break;
             case "about":
                 ShowAbout();
+                break;
+            case "log":
+                ShowLog(vm);
                 break;
         }
     }
