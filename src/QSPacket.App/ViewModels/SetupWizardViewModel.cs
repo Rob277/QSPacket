@@ -292,7 +292,7 @@ public sealed partial class SetupWizardViewModel : ObservableObject
 
         _working.LlmEnabled = LlmEnabled;
         _working.LlmModelPath = LlmModelPath.Trim();
-        _working.DireWolfPath = DireWolfPath.Trim();
+        _working.DireWolfPath = DireWolfPath.Trim().Length > 0 ? DireWolfPath.Trim() : "direwolf";
 
         // Rebuild the port list from the edited rows.
         _working.Ports.Clear();

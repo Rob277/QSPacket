@@ -1252,6 +1252,84 @@ public class ConfigParserTests
     }
 
     /// <summary>
+    /// The Dire Wolf binary every soundcard port runs. Setup edits it, so it
+    /// has to reach the model and come back out of a save.
+    /// </summary>
+    [Fact]
+    public void DireWolfPath_IsReadFromTheFile()
+    {
+        var config = _parser.Parse(
+            "NODECALL=W4RSW-7\nDIREWOLFPATH=C:\\Program Files\\Dire Wolf\\direwolf.exe");
+
+        Assert.Equal(@"C:\Program Files\Dire Wolf\direwolf.exe", config.DireWolfPath);
+    }
+
+    /// <summary>
+    /// A bare name means "on PATH", so a blank value is the default rather
+    /// than a port that cannot start.
+    /// </summary>
+    [Fact]
+    public void BlankDireWolfPath_FallsBackToTheDefaultName()
+    {
+        var config = _parser.Parse("NODECALL=W4RSW-7\nDIREWOLFPATH=");
+
+        Assert.Equal("direwolf", config.DireWolfPath);
+    }
+
+    [Fact]
+    public void DireWolfPath_SurvivesASave()
+    {
+        var config = _parser.Parse(
+            "NODECALL=W4RSW-7\nDIREWOLFPATH=/opt/direwolf/bin/direwolf");
+
+        Assert.Contains("DIREWOLFPATH=/opt/direwolf/bin/direwolf", _parser.Serialize(config));
+    }
+
+    [Fact]
+    public void ChangedDireWolfPath_IsWrittenToAFileThatHadNone()
+    {
+        var config = _parser.Parse("NODECALL=W4RSW-7");
+        config.DireWolfPath = @"C:\Dire Wolf\direwolf.exe";
+
+        Assert.Contains(@"DIREWOLFPATH=C:\Dire Wolf\direwolf.exe", _parser.Serialize(config));
+    }
+
+    /// <summary>
+    /// The default is the name on PATH, so an unchanged configuration must not
+    /// grow a line it never had.
+    /// </summary>
+    [Fact]
+    public void DefaultDireWolfPath_IsNotWritten()
+    {
+        var config = _parser.Parse("NODECALL=W4RSW-7");
+
+        Assert.DoesNotContain("DIREWOLFPATH", _parser.Serialize(config));
+    }
+
+    [Fact]
+    public void MissingDireWolfBinary_IsWarnedAboutOnlyWhenASoundcardPortUsesIt()
+    {
+        const string soundcard = """
+            NODECALL=W4RSW-7
+            DIREWOLFPATH=C:\nowhere\direwolf.exe
+            PORT
+            PORTNUM=1
+            ID=vhf
+            TYPE=SOUNDCARD
+            ENDPORT
+            """;
+
+        var config = _parser.Parse(soundcard);
+
+        Assert.Contains(config.Diagnostics, d => d.Message.Contains("no file exists there"));
+
+        // With no soundcard port the path is unused, so it is not a fault.
+        var unused = _parser.Parse("NODECALL=W4RSW-7\nDIREWOLFPATH=C:\\nowhere\\direwolf.exe");
+
+        Assert.DoesNotContain(unused.Diagnostics, d => d.Message.Contains("no file exists there"));
+    }
+
+    /// <summary>
     /// ARDOP carries Winlink on HF; the settings have to survive a save as well
     /// as a load, or a sysop's bandwidth and modem address are lost on the next
     /// start.

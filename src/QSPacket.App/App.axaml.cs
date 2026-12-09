@@ -43,7 +43,42 @@ public partial class App : Application
             // Start after the window exists, so anything the node reports during
             // startup appears in a console the user can already see.
             desktop.Startup += async (_, _) => await viewModel.StartAsync();
-            desktop.ShutdownRequested += async (_, _) => await viewModel.DisposeAsync();
+
+            // Stopping has to be awaited. An async handler on this event runs
+            // as async void: the process can exit while Dire Wolf, the BBS
+            // store, ARDOP and the CMS relay are still closing, and their
+            // files and sockets are left half-written.
+            //
+            // So the first request is cancelled, the node is stopped, and the
+            // lifetime is asked again with nothing left to do.
+            bool stopping = false;
+
+            desktop.ShutdownRequested += (_, e) =>
+            {
+                if (stopping) return;
+
+                e.Cancel = true;
+                _ = StopThenExitAsync();
+            };
+
+            async Task StopThenExitAsync()
+            {
+                stopping = true;
+
+                try
+                {
+                    await viewModel.DisposeAsync();
+                }
+                catch (Exception ex)
+                {
+                    // A failed stop must still end the process: the log says
+                    // what went wrong, and a window that will not close helps
+                    // nobody.
+                    WriteCrashLog(ex);
+                }
+
+                desktop.Shutdown();
+            }
         }
 
         base.OnFrameworkInitializationCompleted();

@@ -30,6 +30,46 @@ public partial class MainWindow : Window
 
         _yappTimer.Start();
         Closed += (_, _) => _yappTimer.Stop();
+
+        Closing += OnClosingAsync;
+    }
+
+    /// <summary>Set once the sysop has agreed to end the live work.</summary>
+    private bool _exitConfirmed;
+
+    /// <summary>Set while the exit prompt is open, so it cannot stack.</summary>
+    private bool _askingToExit;
+
+    /// <summary>
+    /// Asks before closing while a session or a forwarding run is live, since
+    /// closing ends those connections. Everything else closes without a
+    /// prompt: a node that has nothing on the air has nothing to lose.
+    /// </summary>
+    private async void OnClosingAsync(object? sender, WindowClosingEventArgs e)
+    {
+        if (_exitConfirmed || _askingToExit) return;
+        if (ViewModel?.LiveWorkSummary() is not { } summary) return;
+
+        e.Cancel = true;
+        _askingToExit = true;
+
+        try
+        {
+            bool confirmed = await ConfirmDialog.ShowAsync(
+                this,
+                "Stop the node?",
+                $"Closing QSPacket ends this work: {summary}",
+                "Stop the node");
+
+            if (!confirmed) return;
+
+            _exitConfirmed = true;
+            Close();
+        }
+        finally
+        {
+            _askingToExit = false;
+        }
     }
 
     /// <summary>Picks a file and starts sending it with YAPP.</summary>

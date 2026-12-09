@@ -13,7 +13,7 @@ A modern, cross-platform packet radio node and BBS with a desktop UI, for sysops
 - **INP3 routing** — `INP3=1` probes neighbours with L3RTT frames, ingests RIF metrics from other nodes and prefers a route with a measured time over one known only by quality. Measured routes are advertised back to neighbours in RIF datagrams, and the Setup Menu has the switch. RIFs go only to neighbours that have shown they speak INP3 (by answering a probe or sending routing information), so a classic NET/ROM node such as TheNET still sees nothing but ordinary NODES broadcasts
 - **BBS** — personal mail and bulletins, FBB-style command surface (`L`, `R`, `S`, `K`, `B`), FBB B2F forwarding to other BBSes
 - **Applications** — the aliases a caller can reach: BBS, CHAT, RMS, DX and command-only slots, each switched on or off and each with a main-screen indicator lamp. See [Applications](#applications-the-aliases-callers-can-reach)
-- **Soundcard modem** — QSPacket launches Dire Wolf as a managed subprocess. Configure audio device, modem speed (1200/9600 baud), and PTT method (CM108/GPIO/RTS/DTR) from the UI
+- **Soundcard modem** — QSPacket launches Dire Wolf as a managed subprocess. Configure the Dire Wolf binary (`DIREWOLFPATH`, with a Browse button, or the copy on PATH), audio device, modem speed (1200/9600 baud), and PTT method (CM108/GPIO/RTS/DTR) from the UI
 - **LLM assistant** — optional. No weights are bundled in the default package; the suggested model is Qwen2.5-1.5B-Instruct Q4_K_M (about 1.1 GB, Apache-2.0), which Setup → Models downloads on request and an offline installer can carry in `models/`. It runs locally without network access when enabled. Leave the model override blank in Setup to use the installed model; an explicit path or remote URL overrides it. A GGUF dropped into a `models` folder beside the application is found automatically, as is one beside the configuration file; with no model installed the assistant stays off and the node is unaffected. Existing model paths remain unchanged. See `models/MODEL-NOTICE.txt` for provenance and licence. A model chosen to fit the hardware floor will understand less: Setup says what the chosen model handles poorly, and the assistant repeats it once when it starts. Setup → Models lists the suggested models by hardware tier; choosing one downloads it on request, from a URL pinned to a repository commit and checked against a recorded SHA-256, and refuses any entry whose hash is missing. Install stays disabled for a model the pinned inference runtime cannot open, so a pick always ends in something the node can run.
 - **Licence-gated HF access** — General class or higher for HF ports. Per-port overrides for 10 m and allow/deny lists
 - **Calling conventions** — commands a packet operator knows: `NODES`, `ROUTES`, `PORTS`, `MHEARD`, `C <call>` to connect, `B` for the BBS, `FWD <call>` to forward mail, `BYE` to leave
@@ -32,7 +32,7 @@ A modern, cross-platform packet radio node and BBS with a desktop UI, for sysops
 ### Prerequisites
 
 - .NET 10 SDK (see `global.json` for the exact version)
-- For soundcard modem: [Dire Wolf](https://github.com/wb2osz/direwolf) installed as `direwolf` on PATH. QSPacket runs that name; the path is not yet editable in Setup
+- For soundcard modem: [Dire Wolf](https://github.com/wb2osz/direwolf) installed as `direwolf` on PATH, or point QSPacket at the binary in Setup → Ports (`DIREWOLFPATH`)
 
 ### Build
 

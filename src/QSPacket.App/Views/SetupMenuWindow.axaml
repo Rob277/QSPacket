@@ -101,6 +101,19 @@
                                Foreground="{DynamicResource MutedBrush}"
                                Text="A port is one radio path. Pick how it reaches the TNC, then set the band and access rules; the rest are timing defaults that rarely need changing. Hover a label for what it does." />
 
+                    <StackPanel Spacing="3" MaxWidth="420" HorizontalAlignment="Left">
+                        <TextBlock Text="Dire Wolf program" FontSize="12"
+                                   ToolTip.Tip="The Dire Wolf binary every soundcard port runs. A bare name such as direwolf means the copy on PATH; a full path picks a specific installation." />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <TextBox Grid.Column="0" Text="{Binding DireWolfPath}"
+                                     PlaceholderText="direwolf" />
+                            <Button Grid.Column="1" Content="Browse..." MinWidth="84"
+                                    Command="{Binding BrowseForDireWolfCommand}" />
+                        </Grid>
+                        <TextBlock Classes="hint" TextWrapping="Wrap"
+                                   Text="Used by every soundcard port. Leave it as direwolf to take the copy that is installed on PATH." />
+                    </StackPanel>
+
                     <Grid ColumnDefinitions="240,*" ColumnSpacing="12">
                         <DockPanel Grid.Column="0">
                             <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">

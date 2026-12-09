@@ -63,10 +63,18 @@ public partial class SetupMenuWindow : Window
                 AllowMultiple = false,
                 FileTypeFilter =
                 [
-                    new FilePickerFileType("FCC licence archive")
-                    {
-                        Patterns = ["*.zip"],
-                    },
+                    // A caller that knows what it wants (the Dire Wolf binary,
+                    // for example) names its own patterns; the licence archive
+                    // is the picker's default.
+                    request.Patterns is null
+                        ? new FilePickerFileType("FCC licence archive")
+                        {
+                            Patterns = ["*.zip"],
+                        }
+                        : new FilePickerFileType(request.TypeName ?? "Files")
+                        {
+                            Patterns = request.Patterns,
+                        },
                     FilePickerFileTypes.All,
                 ],
             });
@@ -88,73 +96,6 @@ public partial class SetupMenuWindow : Window
     /// deliberate rather than to make it pretty.
     /// </para>
     /// </summary>
-    private async Task<bool> ShowConfirmationAsync(ConfirmRequest request)
-    {
-        // The dialog is built here rather than in XAML, so it inherits no
-        // styles. A transparent background was the old choice and it left the
-        // setup menu visible through the dialog; borrowing the owner's surface
-        // brush keeps it opaque and matching the window it belongs to.
-        var dialog = new Window
-        {
-            Title = request.Title,
-            Width = 480,
-            SizeToContent = SizeToContent.Height,
-            CanResize = false,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = Background,
-        };
-
-        bool confirmed = false;
-
-        var confirmButton = new Button
-        {
-            Content = request.ConfirmLabel,
-            MinWidth = 110,
-            IsDefault = true,
-        };
-
-        var cancelButton = new Button
-        {
-            Content = "Cancel",
-            MinWidth = 88,
-            IsCancel = true,
-        };
-
-        confirmButton.Click += (_, _) => { confirmed = true; dialog.Close(); };
-        cancelButton.Click += (_, _) => dialog.Close();
-
-        dialog.Content = new Border
-        {
-            Padding = new Avalonia.Thickness(20),
-            Child = new StackPanel
-            {
-                Spacing = 16,
-                Children =
-                {
-                    new TextBlock
-                    {
-                        Text = request.Title,
-                        FontSize = 15,
-                        FontWeight = Avalonia.Media.FontWeight.SemiBold,
-                    },
-                    new TextBlock
-                    {
-                        Text = request.Message,
-                        TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-                        FontSize = 12.5,
-                    },
-                    new StackPanel
-                    {
-                        Orientation = Avalonia.Layout.Orientation.Horizontal,
-                        HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right,
-                        Spacing = 8,
-                        Children = { cancelButton, confirmButton },
-                    },
-                },
-            },
-        };
-
-        await dialog.ShowDialog(this);
-        return confirmed;
-    }
+    private Task<bool> ShowConfirmationAsync(ConfirmRequest request) =>
+        ConfirmDialog.ShowAsync(this, request.Title, request.Message, request.ConfirmLabel);
 }

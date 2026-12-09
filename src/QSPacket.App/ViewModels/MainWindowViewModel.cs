@@ -1413,27 +1413,39 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     private async Task ForwardAllConfiguredAsync()
     {
         if (_commandServer?.BbsForwarding is null || _sessions is null) return;
-        var peers = Config.ForwardPeers.Where(p => !string.IsNullOrWhiteSpace(p.Callsign)).ToList();
-        foreach (var peer in peers)
+
+        // A run under way is one of the reasons not to close the window
+        // without asking: a message can be half sent when the ports go down.
+        _forwardingRuns++;
+
+        try
         {
-            try
+            var peers = Config.ForwardPeers.Where(p => !string.IsNullOrWhiteSpace(p.Callsign)).ToList();
+            foreach (var peer in peers)
             {
-                int portNum = peer.PortNum > 0 ? peer.PortNum : _runtime.Ports
-                    .Where(p => p.IsActive && p.Quality > 0).OrderBy(p => p.PortNum).FirstOrDefault()?.PortNum ?? 0;
-                if (portNum <= 0) continue;
-                var session = await _sessions.ConnectAsync(portNum, peer.Callsign).ConfigureAwait(false);
-                var exchange = new BbsForwardingExchange(
-                    _commandServer.BbsForwarding, peer.Callsign, portNum, session, _sessions);
-                var result = await exchange.StartAsync().ConfigureAwait(false);
-                _sessions.Disconnect(portNum, peer.Callsign, "Scheduled forward");
-                AppendLine(ConsoleLineKind.Info, result.Failure is null
-                    ? $"Forward to {peer.Callsign}: {result.Sent} sent, {result.Received} received"
-                    : $"Forward to {peer.Callsign} failed: {result.Failure}");
+                try
+                {
+                    int portNum = peer.PortNum > 0 ? peer.PortNum : _runtime.Ports
+                        .Where(p => p.IsActive && p.Quality > 0).OrderBy(p => p.PortNum).FirstOrDefault()?.PortNum ?? 0;
+                    if (portNum <= 0) continue;
+                    var session = await _sessions.ConnectAsync(portNum, peer.Callsign).ConfigureAwait(false);
+                    var exchange = new BbsForwardingExchange(
+                        _commandServer.BbsForwarding, peer.Callsign, portNum, session, _sessions);
+                    var result = await exchange.StartAsync().ConfigureAwait(false);
+                    _sessions.Disconnect(portNum, peer.Callsign, "Scheduled forward");
+                    AppendLine(ConsoleLineKind.Info, result.Failure is null
+                        ? $"Forward to {peer.Callsign}: {result.Sent} sent, {result.Received} received"
+                        : $"Forward to {peer.Callsign} failed: {result.Failure}");
+                }
+                catch (Exception ex)
+                {
+                    AppendLine(ConsoleLineKind.Warning, $"Scheduled forward to {peer.Callsign}: {ex.Message}");
+                }
             }
-            catch (Exception ex)
-            {
-                AppendLine(ConsoleLineKind.Warning, $"Scheduled forward to {peer.Callsign}: {ex.Message}");
-            }
+        }
+        finally
+        {
+            _forwardingRuns--;
         }
     }
 
@@ -2352,6 +2364,42 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         DiagnosticSeverity.Warning => ConsoleLineKind.Warning,
         _ => ConsoleLineKind.Info,
     };
+
+    /// <summary>Forwarding runs under way right now.</summary>
+    private int _forwardingRuns;
+
+    /// <summary>AX.25 sessions open right now, in either direction.</summary>
+    public int ActiveSessionCount => _sessions?.ActiveSessionCount ?? 0;
+
+    /// <summary>
+    /// What closing the window would interrupt, or null when nothing is live.
+    /// </summary>
+    public string? LiveWorkSummary() => DescribeLiveWork(ActiveSessionCount, _forwardingRuns > 0);
+
+    /// <summary>
+    /// The sentence the exit prompt shows. Split out from the counters so the
+    /// wording can be checked without a running node.
+    /// </summary>
+    public static string? DescribeLiveWork(int sessions, bool forwarding)
+    {
+        if (sessions <= 0 && !forwarding) return null;
+
+        string what = sessions switch
+        {
+            <= 0 => "",
+            1 => "1 session is still open",
+            _ => $"{sessions} sessions are still open",
+        };
+
+        if (forwarding)
+        {
+            what = what.Length == 0
+                ? "a forwarding run is in progress"
+                : what + " and a forwarding run is in progress";
+        }
+
+        return char.ToUpperInvariant(what[0]) + what[1..] + ".";
+    }
 
     public async ValueTask DisposeAsync()
     {

@@ -349,8 +349,19 @@ public sealed partial class LicenseSettingsViewModel : ObservableObject
 public sealed class PickerRequest
 {
     public required string Title { get; init; }
+
     public required string Placeholder { get; init; }
+
     public bool IsFolder { get; init; }
+
+    /// <summary>
+    /// File patterns to show, when the caller knows them. Null means the
+    /// picker's own default, which is the licence archive.
+    /// </summary>
+    public string[]? Patterns { get; init; }
+
+    /// <summary>Name for the pattern list. Ignored when Patterns is null.</summary>
+    public string? TypeName { get; init; }
 }
 
 /// <summary>A request for the view to confirm a consequential action.</summary>

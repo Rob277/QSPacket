@@ -330,6 +330,13 @@ public sealed class ConfigParser
 
             ["LLMENABLED"] = (c, v, _) => c.LlmEnabled = ParseBool(v),
             ["LLMMODEL"] = (c, v, _) => c.LlmModelPath = v,
+
+            // A bare name means "find it on PATH", which is how Dire Wolf is
+            // installed on Linux and how most sysops start. A blank value is
+            // the same as the default rather than an error: no soundcard port
+            // can guess a program, so the name is the honest fallback.
+            ["DIREWOLFPATH"] = (c, v, _) =>
+                c.DireWolfPath = v.Trim().Length > 0 ? v.Trim() : "direwolf",
         };
 
     /// <summary>Directive names QSPacket models inside a PORT block.</summary>
@@ -1118,6 +1125,10 @@ public sealed class ConfigParser
         ConsiderBool("LLMENABLED", config.LlmEnabled);
         Consider("LLMMODEL", config.LlmModelPath, "");
 
+        // Only written when it differs from the default name, so an unchanged
+        // configuration does not grow a line it never had.
+        Consider("DIREWOLFPATH", config.DireWolfPath, "direwolf");
+
         if (toAdd.Count > 0)
         {
             sb.Append(nl);
@@ -1217,6 +1228,7 @@ public sealed class ConfigParser
         "CALLSIGNDBLOOKUP" => Bool(c.CallsignDbOnDemandLookupEnabled),
         "LLMENABLED" => Bool(c.LlmEnabled),
         "LLMMODEL" => c.LlmModelPath,
+        "DIREWOLFPATH" => c.DireWolfPath,
         _ => null,
     };
 
@@ -1641,6 +1653,20 @@ public sealed class ConfigParser
                 $"Port {port.PortNum} ({port.Id}) has FX25TX={port.Fx25Tx}, but Dire Wolf " +
                 "accepts only 0 (off), 1 (size-based), 16, 32 or 64 (parity bytes).",
                 0, null));
+        }
+
+        // A soundcard port is Dire Wolf, so a path with a folder in it has to
+        // point at something real. A bare name is left alone: it may be on
+        // PATH, and the only way to tell is to run it.
+        if (config.Ports.Any(p => p.Type.Equals("SOUNDCARD", StringComparison.OrdinalIgnoreCase)) &&
+            (config.DireWolfPath.Contains('/') || config.DireWolfPath.Contains('\\')) &&
+            !File.Exists(config.DireWolfPath))
+        {
+            config.Diagnostics.Add(new ConfigDiagnostic(
+                DiagnosticSeverity.Warning,
+                $"DIREWOLFPATH points at '{config.DireWolfPath}', but no file exists there, so a " +
+                "soundcard port cannot start. Check the path in Setup, or use the name direwolf " +
+                "to take the copy on PATH."));
         }
 
         // OBSMIN above OBSINIT would mean no route is ever advertised: a route

@@ -489,6 +489,27 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         OnPropertyChanged(nameof(LlmStatus));
     }
 
+    /// <summary>
+    /// Picks the Dire Wolf program for the soundcard ports. The binary is the
+    /// one thing a new soundcard setup cannot guess, so it should not need a
+    /// text editor to point at it.
+    /// </summary>
+    [RelayCommand]
+    private async Task BrowseForDireWolfAsync()
+    {
+        if (RequestPathAsync is null) return;
+
+        string? picked = await RequestPathAsync(new PickerRequest
+        {
+            Title = "Choose the Dire Wolf program",
+            Placeholder = "direwolf",
+            Patterns = ["*"],
+            TypeName = "Programs",
+        });
+
+        if (picked is not null) DireWolfPath = picked;
+    }
+
     [ObservableProperty] private string _direWolfPath = "";
 
     public string LlmStatus
@@ -709,7 +730,9 @@ public sealed partial class SetupMenuViewModel : ObservableObject
 
         _working.LlmEnabled = LlmEnabled;
         _working.LlmModelPath = LlmModelPath.Trim();
-        _working.DireWolfPath = DireWolfPath.Trim();
+        // A blank box means the default name, which is what a soundcard port
+        // needs to find Dire Wolf on PATH.
+        _working.DireWolfPath = DireWolfPath.Trim().Length > 0 ? DireWolfPath.Trim() : "direwolf";
 
         _working.Ports.Clear();
         foreach (var row in Ports.OrderBy(p => p.PortNum))
