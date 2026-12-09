@@ -66,7 +66,7 @@ public sealed class MailboxHost : IAsyncDisposable
     /// station connecting now finds a working BBS. A reload starts afresh, so
     /// any socket and relay from a previous run is stopped first.
     /// </summary>
-    public async Task StartAsync(NodeCommandServer? commands)
+    public async Task StartAsync(NodeCommandServer? commands, HfGatewayHost? hfGateway = null)
     {
         await StopServicesAsync().ConfigureAwait(false);
 
@@ -151,7 +151,7 @@ public sealed class MailboxHost : IAsyncDisposable
                 commands.BbsForwarding = Forwarding;
             }
 
-            StartRmsGateway(config, rmsApplication, commands);
+            await StartRmsGatewayAsync(config, rmsApplication, commands, hfGateway).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -171,8 +171,8 @@ public sealed class MailboxHost : IAsyncDisposable
     /// No key is consulted: packet peer-to-peer needs none, and the access key
     /// only ever belongs to the CMS link.
     /// </summary>
-    private void StartRmsGateway(
-        QspacketConfig config, ApplicationConfig? rmsApplication, NodeCommandServer? commands)
+    private async Task StartRmsGatewayAsync(
+        QspacketConfig config, ApplicationConfig? rmsApplication, NodeCommandServer? commands, HfGatewayHost? hfGateway)
     {
         if (rmsApplication is null)
         {
@@ -223,22 +223,11 @@ public sealed class MailboxHost : IAsyncDisposable
 
         StartCmsRelay(config, rmsCall);
 
-        // The HF side needs the soundcard, which belongs to the application, so
-        // it is asked for here rather than built in this layer.
-        if (config.ArdopEnabled && _options.RmsStarted is not null)
-            _ = StartRmsStartedAsync(_options.RmsStarted, _rms);
-    }
-
-    private async Task StartRmsStartedAsync(Func<RmsService, Task> hook, RmsService gateway)
-    {
-        try
-        {
-            await hook(gateway).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            Log(DiagnosticSeverity.Error, $"The HF gateway could not start: {ex.Message}");
-        }
+        // The HF gateway serves this RMS service on its own modem link. The
+        // node host owns it and builds it; this mailbox only starts it, so the
+        // packet gateway is never held up by a modem that is not there.
+        if (config.ArdopEnabled && hfGateway is not null)
+            await hfGateway.StartAsync(_rms, commands).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -382,18 +371,10 @@ public sealed class MailboxHost : IAsyncDisposable
     public ValueTask DisposeAsync() => new(StopAsync());
 }
 
-/// <summary>
-/// What the mailbox needs from the application: where its data lives, and how to
-/// start the HF side that needs the computer's soundcard.
+/// <summary>What the mailbox needs from the application: where its data lives.
 /// </summary>
 public sealed record MailboxHostOptions
 {
     /// <summary>The directory holding the message store and the user list.</summary>
     public required string DataDirectory { get; init; }
-
-    /// <summary>
-    /// Called with the running gateway when ARDOP is switched on. The
-    /// application starts the modem, because the soundcard belongs to it.
-    /// </summary>
-    public Func<RmsService, Task>? RmsStarted { get; init; }
 }

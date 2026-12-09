@@ -51,10 +51,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// <summary>The mailbox and Winlink gateway, owned by the node host.</summary>
     private MailboxHost? Mailbox => _host?.Mailbox;
 
-    /// <summary>Shared client for the internet-backed applications (WX, PROP).</summary>
-
-    private ArdopGateway? _ardop;
-    private ArdopSoundcardStation? _ardopStation;
 
     public MainWindowViewModel()
     {
@@ -435,18 +431,26 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             AssistantChanged = service => _commands.Llm = service,
             AssistantDataDirectory = Path.GetDirectoryName(ConfigPath) ?? ".",
 
-            // A station dialling an application's own call must be answered by
-            // that application, not by the node prompt.
-            PortAttached = RegisterApplicationCalls,
-
             // The mailbox and Winlink gateway start with the node, before any
             // port is attached. The HF side needs the soundcard, which belongs
-            // to this application, so it is asked for here.
+            // to this application, so the soundcard is handed to the host here
+            // and the host starts and stops the gateway itself.
             Mailbox = new MailboxHostOptions
             {
                 DataDirectory = Path.GetDirectoryName(ConfigPath) ?? ".",
-                RmsStarted = StartHfGatewayAsync,
             },
+
+            // The soundcard is this application's hardware. The host only
+            // needs the loopback ports the internal modem listens on, so it
+            // asks for a station and disposes of it with the gateway.
+            HfGateway = new HfGatewayOptions { StartSoundcard = StartSoundcard },
+
+            // The forwarding timer is the node's, but the interval is a
+            // setting the sysop changes in Setup, so it is asked for afresh
+            // each time the host starts the timer.
+            ForwardInterval = () => Config.ForwardIntervalMinutes > 0
+                ? TimeSpan.FromMinutes(Config.ForwardIntervalMinutes)
+                : null,
 
             // Chat, weather, propagation and the DX feed live in the host,
             // and so do the network services (telnet console, APRS-IS
@@ -457,26 +461,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         _host.MailboxChanged += (_, _) => OnMailboxChanged();
         _host.AppsChanged += (_, _) => OnAppsChanged();
 
+        // The host greets an inbound NET/ROM circuit with the node prompt.
+        // The window only says, on screen, that a circuit opened.
         _host.CircuitOpened += (_, e) =>
         {
             AppendLine(ConsoleLineKind.Info,
                 $"NET/ROM circuit {(e.IsInbound ? "from" : "to")} {e.OriginatingUser} on {e.PortId}");
-
-            // A station that routed here over NET/ROM is a station at the node,
-            // so it gets the node prompt. Without this it is connected to a node
-            // that never speaks to it.
-            if (!e.IsInbound || RfCommands is null) return;
-
-            try
-            {
-                RfCommands.AttachCircuit(e.Circuit, e.PortNum, e.PortId, e.OriginatingUser);
-            }
-            catch (Exception ex)
-            {
-                // A circuit that cannot be greeted must not take the node down.
-                AppendLine(ConsoleLineKind.Warning,
-                    $"Could not greet {e.OriginatingUser} over NET/ROM: {ex.Message}");
-            }
         };
 
         await _host.StartAsync();
@@ -520,13 +510,27 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     }
 
     /// <summary>
-    /// Starts the HF half of the gateway for the mailbox's RMS service. A
-    /// reload rebuilds the mailbox, so an old modem link is released first.
+    /// Starts this computer's internal ARDOP modem on its soundcard, for the
+    /// host's HF gateway. Returns null, after saying why, when this computer
+    /// has no Windows soundcard access.
     /// </summary>
-    private async Task StartHfGatewayAsync(RmsService gateway)
+    private ISoundcardModem? StartSoundcard(QspacketConfig config)
     {
-        await StopArdopAsync();
-        await StartArdopAsync(gateway);
+        if (!ArdopAudio.Supported)
+        {
+            AppendLine(ConsoleLineKind.Error,
+                "The internal ARDOP modem needs Windows soundcard access; " +
+                "use ARDOPMODEM=EXTERNAL on this computer.");
+            return null;
+        }
+
+        return ArdopSoundcardStation.Start(
+            $"{config.ArdopCallsign.Trim().ToUpperInvariant()} internal modem",
+            config.ArdopGrid,
+            config.ArdopCapture,
+            config.ArdopPlayback,
+            config.ArdopPtt,
+            config.ArdopPttPort);
     }
 
     /// <summary>
@@ -539,126 +543,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         BbsState = Mailbox?.State ?? "No BBS is configured.";
         BbsStatus = Mailbox?.Status ?? "not configured";
 
-        if (Mailbox?.Forwarding is not null && Config.ForwardIntervalMinutes > 0)
-        {
-            _ = ScheduleForwardAsync();
-            AppendLine(ConsoleLineKind.Info,
-                $"BBS forwarding scheduled every {Config.ForwardIntervalMinutes} minute(s)");
-        }
-
         State.Refresh();
     }
-
-    /// <summary>
-    /// Starts the HF side of the gateway: ARDOP, the same mailbox and B2F
-    /// exchange the VHF packet port serves.
-    /// <para>
-    /// The modem is either a separate program (ardopcf) or, with
-    /// ARDOPMODEM=INTERNAL, this program's own modem on the PC's soundcard. In
-    /// both cases the gateway talks to a loopback host interface. Failing to
-    /// start it is a configuration or cabling fault, not a reason to stop the
-    /// packet gateway: it is logged and the node carries on.
-    /// </para>
-    /// </summary>
-    private async Task StartArdopAsync(RmsService gateway)
-    {
-        string callsign = Config.ArdopCallsign.Trim().ToUpperInvariant();
-
-        if (callsign.Length == 0)
-        {
-            AppendLine(ConsoleLineKind.Error,
-                "ARDOP is enabled but ARDOPCALL is empty, so the HF gateway will not start.");
-            return;
-        }
-
-        ArdopSoundcardStation? station = null;
-
-        try
-        {
-            string host = Config.ArdopHost;
-            int commandPort = Config.ArdopCommandPort;
-            int dataPort = Config.ArdopDataPort;
-
-            if (Config.ArdopModem == "INTERNAL")
-            {
-                if (!ArdopAudio.Supported)
-                {
-                    AppendLine(ConsoleLineKind.Error,
-                        "The internal ARDOP modem needs Windows soundcard access; " +
-                        "use ARDOPMODEM=EXTERNAL on this computer.");
-                    return;
-                }
-
-                station = ArdopSoundcardStation.Start(
-                    $"{callsign} internal modem",
-                    Config.ArdopGrid,
-                    Config.ArdopCapture,
-                    Config.ArdopPlayback,
-                    Config.ArdopPtt,
-                    Config.ArdopPttPort);
-
-                host = "127.0.0.1";
-                commandPort = station.CommandPort;
-                dataPort = station.DataPort;
-
-                AppendLine(ConsoleLineKind.Info,
-                    $"ARDOP internal modem listening on soundcard devices " +
-                    $"{Config.ArdopCapture}/{Config.ArdopPlayback}, PTT {Config.ArdopPtt}.");
-            }
-
-            var ardop = new ArdopGateway(
-                gateway, callsign, host, commandPort, dataPort,
-                Config.ArdopBandwidth, Config.ArdopBusyBlock,
-                message => AppendLine(ConsoleLineKind.Info, message));
-
-            await ardop.StartAsync();
-            _ardop = ardop;
-            _ardopStation = station;
-
-            // HFCALL needs a mailbox to exchange: the forwarding service is
-            // that mailbox, so a node without a BBS has nothing to call with.
-            if (RfCommands?.BbsForwarding is { } forwarding)
-            {
-                RfCommands.Ardop = new ArdopClient(
-                    ardop, forwarding, message => AppendLine(ConsoleLineKind.Info, message));
-            }
-            else
-            {
-                // Inbound Winlink works without a mailbox; calling out needs
-                // one to exchange, so say which half is running.
-                AppendLine(ConsoleLineKind.Info,
-                    "ARDOP is answering inbound stations; HFCALL needs a BBS mailbox.");
-            }
-        }
-        catch (Exception ex) when (ex is IOException or SocketException or
-                                   ArgumentException or InvalidOperationException or
-                                   UnauthorizedAccessException or TimeoutException)
-        {
-            if (station is not null) await station.DisposeAsync().ConfigureAwait(false);
-
-            AppendLine(ConsoleLineKind.Error,
-                $"ARDOP HF gateway could not start: {ex.Message}");
-        }
-    }
-
-    private async Task StopArdopAsync()
-    {
-        if (_ardop is null) return;
-
-        ArdopGateway gateway = _ardop;
-        _ardop = null;
-
-        if (RfCommands is not null) RfCommands.Ardop = null;
-
-        await gateway.DisposeAsync();
-
-        if (_ardopStation is { } station)
-        {
-            _ardopStation = null;
-            await station.DisposeAsync();
-        }
-    }
-
 
     /// <summary>The live chat room, owned by the node host.</summary>
     public ChatService? Chat => _host?.Chat;
@@ -674,34 +560,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
     /// <summary>Short state word for the BBS application box.</summary>
     [ObservableProperty] private string _bbsStatus = "not configured";
-
-    /// <summary>
-    /// Registers each application's callsign with the AX.25 listener, so a
-    /// station dialling GB7TST-1 is answered by the BBS instead of silence.
-    /// <para>
-    /// Only applications set to answer on their own callsign are registered;
-    /// the rest stay reachable by typing their alias at the node prompt, and
-    /// the node's own call is never added twice.
-    /// </para>
-    /// </summary>
-    private void RegisterApplicationCalls(int portNum)
-    {
-        if (Sessions is null) return;
-
-        foreach (var application in Config.Applications)
-        {
-            if (!application.AnswersOnSsid) continue;
-            if (application.Callsign.Length == 0) continue;
-            if (application.Callsign.Equals(Config.NodeCall, StringComparison.OrdinalIgnoreCase)) continue;
-
-            if (!Sessions.AddLocalAlias(portNum, application.Callsign))
-            {
-                AppendLine(ConsoleLineKind.Warning,
-                    $"Could not answer {application.Callsign} ({application.Alias}) on port {portNum}: " +
-                    "the callsign is not usable or the port is not attached.");
-            }
-        }
-    }
 
     /// <summary>
     /// One status word for an application alias. Something behind the alias
@@ -725,63 +583,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
     /// <summary>How many messages the BBS holds, for the console.</summary>
     public int BbsMessageCount => Mailbox?.MessageCount ?? 0;
-
-    /// <summary>
-    /// Runs a periodic forwarding loop. Each cycle checks every configured peer
-    /// and forwards pending messages. The interval is controlled by
-    /// <see cref="QspacketConfig.ForwardIntervalMinutes"/>.
-    /// </summary>
-    private async Task ScheduleForwardAsync()
-    {
-        while (IsRunning && RfCommands?.BbsForwarding is not null && Sessions is not null)
-        {
-            var interval = Config.ForwardIntervalMinutes;
-            if (interval <= 0) break;
-            await Task.Delay(TimeSpan.FromMinutes(interval)).ConfigureAwait(false);
-            if (!IsRunning) break;
-            await ForwardAllConfiguredAsync().ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>Forward pending mail to every configured peer.</summary>
-    private async Task ForwardAllConfiguredAsync()
-    {
-        if (RfCommands?.BbsForwarding is null || Sessions is null) return;
-
-        // A run under way is one of the reasons not to close the window
-        // without asking: a message can be half sent when the ports go down.
-        _forwardingRuns++;
-
-        try
-        {
-            var peers = Config.ForwardPeers.Where(p => !string.IsNullOrWhiteSpace(p.Callsign)).ToList();
-            foreach (var peer in peers)
-            {
-                try
-                {
-                    int portNum = peer.PortNum > 0 ? peer.PortNum : _runtime.Ports
-                        .Where(p => p.IsActive && p.Quality > 0).OrderBy(p => p.PortNum).FirstOrDefault()?.PortNum ?? 0;
-                    if (portNum <= 0) continue;
-                    var session = await Sessions.ConnectAsync(portNum, peer.Callsign).ConfigureAwait(false);
-                    var exchange = new BbsForwardingExchange(
-                        RfCommands.BbsForwarding, peer.Callsign, portNum, session, Sessions);
-                    var result = await exchange.StartAsync().ConfigureAwait(false);
-                    Sessions.Disconnect(portNum, peer.Callsign, "Scheduled forward");
-                    AppendLine(ConsoleLineKind.Info, result.Failure is null
-                        ? $"Forward to {peer.Callsign}: {result.Sent} sent, {result.Received} received"
-                        : $"Forward to {peer.Callsign} failed: {result.Failure}");
-                }
-                catch (Exception ex)
-                {
-                    AppendLine(ConsoleLineKind.Warning, $"Scheduled forward to {peer.Callsign}: {ex.Message}");
-                }
-            }
-        }
-        finally
-        {
-            _forwardingRuns--;
-        }
-    }
 
     // -------------------------------------------------------------- command entry
 
@@ -1351,11 +1152,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             Sessions.Layer3DataReceived -= OnSessionBytes;
         }
 
-        // The HF modem is this program's own process or soundcard, so it stops
-        // before the mailbox it serves.
-        await StopArdopAsync();
-
-        // The host stops the mailbox, the command server and the session layer.
+        // The host stops the HF gateway, the mailbox, the command server and
+        // the session layer.
         if (_host is not null) await _host.StopSessionsAsync();
 
         // The monitor subscribes to the manager, so it must let go before the
@@ -1653,8 +1451,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         _ => ConsoleLineKind.Info,
     };
 
-    /// <summary>Forwarding runs under way right now.</summary>
-    private int _forwardingRuns;
 
     /// <summary>AX.25 sessions open right now, in either direction.</summary>
     public int ActiveSessionCount => Sessions?.ActiveSessionCount ?? 0;
@@ -1669,7 +1465,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// <summary>
     /// What closing the window would interrupt, or null when nothing is live.
     /// </summary>
-    public string? LiveWorkSummary() => DescribeLiveWork(ActiveSessionCount, _forwardingRuns > 0);
+    public string? LiveWorkSummary() => DescribeLiveWork(ActiveSessionCount, _host?.IsForwarding == true);
 
     /// <summary>
     /// The sentence the exit prompt shows. Split out from the counters so the
@@ -1699,9 +1495,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     public async ValueTask DisposeAsync()
     {
         State.StopActivityTimer();
-        await StopArdopAsync();
 
-        // The host stops the assistant, the network services, the chat room
+        // The host stops the HF gateway, the assistant, the network services, the chat room
         // and the DX feed, then the mailbox, then the command server and the session
         // layer, then NET/ROM and the beacons, then the ports: each holds a
         // subscription to the one below and sends through it.

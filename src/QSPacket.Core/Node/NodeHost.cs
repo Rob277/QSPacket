@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using Packet.Ax25;
 using Packet.Core;
 using QSPacket.Core.Aprs;
+using QSPacket.Core.Bbs;
 using QSPacket.Core.Chat;
 using QSPacket.Core.Config;
 using QSPacket.Core.Internet;
@@ -40,6 +41,8 @@ public sealed class NodeHost : IAsyncDisposable
     private AprsBridge? _aprsBridge;
     private NodeMapReporter? _nodeMap;
     private SnmpAgent? _snmp;
+    private HfGatewayHost? _hfGateway;
+    private CancellationTokenSource? _forwardTimer;
 
     public NodeHost(
         NodeRuntime runtime,
@@ -104,6 +107,14 @@ public sealed class NodeHost : IAsyncDisposable
 
     /// <summary>The assistant, or null when it is off or has no model.</summary>
     public LlmCommandService? Llm => _llmService;
+
+    /// <summary>The HF (ARDOP) gateway, or null when it is off.</summary>
+    public HfGatewayHost? HfGateway => _hfGateway;
+
+    /// <summary>True while a scheduled forwarding run is under way.</summary>
+    public bool IsForwarding => Volatile.Read(ref _forwardingRuns) > 0;
+
+    private int _forwardingRuns;
 
     public bool IsRunning => Ports is not null;
 
@@ -208,7 +219,11 @@ public sealed class NodeHost : IAsyncDisposable
         var netRom = new NetRomService(_runtime, Ports, () => _config());
 
         netRom.Logged += (_, e) => Log(DiagnosticSeverity.Warning, $"[NET/ROM] {e.Message}");
-        netRom.CircuitOpened += (_, e) => CircuitOpened?.Invoke(this, e);
+        netRom.CircuitOpened += (_, e) =>
+        {
+            CircuitOpened?.Invoke(this, e);
+            OnNetRomCircuitOpened(e);
+        };
 
         netRom.Start();
         NetRom = netRom;
@@ -300,6 +315,13 @@ public sealed class NodeHost : IAsyncDisposable
         Sessions = sessions;
         Commands = commands;
 
+        // The HF gateway answers on its own modem link, so it starts with the
+        // node like the mailbox does, before any port is attached. The mailbox
+        // starts it, because the gateway serves its RMS service; the node host
+        // owns it, so it stops with the node rather than with the mailbox.
+        _hfGateway = new HfGatewayHost(() => _config(), _options.HfGateway);
+        _hfGateway.Logged += (_, e) => Log(e.Severity, e.Message);
+
         // The mailbox is built on the command server, so it is started here,
         // before any port is attached: a station connecting immediately must
         // find a working mailbox rather than one that is still coming up.
@@ -309,7 +331,7 @@ public sealed class NodeHost : IAsyncDisposable
             mailbox.Logged += (_, e) => Log(e.Severity, e.Message);
 
             Mailbox = mailbox;
-            await mailbox.StartAsync(commands).ConfigureAwait(false);
+            await mailbox.StartAsync(commands, _hfGateway).ConfigureAwait(false);
             MailboxChanged?.Invoke(this, EventArgs.Empty);
         }
 
@@ -333,7 +355,6 @@ public sealed class NodeHost : IAsyncDisposable
             Log(DiagnosticSeverity.Warning,
                 "No licence database is loaded, so connecting stations are not licence-checked. " +
                 "Import one from Setup → Callsigns to enforce the HF restriction.");
-            return;
         }
 
         foreach (var port in _config().Ports)
@@ -346,6 +367,9 @@ public sealed class NodeHost : IAsyncDisposable
                 await sessions
                     .AttachAsync(port.PortNum, transport, _config().NodeCall, cancellationToken)
                     .ConfigureAwait(false);
+                // A station dialling an application's own call must be answered
+                // by that application, not by the node prompt.
+                RegisterApplicationCalls(sessions, port.PortNum);
                 _options.PortAttached?.Invoke(port.PortNum);
             }
             catch (Exception ex)
@@ -361,6 +385,167 @@ public sealed class NodeHost : IAsyncDisposable
         // NET/ROM hears L3 datagrams from connected neighbours and originates
         // its own L4 circuits over the same AX.25 listener.
         NetRom?.AttachSessions(sessions);
+
+        StartForwardTimer(sessions, commands);
+    }
+
+    /// <summary>
+    /// Registers each application's callsign with the AX.25 listener, so a
+    /// station dialling GB7TST-1 is answered by the BBS instead of silence.
+    /// <para>
+    /// Only applications set to answer on their own callsign are registered;
+    /// the rest stay reachable by typing their alias at the node prompt, and
+    /// the node's own call is never added twice.
+    /// </para>
+    /// </summary>
+    private void RegisterApplicationCalls(SessionManager sessions, int portNum)
+    {
+        QspacketConfig config = _config();
+
+        foreach (var application in config.Applications)
+        {
+            if (!application.AnswersOnSsid) continue;
+            if (application.Callsign.Length == 0) continue;
+            if (application.Callsign.Equals(config.NodeCall, StringComparison.OrdinalIgnoreCase)) continue;
+
+            if (!sessions.AddLocalAlias(portNum, application.Callsign))
+            {
+                Log(DiagnosticSeverity.Warning,
+                    $"Could not answer {application.Callsign} ({application.Alias}) on port {portNum}: " +
+                    "the callsign is not usable or the port is not attached.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// A station that routed here over NET/ROM is a station at the node, so it
+    /// gets the node prompt. Without this it is connected to a node that never
+    /// speaks to it.
+    /// </summary>
+    private void OnNetRomCircuitOpened(NetRomCircuitOpenedEventArgs e)
+    {
+        if (!e.IsInbound || Commands is null) return;
+
+        try
+        {
+            Commands.AttachCircuit(e.Circuit, e.PortNum, e.PortId, e.OriginatingUser);
+        }
+        catch (Exception ex)
+        {
+            // A circuit that cannot be greeted must not take the node down.
+            Log(DiagnosticSeverity.Warning,
+                $"Could not greet {e.OriginatingUser} over NET/ROM: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Starts the forwarding timer when the mailbox has forwarding and an
+    /// interval is set. Each cycle forwards pending mail to every configured
+    /// peer. One timer runs for the node, so a reload cannot leave two.
+    /// </summary>
+    private void StartForwardTimer(SessionManager sessions, NodeCommandServer commands)
+    {
+        StopForwardTimer();
+
+        if (_options.ForwardInterval?.Invoke() is not { } interval) return;
+        if (interval <= TimeSpan.Zero) return;
+        if (Mailbox?.Forwarding is null) return;
+
+        Log(DiagnosticSeverity.Info,
+            $"BBS forwarding scheduled every {interval.TotalMinutes:0.#} minute(s)");
+
+        var cts = _forwardTimer = new CancellationTokenSource();
+        _ = ScheduleForwardAsync(sessions, commands, interval, cts.Token);
+    }
+
+    private void StopForwardTimer()
+    {
+        var timer = _forwardTimer;
+        _forwardTimer = null;
+
+        timer?.Cancel();
+        timer?.Dispose();
+    }
+
+    /// <summary>
+    /// Runs a periodic forwarding loop. Each cycle checks every configured peer
+    /// and forwards pending mail. The interval is read afresh each cycle, so a
+    /// reload that changes it takes effect on the next cycle.
+    /// </summary>
+    private async Task ScheduleForwardAsync(
+        SessionManager sessions, NodeCommandServer commands, TimeSpan interval, CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                await Task.Delay(interval, cancellationToken).ConfigureAwait(false);
+                if (cancellationToken.IsCancellationRequested) return;
+
+                await ForwardAllConfiguredAsync(sessions, commands, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Stopping.
+        }
+    }
+
+    /// <summary>Forward pending mail to every configured peer.</summary>
+    private async Task ForwardAllConfiguredAsync(
+        SessionManager sessions, NodeCommandServer commands, CancellationToken cancellationToken)
+    {
+        if (commands.BbsForwarding is null) return;
+
+        // A run under way is one of the reasons the exit prompt asks first: a
+        // message can be half sent when the ports go down.
+        Interlocked.Increment(ref _forwardingRuns);
+
+        try
+        {
+            var peers = _config().ForwardPeers
+                .Where(p => !string.IsNullOrWhiteSpace(p.Callsign))
+                .ToList();
+
+            foreach (var peer in peers)
+            {
+                if (cancellationToken.IsCancellationRequested) break;
+
+                try
+                {
+                    int portNum = peer.PortNum > 0 ? peer.PortNum : _runtime.Ports
+                        .Where(p => p.IsActive && p.Quality > 0)
+                        .OrderBy(p => p.PortNum)
+                        .FirstOrDefault()?.PortNum ?? 0;
+                    if (portNum <= 0) continue;
+
+                    var session = await sessions.ConnectAsync(portNum, peer.Callsign, cancellationToken)
+                        .ConfigureAwait(false);
+                    var exchange = new BbsForwardingExchange(
+                        commands.BbsForwarding, peer.Callsign, portNum, session, sessions);
+                    var result = await exchange.StartAsync(cancellationToken).ConfigureAwait(false);
+                    sessions.Disconnect(portNum, peer.Callsign, "Scheduled forward");
+
+                    Log(DiagnosticSeverity.Info,
+                        result.Failure is null
+                            ? $"Forward to {peer.Callsign}: {result.Sent} sent, {result.Received} received"
+                            : $"Forward to {peer.Callsign} failed: {result.Failure}");
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    Log(DiagnosticSeverity.Warning,
+                        $"Scheduled forward to {peer.Callsign}: {ex.Message}");
+                }
+            }
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _forwardingRuns);
+        }
     }
 
     /// <summary>
@@ -370,6 +555,10 @@ public sealed class NodeHost : IAsyncDisposable
     /// </summary>
     public async Task StopSessionsAsync()
     {
+        // The forwarding timer sends through the sessions below, so it stops
+        // first. Cancelling its wait lets a run in progress end at the next peer.
+        StopForwardTimer();
+
         // The assistant serves the command server below, so it lets go
         // before the server does. An externally supplied service is not
         // owned here, so it is left alone.
@@ -391,6 +580,16 @@ public sealed class NodeHost : IAsyncDisposable
             await mailbox.StopAsync(Commands).ConfigureAwait(false);
             Mailbox = null;
             MailboxChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        // The HF gateway serves the mailbox's RMS service on its own modem
+        // link, so it stops before the command server it holds.
+        if (_hfGateway is not null)
+        {
+            var gateway = _hfGateway;
+            _hfGateway = null;
+            await gateway.StopAsync(Commands).ConfigureAwait(false);
+            await gateway.DisposeAsync().ConfigureAwait(false);
         }
 
         var commands = Commands;
@@ -1006,4 +1205,19 @@ public sealed record NodeHostOptions
     /// two minutes. A hook exists so a test does not wait two minutes.
     /// </summary>
     public TimeSpan? NodeMapStartupDelay { get; init; }
+
+    /// <summary>
+    /// Opts the node into scheduled BBS forwarding, with the interval it
+    /// should use. Null, the default, means no timer: the mailbox alone does
+    /// not start one, because the interval is a node policy, not a mailbox
+    /// fact. The desktop passes an interval provider; a test passes its own.
+    /// </summary>
+    public Func<TimeSpan?>? ForwardInterval { get; init; }
+
+    /// <summary>
+    /// The HF gateway options, or null for an external modem only. The
+    /// desktop passes its soundcard here; a headless node with no soundcard
+    /// keeps ARDOPMODEM=EXTERNAL.
+    /// </summary>
+    public HfGatewayOptions? HfGateway { get; init; }
 }

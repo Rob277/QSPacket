@@ -1,4 +1,5 @@
 using M0LTE.Radio.Audio;
+using QSPacket.Core.Node;
 using QSPacket.Core.Rms;
 
 namespace QSPacket.App.Audio;
@@ -11,7 +12,7 @@ namespace QSPacket.App.Audio;
 /// transmitter instead of leaving them to the process exit.
 /// </para>
 /// </summary>
-internal sealed class ArdopSoundcardStation : IAsyncDisposable
+internal sealed class ArdopSoundcardStation : ISoundcardModem
 {
     private readonly EmbeddedArdopModem _modem;
     private readonly List<IDisposable> _devices;

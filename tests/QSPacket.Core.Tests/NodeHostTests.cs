@@ -163,7 +163,8 @@ public class NodeHostTests
     /// <summary>
     /// With no policy every station is admitted, and the node says so instead
     /// of looking licence-checked. Nothing is attached, because there is no
-    /// database to check against.
+    /// database to check against. The ports are attached either way, so the node
+    /// is not silent just because no database has been imported yet.
     /// </summary>
     [Fact]
     public async Task Without_a_policy_stations_are_not_licence_checked()
@@ -177,7 +178,7 @@ public class NodeHostTests
         await host.StartAsync();
 
         Assert.False(host.Sessions!.IsEnforcing);
-        Assert.Equal(0, host.Sessions.ActivePortCount);
+        Assert.Equal(1, host.Sessions.ActivePortCount);
         Assert.Contains(logs, line =>
             line.Severity == DiagnosticSeverity.Warning &&
             line.Message.Contains("not licence-checked"));
@@ -903,5 +904,284 @@ public class NodeHostTests
         Assert.True(host.Sessions!.IsEnforcing);
         Assert.Equal(1, host.Sessions.ActivePortCount);
         Assert.Equal(["mailbox", "port 1"], order);
+    }
+
+    // ------------------------------------------------------- HF gateway (ARDOP)
+
+    /// <summary>
+    /// The HF gateway starts with the node when ARDOP is on, against an
+    /// external modem. Nothing here needs a radio: a fake ardopcf on loopback
+    /// answers the host interface, and the gateway must speak first.
+    /// </summary>
+    [Fact]
+    public async Task The_hf_gateway_starts_with_the_node()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "qspacket-hf-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+
+        try
+        {
+            await using var modem = new QSPacket.Core.Tests.FakeLoopbackModem();
+            modem.Start();
+
+            var config = Config(InternalPort());
+            config.Applications =
+            [
+                new ApplicationConfig { Callsign = "GB7TST-1", Alias = "BBS" },
+                new ApplicationConfig { Callsign = "GB7TST-10", Alias = "RMS" },
+            ];
+            config.WinlinkRmsEnabled = true;
+            config.ArdopEnabled = true;
+            config.ArdopCallsign = "GB7TST-10";
+            config.ArdopModem = "EXTERNAL";
+            config.ArdopHost = "127.0.0.1";
+            config.ArdopCommandPort = modem.CommandPort;
+            config.ArdopDataPort = modem.DataPort;
+
+            var runtime = new NodeRuntime();
+            var options = new NodeHostOptions
+            {
+                Mailbox = new MailboxHostOptions { DataDirectory = dir },
+            };
+
+            await using var host = new NodeHost(runtime, () => config, options);
+            await host.StartAsync();
+
+            Assert.NotNull(host.HfGateway);
+            Assert.True(host.HfGateway!.IsRunning);
+            Assert.NotNull(host.Commands.Ardop);
+
+            Assert.Equal("INITIALIZE", await modem.NextCommandAsync());
+            Assert.Equal("PROTOCOLMODE ARQ", await modem.NextCommandAsync());
+            Assert.Equal("MYCALL GB7TST-10", await modem.NextCommandAsync());
+
+            await host.StopSessionsAsync();
+
+            Assert.Null(host.HfGateway);
+            Assert.Null(host.Commands?.Ardop);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// With ARDOP off the node starts no HF gateway and says nothing about
+    /// one. The mailbox still runs: an absent modem is not a mailbox fault.
+    /// </summary>
+    [Fact]
+    public async Task The_hf_gateway_stays_off_when_its_switch_is_off()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "qspacket-hfoff-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+
+        try
+        {
+            var config = Config(InternalPort());
+            config.Applications =
+            [
+                new ApplicationConfig { Callsign = "GB7TST-1", Alias = "BBS" },
+                new ApplicationConfig { Callsign = "GB7TST-10", Alias = "RMS" },
+            ];
+            config.WinlinkRmsEnabled = true;
+            config.ArdopEnabled = false;
+
+            var runtime = new NodeRuntime();
+            var logs = new List<NodeHostLogEventArgs>();
+            var options = new NodeHostOptions
+            {
+                Mailbox = new MailboxHostOptions { DataDirectory = dir },
+            };
+
+            await using var host = new NodeHost(runtime, () => config, options);
+            host.Logged += (_, e) => logs.Add(e);
+
+            await host.StartAsync();
+
+            Assert.NotNull(host.HfGateway);
+            Assert.False(host.HfGateway!.IsRunning);
+            Assert.Null(host.Commands!.Ardop);
+            Assert.NotNull(host.Mailbox!.Bbs);
+            Assert.DoesNotContain(logs, line => line.Message.Contains("ARDOP HF"));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// A modem that is not there is reported once and the node carries on.
+    /// The HF gateway is a cabling fault, not a reason to lose the packet
+    /// gateway that is already running.
+    /// </summary>
+    [Fact]
+    public async Task A_missing_modem_is_reported_and_the_node_carries_on()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "qspacket-hfdead-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+
+        try
+        {
+            var config = Config(InternalPort());
+            config.Applications =
+            [
+                new ApplicationConfig { Callsign = "GB7TST-1", Alias = "BBS" },
+                new ApplicationConfig { Callsign = "GB7TST-10", Alias = "RMS" },
+            ];
+            config.WinlinkRmsEnabled = true;
+            config.ArdopEnabled = true;
+            config.ArdopCallsign = "GB7TST-10";
+            config.ArdopModem = "EXTERNAL";
+            config.ArdopHost = "127.0.0.1";
+            config.ArdopCommandPort = FreeTcpPort();
+            config.ArdopDataPort = FreeTcpPort();
+
+            var runtime = new NodeRuntime();
+            var logs = new List<NodeHostLogEventArgs>();
+            var options = new NodeHostOptions
+            {
+                Mailbox = new MailboxHostOptions { DataDirectory = dir },
+            };
+
+            await using var host = new NodeHost(runtime, () => config, options);
+            host.Logged += (_, e) => logs.Add(e);
+
+            await host.StartAsync();
+
+            Assert.True(host.IsRunning);
+            Assert.NotNull(host.Mailbox!.Bbs);
+            Assert.False(host.HfGateway!.IsRunning);
+            Assert.Null(host.Commands!.Ardop);
+            Assert.Contains(logs, line =>
+                line.Severity == DiagnosticSeverity.Error &&
+                line.Message.Contains("ARDOP HF gateway could not start"));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    // -------------------------------------------------- application callsigns
+
+    /// <summary>
+    /// A station dialling an application's own call must be answered by that
+    /// application. The host registers the calls it can answer on each
+    /// attached port itself, so no caller has to remember to do it.
+    /// </summary>
+    [Fact]
+    public async Task Application_calls_are_registered_on_each_attached_port()
+    {
+        var config = Config(InternalPort());
+        config.Applications =
+        [
+            new ApplicationConfig { Callsign = "GB7TST-1", Alias = "BBS" },
+            new ApplicationConfig { Callsign = "GB7TST-4", Alias = "CHAT", AnswersOnSsid = false },
+            new ApplicationConfig { Callsign = "GB7TST", Alias = "NODE" },
+        ];
+
+        var runtime = new NodeRuntime();
+        var options = new NodeHostOptions
+        {
+            Policy = () => new AccessPolicy(new LicenseDatabase()),
+        };
+
+        await using var host = new NodeHost(runtime, () => config, options);
+        var logs = new List<NodeHostLogEventArgs>();
+        host.Logged += (_, e) => logs.Add(e);
+
+        await host.StartAsync();
+
+        Assert.True(host.Sessions!.IsEnforcing);
+        Assert.Equal(1, host.Sessions.ActivePortCount);
+        Assert.DoesNotContain(logs, line => line.Message.Contains("Could not answer"));
+    }
+
+    // ------------------------------------------------------- forwarding timer
+
+    /// <summary>
+    /// With an interval the host runs one timer and says so. No peer is
+    /// configured, so a cycle forwards nothing and touches no radio.
+    /// </summary>
+    [Fact]
+    public async Task The_forwarding_timer_starts_when_an_interval_is_given()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "qspacket-fwd-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+
+        try
+        {
+            var config = Config(InternalPort());
+            config.Applications =
+            [
+                new ApplicationConfig { Callsign = "GB7TST-1", Alias = "BBS" },
+            ];
+
+            var runtime = new NodeRuntime();
+            var logs = new List<NodeHostLogEventArgs>();
+            var options = new NodeHostOptions
+            {
+                Policy = () => new AccessPolicy(new LicenseDatabase()),
+                Mailbox = new MailboxHostOptions { DataDirectory = dir },
+                ForwardInterval = () => TimeSpan.FromMinutes(30),
+            };
+
+            await using var host = new NodeHost(runtime, () => config, options);
+            host.Logged += (_, e) => logs.Add(e);
+
+            await host.StartAsync();
+
+            Assert.Contains(logs, line => line.Message.Contains("BBS forwarding scheduled"));
+            Assert.False(host.IsForwarding);
+
+            await host.StopSessionsAsync();
+            Assert.True(host.IsRunning);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Without an interval the host starts no timer and says nothing about
+    /// forwarding. The mailbox still runs.
+    /// </summary>
+    [Fact]
+    public async Task No_timer_runs_without_a_forwarding_interval()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "qspacket-nofwd-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+
+        try
+        {
+            var config = Config(InternalPort());
+            config.Applications =
+            [
+                new ApplicationConfig { Callsign = "GB7TST-1", Alias = "BBS" },
+            ];
+
+            var runtime = new NodeRuntime();
+            var logs = new List<NodeHostLogEventArgs>();
+            var options = new NodeHostOptions
+            {
+                Policy = () => new AccessPolicy(new LicenseDatabase()),
+                Mailbox = new MailboxHostOptions { DataDirectory = dir },
+            };
+
+            await using var host = new NodeHost(runtime, () => config, options);
+            host.Logged += (_, e) => logs.Add(e);
+
+            await host.StartAsync();
+
+            Assert.NotNull(host.Mailbox!.Bbs);
+            Assert.DoesNotContain(logs, line => line.Message.Contains("forwarding scheduled"));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
     }
 }
