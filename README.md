@@ -56,6 +56,8 @@ On first run the node detects no configuration and offers the Setup Wizard. Conf
 
 The Setup Wizard (File → Setup Wizard) or Setup Menu (File → Setup) walks through:
 
+Setup has a search box at the top. Type a label or a directive name (`TELNETPORT`) and choose the hit to open the tab it lives on. Advanced settings — tunnel links, routing timers, the HF modem, SNMP and the telnet console — stay hidden until **Show advanced settings** is ticked. The Network tab names the effective values, so a blank address or port never leaves the sysop guessing what the node will use.
+
 1. **Station** — callsign, alias, locator
 2. **Ports** — add a port and choose the connection type:
    - **Serial** — KISS TNC on a serial port

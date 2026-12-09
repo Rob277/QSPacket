@@ -41,6 +41,30 @@ public partial class SetupMenuWindow : Window
     }
 
     /// <summary>
+    /// Jumps to the tab a search hit lives on. The view model knows where a
+    /// setting is; only the window can move the tab strip.
+    /// </summary>
+    private void OnSearchResultSelected(object? sender, SelectionChangedEventArgs e)
+    {
+        if (DataContext is not SetupMenuViewModel vm) return;
+        if (sender is not ListBox list || list.SelectedItem is not SettingHit hit) return;
+
+        foreach (var item in Tabs.Items)
+        {
+            if (item is TabItem tab &&
+                string.Equals(tab.Header as string, hit.Tab, StringComparison.OrdinalIgnoreCase))
+            {
+                Tabs.SelectedItem = tab;
+                break;
+            }
+        }
+
+        // The next search starts clean, and clearing the box drops the list.
+        list.SelectedItem = null;
+        vm.SearchText = "";
+    }
+
+    /// <summary>
     /// Saves one port's settings to a file of its own. The block is the saved
     /// configuration, not the form: a half-typed port is not worth copying to
     /// another node.

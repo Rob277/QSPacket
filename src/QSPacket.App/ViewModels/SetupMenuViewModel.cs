@@ -93,6 +93,7 @@ public sealed partial class SetupMenuViewModel : ObservableObject
 
         Ports = new ObservableCollection<PortEditRow>(_working.Ports.Select(PortEditRow.From));
         RefreshValidation();
+        RefreshEffectiveValues();
 
         Licenses = new LicenseSettingsViewModel(main);
         Models = new AssistantModelsViewModel(main.ConfigPath);
@@ -133,6 +134,189 @@ public sealed partial class SetupMenuViewModel : ObservableObject
     }
 
     public string ConfigPath => _main.ConfigPath;
+
+    /// <summary>
+    /// True shows the settings most sysops never touch: tunnel links, routing
+    /// timers, the HF modem, SNMP and the telnet console. Off is Basic, which is
+    /// the window a new sysop should meet first.
+    /// </summary>
+    [ObservableProperty] private bool _showAdvanced;
+
+    // ------------------------------------------------------------- search
+
+    /// <summary>The text typed in the search box.</summary>
+    [ObservableProperty] private string _searchText = "";
+
+    /// <summary>Settings that match the search, with the tab each one lives on.</summary>
+    public ObservableCollection<SettingHit> SearchResults { get; } = [];
+
+    /// <summary>True while there is something to show under the box.</summary>
+    public bool HasSearchResults => SearchResults.Count > 0;
+
+    partial void OnSearchTextChanged(string value) => Search(value);
+
+    /// <summary>
+    /// Fills the result list for a search. Case does not matter, and a hit
+    /// matches on the label a sysop reads, the directive name in the file, or
+    /// the tab name. An empty search clears the list rather than matching all.
+    /// </summary>
+    public void Search(string text)
+    {
+        SearchResults.Clear();
+
+        string query = (text ?? "").Trim();
+
+        if (query.Length > 0)
+        {
+            foreach (var hit in SettingCatalogue())
+                if (Contains(hit.Label, query) || Contains(hit.Directive, query) || Contains(hit.Tab, query))
+                    SearchResults.Add(hit);
+        }
+
+        OnPropertyChanged(nameof(HasSearchResults));
+    }
+
+    private static bool Contains(string value, string query) =>
+        value.Contains(query, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The real settings of this window, by the label a sysop reads and the
+    /// directive the file uses. Kept here rather than read from the XAML so the
+    /// matching is testable; tab names are the TabItem headers.
+    /// </summary>
+    private static IReadOnlyList<SettingHit> SettingCatalogue() =>
+    [
+        new("Node callsign", "NODECALL", "Station"),
+        new("Node alias", "NODEALIAS", "Station"),
+        new("Locator", "LOCATOR", "Station"),
+        new("Description", "MAPCOMMENT", "Station"),
+        new("Idle timeout", "IDLETIMEOUTMINUTES", "Station"),
+        new("Sysop password", "SYSOPPASSWORD", "Station"),
+        new("Connect text", "CONNECTTEXT", "Station"),
+        new("Dire Wolf program", "DIREWOLFPATH", "Ports"),
+        new("Port name", "ID", "Ports"),
+        new("Serial port", "COMPORT", "Ports"),
+        new("Baud rate", "SPEED", "Ports"),
+        new("Modem address", "IPADDR", "Ports"),
+        new("Modem port", "TCPPORT", "Ports"),
+        new("UDP port", "UDPPORT", "Ports"),
+        new("Audio device", "AUDIODEVICE", "Ports"),
+        new("Modem speed", "MODEMSPEED", "Ports"),
+        new("PTT method", "PTTMETHOD", "Ports"),
+        new("PTT serial port", "PTTPORT", "Ports"),
+        new("GPIO pin", "PTTGPIO", "Ports"),
+        new("FX.25 transmit", "FX25TX", "Ports"),
+        new("Band", "BAND", "Ports"),
+        new("Allow restricted licence classes", "ALLOWRESTRICTEDCLASSES", "Ports"),
+        new("Always allow", "ALLOWCALLS", "Ports"),
+        new("Always deny", "DENYCALLS", "Ports"),
+        new("NET/ROM quality", "QUALITY", "Ports"),
+        new("TX delay", "TXDELAY", "Ports"),
+        new("Slot time", "SLOTTIME", "Ports"),
+        new("Persistence", "PERSIST", "Ports"),
+        new("Beacon", "BEACON", "Beacons"),
+        new("Beacon text", "BEACONTEXT", "Beacons"),
+        new("Beacon interval", "BEACONINTERVAL", "Beacons"),
+        new("Radio group", "BEACONRADIO", "Beacons"),
+        new("APRS-IS gateway", "APRSISGATE", "Network"),
+        new("APRS-IS server", "APRSISHOST", "Network"),
+        new("APRS-IS port", "APRSISNETPORT", "Network"),
+        new("APRS-IS filter", "APRSISFILTER", "Network"),
+        new("APRS radio port", "APRSISRFPORT", "Network"),
+        new("Winlink RMS", "WINLINKRMS", "Network"),
+        new("Winlink API access key", "RMSACCESSKEY", "Network"),
+        new("Winlink account password", "CMSPASSWORD", "Network"),
+        new("CMS host", "CMSHOST", "Network"),
+        new("CMS port", "CMSPORT", "Network"),
+        new("CMS poll interval", "CMSPOLL", "Network"),
+        new("Winlink telnet P2P port", "RMSTELNETPORT", "Network"),
+        new("Winlink telnet P2P address", "RMSTELNETBIND", "Network"),
+        new("Winlink telnet P2P password", "RMSTELNETPASSWORD", "Network"),
+        new("Winlink HF (ARDOP)", "ARDOPENABLED", "Network"),
+        new("HF gateway callsign", "ARDOPCALL", "Network"),
+        new("ARDOP modem", "ARDOPMODEM", "Network"),
+        new("Capture device", "ARDOPCAPTURE", "Network"),
+        new("Playback device", "ARDOPPLAYBACK", "Network"),
+        new("ARDOP PTT", "ARDOPPTT", "Network"),
+        new("ARDOP PTT serial port", "ARDOPPTTPORT", "Network"),
+        new("ARDOP locator", "ARDOPGRID", "Network"),
+        new("ARDOP host", "ARDOPHOST", "Network"),
+        new("ARDOP command port", "ARDOPCMDPORT", "Network"),
+        new("ARDOP data port", "ARDOPDATAPORT", "Network"),
+        new("ARQ bandwidth", "ARDOPBW", "Network"),
+        new("Wait while the channel is busy", "ARDOPBUSYBLOCK", "Network"),
+        new("DX cluster", "DXCLUSTER", "Network"),
+        new("DX cluster host", "DXCLUSTERHOST", "Network"),
+        new("DX cluster port", "DXCLUSTERPORT", "Network"),
+        new("Node map registration", "NODEMAP", "Network"),
+        new("Node map server", "NODEMAPSERVER", "Network"),
+        new("Node map port", "NODEMAPPORT", "Network"),
+        new("Node map interval", "NODEMAPINTERVAL", "Network"),
+        new("SNMP counters", "SNMP", "Network"),
+        new("SNMP port", "SNMPPORT", "Network"),
+        new("SNMP address", "SNMPBIND", "Network"),
+        new("SNMP community", "SNMPCOMMUNITY", "Network"),
+        new("AXIP/AXUDP tunnelling", "AXIPUDP", "Network"),
+        new("Telnet console", "TELNET", "Network"),
+        new("Telnet console port", "TELNETPORT", "Network"),
+        new("Telnet console address", "TELNETBIND", "Network"),
+        new("Run NET/ROM on HF ports", "NETROMONHF", "Network"),
+        new("INP3 routing", "INP3", "Network"),
+        new("Callsign database mode", "CALLSIGNDBMODE", "Callsigns"),
+        new("Look up unknown callsigns", "CALLSIGNDBLOOKUP", "Callsigns"),
+        new("Licence refresh interval", "CALLSIGNDBREFRESH", "Callsigns"),
+        new("Enable the assistant", "LLMENABLED", "Models"),
+        new("Model to use", "LLMMODEL", "Models"),
+        new("Theme", "THEME", "Theme"),
+    ];
+
+    // ---------------------------------------------------- effective values
+
+    /// <summary>
+    /// What the node will use where a box is blank, in one block: the
+    /// addresses and ports a sysop would otherwise have to find in the parser.
+    /// Read from the working copy, which is what Apply writes.
+    /// </summary>
+    public string EffectiveValues { get; private set; } = "";
+
+    /// <summary>
+    /// Rebuilds the effective-value lines from the working copy's own fallbacks.
+    /// Called at open and after Apply, so the panel never describes a file that
+    /// has not been written yet.
+    /// </summary>
+    public void RefreshEffectiveValues()
+    {
+        var lines = new List<string>();
+
+        lines.Add(Telnet && _working.TelnetPort > 0
+            ? $"Telnet console: {Where(_working.TelnetBind, "127.0.0.1", _working.TelnetPort)}"
+            : "Telnet console: off");
+
+        lines.Add(Snmp && _working.SnmpPort > 0
+            ? $"SNMP: {Where(_working.SnmpBind, "127.0.0.1", _working.SnmpPort)}, " +
+              $"community {(SnmpCommunity.Trim().Length > 0 ? SnmpCommunity.Trim() : "public")}"
+            : "SNMP: off");
+
+        lines.Add($"Winlink CMS: {(_working.CmsHost.Length > 0 ? _working.CmsHost : "cms.winlink.org")}" +
+                  $":{(_working.CmsPort > 0 ? _working.CmsPort : 8772)}");
+
+        lines.Add(_working.RmsTelnetPort > 0
+            ? $"Winlink telnet P2P: {Where(_working.RmsTelnetBind, "127.0.0.1", _working.RmsTelnetPort)}"
+            : "Winlink telnet P2P: off");
+
+        lines.Add($"ARDOP modem ({(_working.ArdopModem.Length > 0 ? _working.ArdopModem : "EXTERNAL")}): " +
+                  $"{(_working.ArdopHost.Length > 0 ? _working.ArdopHost : "127.0.0.1")}" +
+                  $":{(_working.ArdopCommandPort > 0 ? _working.ArdopCommandPort : 8515)}" +
+                  $" and {(_working.ArdopDataPort > 0 ? _working.ArdopDataPort : 8516)}");
+
+        lines.Add("A blank address means 127.0.0.1. A blank or 0 port means the listener is off.");
+
+        EffectiveValues = string.Join("\n", lines);
+        OnPropertyChanged(nameof(EffectiveValues));
+    }
+
+    private static string Where(string bind, string fallback, int port) =>
+        $"{(bind.Trim().Length > 0 ? bind.Trim() : fallback)}:{port}";
 
     /// <summary>The Callsigns tab: database mode, import and download.</summary>
     public LicenseSettingsViewModel Licenses { get; }
@@ -1031,8 +1215,14 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         _working.Ports.Clear();
         foreach (var row in Ports.OrderBy(p => p.PortNum))
             _working.Ports.Add(row.ToConfig());
+
+        // What was just applied is what the panel should say the node will use.
+        RefreshEffectiveValues();
     }
 }
+
+/// <summary>One setting found by the search: what it is called, its directive, and its tab.</summary>
+public sealed record SettingHit(string Label, string Directive, string Tab);
 
 /// <summary>One entry in the assistant's model list.</summary>
 public sealed class ModelChoice

@@ -34,6 +34,42 @@
             </Grid>
         </Border>
 
+        <!--  Finding a setting is the first problem a long settings window  -->
+        <!--  gives a sysop. The box matches labels and directive names;  -->
+        <!--  the list says which tab a hit is on, and choosing it goes there.  -->
+        <Border DockPanel.Dock="Top" Padding="16,10"
+                Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,0,0,1">
+            <StackPanel Spacing="6">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <TextBox Grid.Column="0" Text="{Binding SearchText}"
+                             PlaceholderText="Find a setting by name or directive, for example telnet or TELNETPORT" />
+                    <CheckBox Grid.Column="1" IsChecked="{Binding ShowAdvanced}"
+                              Content="Show advanced settings"
+                              VerticalAlignment="Center"
+                              ToolTip.Tip="Adds tunnel links, routing timers, the HF modem, SNMP and the telnet console." />
+                </Grid>
+
+                <ListBox ItemsSource="{Binding SearchResults}"
+                         IsVisible="{Binding HasSearchResults}"
+                         MaxHeight="150"
+                         SelectionChanged="OnSearchResultSelected">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SettingHit">
+                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14">
+                                <TextBlock Text="{Binding Label}" FontSize="12" />
+                                <TextBlock Grid.Column="1" Text="{Binding Directive}" FontSize="11"
+                                           Foreground="{DynamicResource MutedBrush}" />
+                                <TextBlock Grid.Column="2" Text="{Binding Tab}" FontSize="11"
+                                           Foreground="{DynamicResource MutedBrush}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </StackPanel>
+        </Border>
+
         <TabControl x:Name="Tabs" Margin="8">
 
             <!--   Station: the locator and identity another window may send the   -->
@@ -374,6 +410,38 @@
                         <TextBlock Text="All bridges are off by default. Nothing here reaches the network until you enable it."
                                    Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
 
+                        <!--  What Apply will actually write, so a blank box never  -->
+                        <!--  leaves the sysop guessing which address the node uses.  -->
+                        <Border Classes="panel" Padding="10">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Effective values" FontWeight="SemiBold" FontSize="12.5" />
+                                <TextBlock Text="{Binding EffectiveValues}" FontSize="11.5"
+                                           Foreground="{DynamicResource MutedBrush}"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Classes="sectionHeading" Text="Radio and routing"
+                                   IsVisible="{Binding ShowAdvanced}" />
+
+                        <StackPanel Spacing="8" IsVisible="{Binding ShowAdvanced}">
+                            <CheckBox IsChecked="{Binding AxipUdp}" Content="AXIP/AXUDP tunnelling" />
+                            <TextBlock Classes="hint" Margin="24,0,0,4" Text="Master switch for AXUDP ports. Add the link itself under Ports with Connection = Axudp, the peer's address and the UDP port both ends use. It is not a substitute for a radio link." />
+
+                            <Separator />
+
+                            <CheckBox IsChecked="{Binding NetRomOnHf}" Content="Run NET/ROM on HF ports" />
+                            <TextBlock Text="{Binding NetRomOnHfWarning}"
+                                       Foreground="{DynamicResource WarnBrush}" FontSize="11.5"
+                                       TextWrapping="Wrap" Margin="24,0,0,0" />
+
+                            <CheckBox IsChecked="{Binding Inp3}" Content="Use INP3 time-based routing" />
+                            <TextBlock Classes="hint" TextWrapping="Wrap" Margin="24,0,0,0"
+                                       Text="Measures each neighbour with round-trip probes and prefers a route with a measured time over one known only by quality. Adds regular probe traffic, so it is off by default." />
+                        </StackPanel>
+
+                        <TextBlock Classes="sectionHeading" Text="APRS" />
+
                         <CheckBox IsChecked="{Binding AprsIsGate}" Content="APRS-IS gateway" />
                         <TextBlock Classes="hint" Margin="24,0,0,4" Text="Gates APRS position and status traffic between one radio port and APRS-IS. Only frames addressed to APRS destinations are gated, and a packet is never gated straight back the way it came." />
 
@@ -390,10 +458,12 @@
                                        Text="The login uses this node's callsign and its APRS-IS passcode. A filter keeps the feed small. With no radio port named, nothing is transmitted: the gateway says so instead of dropping packets silently." />
                         </StackPanel>
 
+                        <TextBlock Classes="sectionHeading" Text="Winlink" />
+
                         <CheckBox IsChecked="{Binding WinlinkRms}" Content="Winlink RMS" />
                                                     <TextBlock Classes="hint" Margin="24,0,0,4" Text="Switches the gateway on. Packet peer-to-peer works with Winlink Express and Pat without a password; reaching the Winlink CMS needs the account's Winlink password and Winlink's authorisation." />
 
-                        <StackPanel Margin="24,0,0,4" Spacing="3">
+                        <StackPanel Margin="24,0,0,4" Spacing="3" IsVisible="{Binding ShowAdvanced}">
                             <TextBox Text="{Binding RmsAccessKey}" MaxWidth="360" HorizontalAlignment="Left"
                                      IsEnabled="False" PlaceholderText="Winlink API access key (not used)" />
                             <TextBlock Classes="hint" TextWrapping="Wrap"
@@ -426,7 +496,7 @@
                                        Foreground="{DynamicResource MutedBrush}" />
                         </StackPanel>
 
-                        <StackPanel Margin="24,0,0,4" Spacing="3">
+                        <StackPanel Margin="24,0,0,4" Spacing="3" IsVisible="{Binding ShowAdvanced}">
                             <TextBlock Classes="hint" TextWrapping="Wrap"
                                        Text="Telnet P2P port for Winlink Express and Pat (8774 is the usual one). Empty keeps it off; loopback only unless you type another address." />
                             <TextBox Text="{Binding RmsTelnetPort}" MaxWidth="100" HorizontalAlignment="Left"
@@ -437,37 +507,41 @@
                                      PlaceholderText="Password (optional)" />
                         </StackPanel>
 
-                        <CheckBox IsChecked="{Binding Ardop}" Content="Winlink HF (ARDOP)" />
-                        <TextBlock Classes="hint" Margin="24,0,0,4" TextWrapping="Wrap"
-                                   Text="The HF bearer: answers Winlink clients over ARDOP while packet stays the VHF/UHF bearer. The modem is either ardopcf on this PC or the built-in modem on this PC's soundcard. A sysop can also call out with HFCALL &lt;call&gt; once a BBS mailbox exists." />
+                        <StackPanel Spacing="8" IsVisible="{Binding ShowAdvanced}">
+                            <CheckBox IsChecked="{Binding Ardop}" Content="Winlink HF (ARDOP)" />
+                            <TextBlock Classes="hint" Margin="24,0,0,4" TextWrapping="Wrap"
+                                       Text="The HF bearer: answers Winlink clients over ARDOP while packet stays the VHF/UHF bearer. The modem is either ardopcf on this PC or the built-in modem on this PC's soundcard. A sysop can also call out with HFCALL &lt;call&gt; once a BBS mailbox exists." />
 
-                        <StackPanel Margin="24,0,0,10" Spacing="3">
-                            <TextBox Text="{Binding ArdopCallsign}" MaxWidth="200" HorizontalAlignment="Left"
-                                     PlaceholderText="HF gateway callsign" />
-                            <TextBox Text="{Binding ArdopModem}" MaxWidth="200" HorizontalAlignment="Left"
-                                     PlaceholderText="EXTERNAL or INTERNAL" />
-                            <TextBox Text="{Binding ArdopCapture}" MaxWidth="200" HorizontalAlignment="Left"
-                                     PlaceholderText="Capture device (0, or part of its name)" />
-                            <TextBox Text="{Binding ArdopPlayback}" MaxWidth="200" HorizontalAlignment="Left"
-                                     PlaceholderText="Playback device number (0 is the default)" />
-                            <TextBox Text="{Binding ArdopPtt}" MaxWidth="200" HorizontalAlignment="Left"
-                                     PlaceholderText="VOX, RTS or DTR" />
-                            <TextBox Text="{Binding ArdopPttPort}" MaxWidth="200" HorizontalAlignment="Left"
-                                     PlaceholderText="PTT serial port (COM3)" />
-                            <TextBox Text="{Binding ArdopGrid}" MaxWidth="200" HorizontalAlignment="Left"
-                                     PlaceholderText="Maidenhead locator (optional)" />
-                            <TextBox Text="{Binding ArdopHost}" MaxWidth="200" HorizontalAlignment="Left"
-                                     PlaceholderText="127.0.0.1" />
-                            <TextBox Text="{Binding ArdopCommandPort}" MaxWidth="100" HorizontalAlignment="Left"
-                                     PlaceholderText="8515" />
-                            <TextBox Text="{Binding ArdopDataPort}" MaxWidth="100" HorizontalAlignment="Left"
-                                     PlaceholderText="8516" />
-                            <TextBox Text="{Binding ArdopBandwidth}" MaxWidth="100" HorizontalAlignment="Left"
-                                     PlaceholderText="2000" />
-                            <CheckBox IsChecked="{Binding ArdopBusyBlock}" Content="Wait while the channel is busy" />
-                            <TextBlock Classes="hint" TextWrapping="Wrap"
-                                       Text="INTERNAL runs the modem in this program: name the 12 kHz capture and playback devices (an index or part of the name) and how it keys the radio. It needs Windows soundcard access, so on Linux and macOS use EXTERNAL. EXTERNAL hosts ardopcf over TCP at the address and command/data ports below. ARQ bandwidth is 200, 500, 1000 or 2000 Hz, and the callsign must match the one clients dial, usually the RMS call with -10." />
+                            <StackPanel Margin="24,0,0,10" Spacing="3">
+                                <TextBox Text="{Binding ArdopCallsign}" MaxWidth="200" HorizontalAlignment="Left"
+                                         PlaceholderText="HF gateway callsign" />
+                                <TextBox Text="{Binding ArdopModem}" MaxWidth="200" HorizontalAlignment="Left"
+                                         PlaceholderText="EXTERNAL or INTERNAL" />
+                                <TextBox Text="{Binding ArdopCapture}" MaxWidth="200" HorizontalAlignment="Left"
+                                         PlaceholderText="Capture device (0, or part of its name)" />
+                                <TextBox Text="{Binding ArdopPlayback}" MaxWidth="200" HorizontalAlignment="Left"
+                                         PlaceholderText="Playback device number (0 is the default)" />
+                                <TextBox Text="{Binding ArdopPtt}" MaxWidth="200" HorizontalAlignment="Left"
+                                         PlaceholderText="VOX, RTS or DTR" />
+                                <TextBox Text="{Binding ArdopPttPort}" MaxWidth="200" HorizontalAlignment="Left"
+                                         PlaceholderText="PTT serial port (COM3)" />
+                                <TextBox Text="{Binding ArdopGrid}" MaxWidth="200" HorizontalAlignment="Left"
+                                         PlaceholderText="Maidenhead locator (optional)" />
+                                <TextBox Text="{Binding ArdopHost}" MaxWidth="200" HorizontalAlignment="Left"
+                                         PlaceholderText="127.0.0.1" />
+                                <TextBox Text="{Binding ArdopCommandPort}" MaxWidth="100" HorizontalAlignment="Left"
+                                         PlaceholderText="8515" />
+                                <TextBox Text="{Binding ArdopDataPort}" MaxWidth="100" HorizontalAlignment="Left"
+                                         PlaceholderText="8516" />
+                                <TextBox Text="{Binding ArdopBandwidth}" MaxWidth="100" HorizontalAlignment="Left"
+                                         PlaceholderText="2000" />
+                                <CheckBox IsChecked="{Binding ArdopBusyBlock}" Content="Wait while the channel is busy" />
+                                <TextBlock Classes="hint" TextWrapping="Wrap"
+                                           Text="INTERNAL runs the modem in this program: name the 12 kHz capture and playback devices (an index or part of the name) and how it keys the radio. It needs Windows soundcard access, so on Linux and macOS use EXTERNAL. EXTERNAL hosts ardopcf over TCP at the address and command/data ports below. ARQ bandwidth is 200, 500, 1000 or 2000 Hz, and the callsign must match the one clients dial, usually the RMS call with -10." />
+                            </StackPanel>
                         </StackPanel>
+
+                        <TextBlock Classes="sectionHeading" Text="Internet services" />
 
                         <CheckBox IsChecked="{Binding DxCluster}" Content="DX cluster" />
                         <TextBlock Classes="hint" Margin="24,0,0,4" Text="Connects stations to a DX cluster so they can read spots, and post one with DX POST &lt;khz&gt; &lt;call&gt; &lt;comment&gt;." />
@@ -493,44 +567,39 @@
                                      PlaceholderText="15 (minutes)" />
                         </StackPanel>
 
-                        <CheckBox IsChecked="{Binding Snmp}" Content="SNMP counters" />
-                        <TextBlock Classes="hint" Margin="24,0,0,4" Text="A read-only SNMP v1 agent serving the MIB-II system and interface groups from live node and port counters. It has no write path and no private MIB." />
+                        <TextBlock Classes="sectionHeading" Text="Diagnostics and remote access"
+                                   IsVisible="{Binding ShowAdvanced}" />
 
-                        <StackPanel Margin="24,0,0,10" Spacing="3">
-                            <TextBox Text="{Binding SnmpPort}" MaxWidth="100" HorizontalAlignment="Left"
-                                     PlaceholderText="161" />
-                            <TextBox Text="{Binding SnmpBind}" MaxWidth="200" HorizontalAlignment="Left"
-                                     PlaceholderText="127.0.0.1" />
-                            <TextBox Text="{Binding SnmpCommunity}" MaxWidth="200" HorizontalAlignment="Left"
-                                     PlaceholderText="community (public)" />
+                        <StackPanel Spacing="8" IsVisible="{Binding ShowAdvanced}">
+                            <CheckBox IsChecked="{Binding Snmp}" Content="SNMP counters" />
+                            <TextBlock Classes="hint" Margin="24,0,0,4" Text="A read-only SNMP v1 agent serving the MIB-II system and interface groups from live node and port counters. It has no write path and no private MIB." />
+
+                            <StackPanel Margin="24,0,0,10" Spacing="3">
+                                <TextBox Text="{Binding SnmpPort}" MaxWidth="100" HorizontalAlignment="Left"
+                                         PlaceholderText="161" />
+                                <TextBox Text="{Binding SnmpBind}" MaxWidth="200" HorizontalAlignment="Left"
+                                         PlaceholderText="127.0.0.1" />
+                                <TextBox Text="{Binding SnmpCommunity}" MaxWidth="200" HorizontalAlignment="Left"
+                                         PlaceholderText="community (public)" />
+                                <TextBlock Classes="hint" TextWrapping="Wrap"
+                                           Text="Port 161 needs administrator rights on most systems. An empty community is refused: an agent that answers anyone is a counters leak." />
+                            </StackPanel>
+
+                            <CheckBox IsChecked="{Binding Telnet}" Content="Telnet console" />
+                            <TextBlock Classes="hint" Margin="24,0,0,4" Text="The node prompt over TCP: a caller logs in with a callsign and then types what a station on the air types. Sysop commands still need PASSWORD, so the console never grants privilege of its own. Winlink's RMSTELNETPORT listener is separate." />
+
+                            <StackPanel Margin="24,0,0,10" Spacing="3">
+                                <TextBox Text="{Binding TelnetPort}" MaxWidth="100" HorizontalAlignment="Left"
+                                         PlaceholderText="2323" />
+                                <TextBox Text="{Binding TelnetBind}" MaxWidth="200" HorizontalAlignment="Left"
+                                         PlaceholderText="127.0.0.1" />
+                                <TextBlock Classes="hint" TextWrapping="Wrap"
+                                           Text="Loopback only unless you type another address: anyone who can reach the port can read the node's tables and use its commands." />
+                            </StackPanel>
+
                             <TextBlock Classes="hint" TextWrapping="Wrap"
-                                       Text="Port 161 needs administrator rights on most systems. An empty community is refused: an agent that answers anyone is a counters leak." />
+                                       Text="File &gt; Save Diagnostics writes one support file: the configuration warnings, the runtime feed and the recently reported states, with passwords removed." />
                         </StackPanel>
-
-                        <CheckBox IsChecked="{Binding AxipUdp}" Content="AXIP/AXUDP tunnelling" />
-                        <TextBlock Classes="hint" Margin="24,0,0,4" Text="Master switch for AXUDP ports. Add the link itself under Ports with Connection = Axudp, the peer's address and the UDP port both ends use. It is not a substitute for a radio link." />
-
-                        <CheckBox IsChecked="{Binding Telnet}" Content="Telnet console" />
-                        <TextBlock Classes="hint" Margin="24,0,0,4" Text="The node prompt over TCP: a caller logs in with a callsign and then types what a station on the air types. Sysop commands still need PASSWORD, so the console never grants privilege of its own. Winlink's RMSTELNETPORT listener is separate." />
-
-                        <StackPanel Margin="24,0,0,10" Spacing="3">
-                            <TextBox Text="{Binding TelnetPort}" MaxWidth="100" HorizontalAlignment="Left"
-                                     PlaceholderText="2323" />
-                            <TextBox Text="{Binding TelnetBind}" MaxWidth="200" HorizontalAlignment="Left"
-                                     PlaceholderText="127.0.0.1" />
-                            <TextBlock Classes="hint" TextWrapping="Wrap"
-                                       Text="Loopback only unless you type another address: anyone who can reach the port can read the node's tables and use its commands." />
-                        </StackPanel>
-
-                        <Separator />
-                        <CheckBox IsChecked="{Binding NetRomOnHf}" Content="Run NET/ROM on HF ports" />
-                        <TextBlock Text="{Binding NetRomOnHfWarning}"
-                                   Foreground="{DynamicResource WarnBrush}" FontSize="11.5"
-                                   TextWrapping="Wrap" Margin="24,0,0,0" />
-
-                        <CheckBox IsChecked="{Binding Inp3}" Content="Use INP3 time-based routing" />
-                        <TextBlock Classes="hint" TextWrapping="Wrap" Margin="24,0,0,0"
-                                   Text="Measures each neighbour with round-trip probes and prefers a route with a measured time over one known only by quality. Adds regular probe traffic, so it is off by default." />
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
