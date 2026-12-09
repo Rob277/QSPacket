@@ -7,10 +7,10 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `0dfb06e`.
-- **Tests:** 1393 Core, 439 App, all passing.
-- **Next chunk:** 33 (tests and CI). Milestone M8.
-- **State:** M1-M7 done; M8: chunks 30, 31 and 32 done.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `dbe0c66`.
+- **Tests:** 1401 Core, 440 App, all passing.
+- **Next chunk:** 34 (on-air validation). Milestone M9 — needs hardware.
+- **State:** M1-M8 done except the on-air matrix.
 
 To resume in a new session:
 
@@ -55,6 +55,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | [x] | M5 Console and shell | 17–20 done |
 | [x] | M6 Mail and users | 21–25 done |
 | [x] | M7 Bigger views | 26–29 done |
+| [x] | M8 Code health | 30–33 done |
 | [ ] | M4 Visibility | 13–16 |
 | [ ] | M5 Console and shell | 17–20 |
 | [ ] | M6 Mail and forwarding | 21–25 |
@@ -326,7 +327,8 @@ What is in, and where it lives:
 - `Parse`, `Serialize` and the canonical writer are the next natural split if this continues.
 - The RMS self-test tests now retry once on a loopback timeout (chunk 32). It was failing in about one full run in two on this machine and said nothing about the gateway. A real protocol failure is returned at once and still fails.
 
-### Chunk 33. Tests and CI [M]
+### Chunk 33. Tests and CI [M] — done
+- Fault injection, 8 Core tests: a YAPP drop with the partial file kept and no `Done`, a resume that joins the halves byte for byte, a route that survives the limit and dies one interval later, a re-heard route that resets, a fixed route that never ages, and forwarding under two failed attempts (backoff, no loss, no duplicate, the third attempt drains in order, the retry limit sticks). No production branch was added for the tests.
 - Fault injection: YAPP link drop, route aging, forwarding under loss.
 - Headless smoke test of the main window using `HeadlessApp`.
 - CI matrix: Windows and Linux, publish smoke test per RID. Keep the results of a failed
@@ -364,6 +366,13 @@ TNC, modem or network loss; persistence after a restart.
 ---
 
 ## Noted during the work, for a later look
+
+- The CI workflow has never run: it was written and parsed locally, and the Linux publish cannot
+  be produced on this Windows machine. Push, watch the first run, and fix what it reports.
+  The CI logs were unreadable anonymously (403) in earlier sessions; use the status API.
+  (Chunk 33.)
+- The headless smoke test lives in the exclusive Avalonia collection. Any new headless test must
+  join that collection, or the suite will hang on a second session. (Chunk 33.)
 
 - Chunk 30 left `MainWindowViewModel` at about 2129 lines. The four subjects asked for are out; the
   command path and the terminal tabs are the next pass if the shell is to get thinner. No behaviour
