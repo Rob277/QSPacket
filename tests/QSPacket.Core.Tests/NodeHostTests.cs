@@ -331,6 +331,75 @@ public class NodeHostTests
     }
 
     /// <summary>
+    /// The chat room and the internet services start with the node and are
+    /// handed to the command server, so WX, PROP and CHAT answer without the
+    /// window. The DX feed is opened only when its switch is on.
+    /// </summary>
+    [Fact]
+    public async Task The_chat_room_and_internet_services_start_with_the_node()
+    {
+        var config = Config(InternalPort());
+        config.Applications =
+        [
+            new ApplicationConfig { Callsign = "GB7TST-2", Alias = "CHAT" },
+            new ApplicationConfig { Callsign = "GB7TST-3", Alias = "DX" },
+        ];
+
+        var runtime = new NodeRuntime();
+        await using var host = new NodeHost(runtime, () => config);
+
+        await host.StartAsync();
+
+        Assert.NotNull(host.Chat);
+        Assert.Same(host.Chat, host.Commands!.Chat);
+        Assert.Equal("running", host.ChatStatus);
+        Assert.NotNull(host.Weather);
+        Assert.Same(host.Weather, host.Commands.Weather);
+        Assert.NotNull(host.Propagation);
+        Assert.Same(host.Propagation, host.Commands.Propagation);
+        Assert.Null(host.Dx);
+        Assert.Null(host.Commands.Dx);
+    }
+
+    /// <summary>
+    /// The DX feed holds a TCP connection, so it opens only with its switch on
+    /// and a host, and it is closed when the node stops.
+    /// </summary>
+    [Fact]
+    public async Task The_dx_feed_follows_its_switch_and_closes_on_stop()
+    {
+        var config = Config(InternalPort());
+        config.Applications =
+        [
+            new ApplicationConfig { Callsign = "GB7TST-3", Alias = "DX" },
+        ];
+        config.DxClusterEnabled = true;
+        config.DxClusterHost = "127.0.0.1";
+        config.DxClusterPort = 1;
+
+        var runtime = new NodeRuntime();
+        await using var host = new NodeHost(runtime, () => config);
+
+        await host.StartAsync();
+
+        Assert.NotNull(host.Dx);
+        Assert.Same(host.Dx, host.Commands!.Dx);
+
+        var commands = host.Commands;
+        await host.StopSessionsAsync();
+
+        Assert.Null(host.Dx);
+        Assert.Null(host.Chat);
+        Assert.Null(host.Weather);
+        Assert.Null(host.Propagation);
+        Assert.Null(commands.Dx);
+        Assert.Null(commands.Chat);
+        Assert.Null(commands.Weather);
+        Assert.Null(commands.Propagation);
+        Assert.True(host.Ports!.IsPortRunning(1));
+    }
+
+    /// <summary>
     /// A policy turns licence checking on, and the port hook runs once per
     /// attached port so the application can register its own callsigns.
     /// The mailbox hook runs before that, so a caller finds it ready.

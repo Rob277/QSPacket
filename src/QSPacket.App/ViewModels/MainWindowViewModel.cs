@@ -55,10 +55,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     private readonly HttpClient _llmHttp = new() { Timeout = TimeSpan.FromSeconds(30) };
 
     /// <summary>Shared client for the internet-backed applications (WX, PROP).</summary>
-    private HttpClient? _internetHttp;
-    private WeatherService? _weather;
-    private PropagationService? _propagation;
-    private DxClusterService? _dx;
 
     // Optional network services. Each is null unless its switch is on.
     private QSPacket.Core.Internet.TelnetServer? _telnetConsole;
@@ -573,18 +569,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
                 RmsStarted = StartHfGatewayAsync,
             },
 
-            // The chat room and the internet services are not the mailbox; the
-            // host starts them once the mailbox is ready and before any port is
-            // attached, so a station connecting now finds them running.
+            // Chat, weather, propagation and the DX feed live in the host too.
+            // What is left here is the network services, which answer on their
+            // own sockets rather than on the node prompt.
             OnSessionsCreated = async () =>
             {
-                StartChat();
-                await StartInternetAppsAsync();
                 await StartNetServicesAsync();
             },
         });
         _host.Logged += (_, e) => AppendLine(SeverityToKind(e.Severity), e.Message);
         _host.MailboxChanged += (_, _) => OnMailboxChanged();
+        _host.AppsChanged += (_, _) => OnAppsChanged();
 
         _host.CircuitOpened += (_, e) =>
         {
@@ -624,6 +619,28 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             Sessions.SessionClosed += OnTerminalClosed;
             Sessions.Layer3DataReceived += OnSessionBytes;
         }
+    }
+
+    /// <summary>
+    /// Takes the chat room's state to the screen, and puts the console in the
+    /// room so the sysop sees what the stations see while it is open there.
+    /// The host starts the room during its own start, so the window reads the
+    /// result here rather than after the fact.
+    /// </summary>
+    private void OnAppsChanged()
+    {
+        ChatState = _host?.ChatState ?? "No chat room is configured.";
+        ChatStatus = _host?.ChatStatus ?? "not configured";
+
+        if (_host?.Chat is { } chat)
+        {
+            chat.LineAdded += (_, line) =>
+            {
+                if (_consoleChat) AppendLine(ConsoleLineKind.Output, line.Format());
+            };
+        }
+
+        State.Refresh();
     }
 
     /// <summary>
@@ -999,96 +1016,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         }
     }
 
-    /// <summary>
-    /// Starts the chat room if the config declares a CHAT application.
-    /// <para>
-    /// Nothing is stored on disk: a chat room is a conversation, not a mailbox,
-    /// and it starts empty every time the node starts. It is created before the
-    /// ports open so the first station to arrive finds a room rather than a
-    /// closed door.
-    /// </para>
-    /// </summary>
-    private void StartChat()
-    {
-        var application = Config.Applications.FirstOrDefault(a =>
-            a.Alias.Equals("CHAT", StringComparison.OrdinalIgnoreCase));
-
-        if (application is null)
-        {
-            _chat = null;
-            ChatStatus = "not configured";
-            ChatState = "No chat room is configured.";
-            if (RfCommands is not null) RfCommands.Chat = null;
-            State.Refresh();
-            return;
-        }
-
-        _chat = new ChatService(application.Callsign, application.Alias);
-        if (RfCommands is not null) RfCommands.Chat = _chat;
-
-        // The console sits in the room as the node's own call while it is open
-        // there, so the sysop sees what the stations see.
-        _chat.LineAdded += (_, line) =>
-        {
-            if (_consoleChat) AppendLine(ConsoleLineKind.Output, line.Format());
-        };
-
-        ChatStatus = "running";
-        ChatState = $"{application.Callsign} ({application.Alias}), one room on every port";
-        AppendLine(ConsoleLineKind.Info,
-            $"Chat room started: {application.Callsign} ({application.Alias})");
-
-        State.Refresh();
-    }
-
-    /// <summary>
-    /// Starts the internet-backed applications. Weather and space weather are
-    /// always made available to the command server: a station may reach WX or
-    /// PROP long after the node started, and neither costs anything until it is
-    /// asked. The DX feed is started only when its slot, its switch and a host
-    /// are all present, because it holds a connection open.
-    /// </summary>
-    private async Task StartInternetAppsAsync()
-    {
-        _internetHttp ??= new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-
-        _weather = new WeatherService(_internetHttp);
-        _propagation = new PropagationService(_internetHttp);
-
-        if (RfCommands is not null)
-        {
-            RfCommands.Weather = _weather;
-            RfCommands.Propagation = _propagation;
-        }
-
-        if (_dx is not null)
-        {
-            await _dx.DisposeAsync();
-            _dx = null;
-        }
-
-        bool hasSlot = Config.Applications.Any(a =>
-            a.Alias.Equals("DX", StringComparison.OrdinalIgnoreCase));
-
-        if (!hasSlot || !Config.DxClusterEnabled || Config.DxClusterHost.Trim().Length == 0)
-        {
-            if (RfCommands is not null) RfCommands.Dx = null;
-            return;
-        }
-
-        _dx = new DxClusterService(Config.DxClusterHost.Trim(), Config.DxClusterPort, Config.NodeCall);
-        _dx.Start();
-
-        if (RfCommands is not null) RfCommands.Dx = _dx;
-
-        AppendLine(ConsoleLineKind.Info,
-            $"DX cluster: connecting to {_dx.Host}:{_dx.Port} as {Config.NodeCall}.");
-    }
-
-    private ChatService? _chat;
-
-    /// <summary>The live chat room, for the applications window.</summary>
-    public ChatService? Chat => _chat;
+    /// <summary>The live chat room, owned by the node host.</summary>
+    public ChatService? Chat => _host?.Chat;
 
     /// <summary>A one-line chat status for the UI.</summary>
     [ObservableProperty] private string _chatState = "No chat room is configured.";
@@ -1465,7 +1394,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
         if (application.Alias.Equals("CHAT", StringComparison.OrdinalIgnoreCase))
         {
-            if (_chat is null)
+            if (Chat is null)
             {
                 AppendLine(ConsoleLineKind.Warning,
                     $"The chat room ({application.Callsign}) is configured but is not running.");
@@ -1505,9 +1434,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
     private void EnterConsoleChat()
     {
-        if (_chat is null) return;
+        if (Chat is null) return;
 
-        var join = _chat.Join(ConsoleChatCall, -1, "console", isSysop: true);
+        var join = Chat.Join(ConsoleChatCall, -1, "console", isSysop: true);
 
         if (!join.Entered)
         {
@@ -1521,7 +1450,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
     private void HandleConsoleChatLine(string input)
     {
-        if (_chat is null)
+        if (Chat is null)
         {
             _consoleChat = false;
             return;
@@ -1538,19 +1467,19 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         {
             case "B" or "BYE" or "Q" or "QUIT" or "EXIT":
             {
-                _chat.Leave(ConsoleChatCall);
+                Chat.Leave(ConsoleChatCall);
                 _consoleChat = false;
                 AppendLine(ConsoleLineKind.Info, "Left the chat room.");
                 return;
             }
 
             case "N" or "NAMES" or "USERS" or "WHO":
-                foreach (var member in _chat.Members)
+                foreach (var member in Chat.Members)
                     AppendLine(ConsoleLineKind.Output, $"  {member.Callsign,-12} {member.PortId}");
                 return;
 
             case "L" or "LAST":
-                foreach (var line in _chat.Recent(10))
+                foreach (var line in Chat.Recent(10))
                     AppendLine(ConsoleLineKind.Output, line.Format());
                 return;
 
@@ -1563,11 +1492,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
                 if (rest.Length == 0)
                 {
                     AppendLine(ConsoleLineKind.Output,
-                        _chat.Topic.Length > 0 ? $"Topic: {_chat.Topic}" : "No topic is set.");
+                        Chat.Topic.Length > 0 ? $"Topic: {Chat.Topic}" : "No topic is set.");
                     return;
                 }
 
-                _chat.SetTopic(rest);
+                Chat.SetTopic(rest);
                 BroadcastChat($"*** console set the topic: {rest}");
                 return;
 
@@ -1580,7 +1509,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
                 }
 
                 string body = rest.Length > parts[1].Length ? rest[parts[1].Length..].Trim() : "";
-                var said = _chat.Private(ConsoleChatCall, parts[1].ToUpperInvariant(), body);
+                var said = Chat.Private(ConsoleChatCall, parts[1].ToUpperInvariant(), body);
 
                 if (!said.Said)
                 {
@@ -1594,7 +1523,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
             default:
             {
-                var said = _chat.Say(ConsoleChatCall, trimmed);
+                var said = Chat.Say(ConsoleChatCall, trimmed);
 
                 if (!said.Said)
                 {
@@ -1625,9 +1554,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
     private void BroadcastChat(string text)
     {
-        if (_chat is null) return;
+        if (Chat is null) return;
 
-        foreach (var member in _chat.Members)
+        foreach (var member in Chat.Members)
         {
             if (member.PortNum < 0) continue;
             Sessions?.SendRaw(member.PortNum, member.Callsign, text + "\r");
@@ -1770,14 +1699,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         if (_host is not null) await _host.StopRoutingAsync();
 
         _commands.NetRom = null;
-
-        // The DX feed holds a TCP connection of its own; stop it before the node
-        // is torn down so nothing reconnects into a node that is restarting.
-        if (_dx is not null)
-        {
-            await _dx.DisposeAsync();
-            _dx = null;
-        }
 
         if (Sessions is not null)
         {
@@ -2140,12 +2061,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         await StopArdopAsync();
         await StopNetServicesAsync();
 
-        if (_dx is not null) await _dx.DisposeAsync();
-        _dx = null;
-
-        // The host stops the mailbox first, then the command server and the
-        // session layer, then NET/ROM and the beacons, then the ports: each
-        // holds a subscription to the one below and sends through it.
+        // The host stops the chat room and the DX feed, then the mailbox, then
+        // the command server and the session layer, then NET/ROM and the
+        // beacons, then the ports: each holds a subscription to the one below
+        // and sends through it.
         if (_host is not null)
         {
             await _host.DisposeAsync();

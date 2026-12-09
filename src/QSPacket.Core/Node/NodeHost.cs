@@ -1,4 +1,6 @@
+using QSPacket.Core.Chat;
 using QSPacket.Core.Config;
+using QSPacket.Core.Internet;
 using QSPacket.Core.Licensing;
 using QSPacket.Core.Ports;
 using QSPacket.Core.Services;
@@ -23,6 +25,7 @@ public sealed class NodeHost : IAsyncDisposable
     private readonly Func<QspacketConfig> _config;
     private readonly NodeHostOptions _options;
     private BeaconService? _beacon;
+    private HttpClient? _http;
 
     public NodeHost(
         NodeRuntime runtime,
@@ -49,6 +52,24 @@ public sealed class NodeHost : IAsyncDisposable
     /// <summary>The mailbox and Winlink gateway, or null when the node has none.</summary>
     public MailboxHost? Mailbox { get; private set; }
 
+    /// <summary>The chat room, or null when no CHAT application is configured.</summary>
+    public ChatService? Chat { get; private set; }
+
+    /// <summary>The weather service the WX command uses.</summary>
+    public WeatherService? Weather { get; private set; }
+
+    /// <summary>The propagation service the PROP command uses.</summary>
+    public PropagationService? Propagation { get; private set; }
+
+    /// <summary>The DX cluster feed, or null when it is off or not configured.</summary>
+    public DxClusterService? Dx { get; private set; }
+
+    /// <summary>A one-line chat status for the window.</summary>
+    public string ChatState { get; private set; } = "No chat room is configured.";
+
+    /// <summary>A short state word for the CHAT application box.</summary>
+    public string ChatStatus { get; private set; } = "not configured";
+
     /// <summary>The periodic beacon sender, or null when it is not running.</summary>
     public BeaconService? Beacons => _beacon;
 
@@ -69,6 +90,13 @@ public sealed class NodeHost : IAsyncDisposable
     /// <see cref="StartAsync"/>, before it can look for itself.
     /// </summary>
     public event EventHandler? MailboxChanged;
+
+    /// <summary>
+    /// Raised after the chat room and the internet services start or stop. The
+    /// window reads <see cref="Chat"/> here, because the start happens during
+    /// <see cref="StartAsync"/>.
+    /// </summary>
+    public event EventHandler? AppsChanged;
 
     /// <summary>
     /// Opens every configured port, starts routing over them, and then starts
@@ -247,6 +275,10 @@ public sealed class NodeHost : IAsyncDisposable
             MailboxChanged?.Invoke(this, EventArgs.Empty);
         }
 
+        // The applications that answer on the command server start here too,
+        // for the same reason: a station may type WX or CHAT at any time.
+        await StartAppsAsync(commands).ConfigureAwait(false);
+
         // The mailbox is built on the command server, so it is started here,
         // before any port is attached: a station connecting immediately must
         // find a working mailbox rather than one that is still coming up.
@@ -295,6 +327,10 @@ public sealed class NodeHost : IAsyncDisposable
     /// </summary>
     public async Task StopSessionsAsync()
     {
+        // The applications hand their services to the command server, so they
+        // let go before it is disposed.
+        await StopAppsAsync(Commands).ConfigureAwait(false);
+
         // The mailbox holds the socket and the relay, and it hands services to
         // the command server, so it lets go before the server does.
         if (Mailbox is not null)
@@ -336,6 +372,95 @@ public sealed class NodeHost : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Starts the applications that answer on the command server: the chat
+    /// room, and the internet services behind WX, PROP and DX.
+    /// <para>
+    /// Weather and space weather are always available: neither costs anything
+    /// until a station asks. The DX feed is started only when its slot, its
+    /// switch and a host are all present, because it holds a connection open.
+    /// </para>
+    /// </summary>
+    private async Task StartAppsAsync(NodeCommandServer commands)
+    {
+        await StopAppsAsync(commands).ConfigureAwait(false);
+
+        QspacketConfig config = _config();
+
+        var chatApplication = config.Applications.FirstOrDefault(a =>
+            a.Alias.Equals("CHAT", StringComparison.OrdinalIgnoreCase));
+
+        if (chatApplication is null)
+        {
+            ChatState = "No chat room is configured.";
+            ChatStatus = "not configured";
+        }
+        else
+        {
+            Chat = new ChatService(chatApplication.Callsign, chatApplication.Alias);
+            commands.Chat = Chat;
+
+            ChatStatus = "running";
+            ChatState = $"{chatApplication.Callsign} ({chatApplication.Alias}), one room on every port";
+            Log(DiagnosticSeverity.Info,
+                $"Chat room started: {chatApplication.Callsign} ({chatApplication.Alias})");
+        }
+
+        _http ??= new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+
+        Weather = new WeatherService(_http);
+        Propagation = new PropagationService(_http);
+        commands.Weather = Weather;
+        commands.Propagation = Propagation;
+
+        bool hasSlot = config.Applications.Any(a =>
+            a.Alias.Equals("DX", StringComparison.OrdinalIgnoreCase));
+
+        if (hasSlot && config.DxClusterEnabled && config.DxClusterHost.Trim().Length > 0)
+        {
+            Dx = new DxClusterService(
+                config.DxClusterHost.Trim(), config.DxClusterPort, config.NodeCall);
+            Dx.Start();
+            commands.Dx = Dx;
+
+            Log(DiagnosticSeverity.Info,
+                $"DX cluster: connecting to {Dx.Host}:{Dx.Port} as {config.NodeCall}.");
+        }
+
+        AppsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Stops the chat room and the internet services. The DX feed holds a TCP
+    /// connection of its own, so it is closed rather than left reconnecting
+    /// into a node that is restarting.
+    /// </summary>
+    private async Task StopAppsAsync(NodeCommandServer? commands)
+    {
+        if (Dx is not null)
+        {
+            var dx = Dx;
+            Dx = null;
+            await dx.DisposeAsync().ConfigureAwait(false);
+        }
+
+        Weather = null;
+        Propagation = null;
+        Chat = null;
+        ChatState = "No chat room is configured.";
+        ChatStatus = "not configured";
+
+        if (commands is not null)
+        {
+            commands.Chat = null;
+            commands.Weather = null;
+            commands.Propagation = null;
+            commands.Dx = null;
+        }
+
+        AppsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     /// <summary>Stops the session layer, routing and every port.</summary>
     public async Task StopAsync()
     {
@@ -347,6 +472,14 @@ public sealed class NodeHost : IAsyncDisposable
             var ports = Ports;
             Ports = null;
             await ports.DisposeAsync().ConfigureAwait(false);
+        }
+
+        // The internet client serves the applications that just stopped, so it
+        // goes with them rather than with the ports.
+        if (_http is not null)
+        {
+            _http.Dispose();
+            _http = null;
         }
     }
 
