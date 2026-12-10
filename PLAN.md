@@ -9,7 +9,7 @@ finished is left out, and listed at the end for reference.
 - **Last updated:** 10 December 2026.
 - **Repository:** `Rob277/QSPacket`, branch `main`.
 - **Tests:** 1428 Core, 468 App, all passing (chunk 46).
-- **Next chunk:** 46, step 2: make the two BBS ends agree on the forward handshake, then run one forward and one housekeeping preview between the two local nodes.
+- **Next chunk:** 46, step 2: one exchange per session (an extra inbound exchange starts on a repeat run), then the housekeeping preview.
 - **Skipped for now:** chunk 34 needs a radio, a second station and a real CMS login. Chunks 35 and 36 were taken instead.
 - **State:** M1-M8 and chunks 35-45 done. The second pass, chunks 37-47, is new work found by looking at the finished app; do it before chunk 34.
 
@@ -1003,6 +1003,44 @@ ports open, and the telnet console listened on each.
    echo, commands and log lines.
 2. **A failed telnet session said nothing.** `TelnetServer` now names an unexpected fault in the
    session rather than closing the socket in silence.
+
+**Fixed later the same day: the two ends now agree, and a bulletin moves.** Five faults, each
+proved by a two-node run:
+
+1. **Every forward frame carried the NET/ROM PID.** `BbsForwardingExchange` sent its blocks with
+   `0xCF`, so the far end handed them to the NET/ROM decoder, which dropped them as a malformed
+   datagram (`[NET/ROM] Dropped malformed NET/ROM datagram`) and the text never reached the
+   session. FBB text is a plain AX.25 payload, `0xF0`.
+2. **The answerer ran as a caller.** The inbound path built the exchange with the caller role,
+   so both ends waited for the other's SID. The side the call arrived at is the answerer and
+   speaks first; `BbsForwardingExchange` now takes the role, and the inbound path passes
+   `Answerer`.
+3. **A call the node made itself was greeted.** `GreetStation` ran for the node's own outbound
+   call and sent the welcome banner to the peer, which took it for protocol. Outbound calls are
+   now marked before dialling (the connect is reported before the session is tracked), and the
+   greeting skips them.
+4. **A partner was greeted as a user first.** A station on the node's forwarding list is now
+   answered with the FBB exchange and nothing else, before any banner, and only one exchange is
+   started per arrived call.
+5. **The answerer spoke into a link that was not ready.** Its SID was sometimes lost between the
+   connect being reported and the link carrying data, which is why a forward worked one time and
+   stalled the next. The answerer now waits for the session to report `Connected` and settles for
+   250 ms, and the exchange attaches its listener before it sends anything.
+
+**Logging a forward that sends nothing.** The exchange names each step: connected, received N
+bytes and replied with M blocks, and, when nothing comes back, `no answer from <peer> for 20
+second(s) … the far end answered as a user board rather than as a forwarding partner`. The
+result of `FWD` and of the timer is written to the log as well as to the console, because the
+console that asked has usually gone by then. Seen: `Forward to W4RSW-2: sent 1, received 0` on
+the caller and `Inbound forward: sent 0, received 1` on the answerer, and the bulletin then sits
+in the second node's store.
+
+**Still open.** On a second run against the same pair an extra inbound exchange was started for
+the bare call `W4RSW` and stalled for 20 s beside the good one: the connection is reported under
+another callsign key and the guard does not catch it. One exchange per session is the fix. A
+personal message addressed to a station is still not offered unless a route names it (the
+designed default: bulletins travel, personal mail needs an explicit route), so `sent 0` on a
+personal test is correct and the log now says the exchange ran.
 
 **A real forward session ran and showed a real fault.** A stored a message for W4RSW-9, and
 `FWD W4RSW-2` connected A to B over AXUDP: B logged `W4RSW-7 connected on port 1 to the BBS

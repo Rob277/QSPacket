@@ -399,8 +399,12 @@ public sealed class NodeHost : IAsyncDisposable
         sessions.ConnectionDecided += (_, e) =>
         {
             // The call the station dialled decides what answers it: the node
-            // prompt, or an application's own callsign such as the BBS.
-            if (e.IsAllowed) commands.GreetStation(e.PortNum, e.Callsign, e.Local);
+            // prompt, or an application's own callsign such as the BBS. A call
+            // this node made itself is not greeted at all: its welcome text
+            // would be sent to the far end, and a forwarding peer would take it
+            // for protocol. That is how a forward used to fail at once.
+            if (e.IsAllowed && !sessions.IsOutboundSession(e.PortNum, e.Callsign))
+                commands.GreetStation(e.PortNum, e.Callsign, e.Local);
         };
 
         Sessions = sessions;

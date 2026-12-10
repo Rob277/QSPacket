@@ -341,7 +341,26 @@ public sealed class SessionManager : IAsyncDisposable
             current.CurrentState.Equals("Connected", StringComparison.OrdinalIgnoreCase))
             return current;
 
-        var session = await entry.Listener.ConnectAsync(remote, cancellationToken).ConfigureAwait(false);
+        // The call is marked as this node's own before it is dialled. An AX.25
+        // session reports itself connected while the handshake is still running,
+        // which is earlier than TrackOutboundSession: without this, the node saw
+        // its own call arrive and greeted the far end with its welcome text. A
+        // forwarding peer took that text for protocol and the exchange failed.
+        string dialling = SessionKey(portNum, key);
+        _outboundSessions.Add(dialling);
+
+        Ax25Session session;
+
+        try
+        {
+            session = await entry.Listener.ConnectAsync(remote, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            _outboundSessions.Remove(dialling);
+            throw;
+        }
+
         TrackOutboundSession(entry, session);
         return session;
     }

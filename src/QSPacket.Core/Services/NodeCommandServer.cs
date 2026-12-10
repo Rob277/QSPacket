@@ -270,6 +270,13 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
         /// <summary>When the station arrived, for the station tables.</summary>
         public DateTimeOffset ConnectedAt { get; init; } = DateTimeOffset.UtcNow;
 
+        /// <summary>
+        /// True once a line from this station has been handled. The first line
+        /// is still allowed to be a peer's FBB SID, which is how a forwarding
+        /// partner that speaks first is recognised.
+        /// </summary>
+        public bool SeenInput { get; set; }
+
     }
 
     // ------------------------------------------------------------------ input
@@ -300,14 +307,20 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
         foreach (var line in SplitLines(e.Text, context))
         {
             if (line.Length == 0) continue;
-            if (context.Mode == StationMode.Node && !context.InboundForwardingStarted &&
-                DetectInboundForward(line))
+            // A peer that speaks first can still be recognised when the call
+            // arrived on an application's own callsign: nothing has been typed
+            // yet, so the first line is the peer's, not a command.
+            bool firstLine = context.Mode is StationMode.Node or StationMode.Bbs &&
+                             !context.SeenInput && !context.InboundForwardingStarted;
+
+            if (firstLine && DetectInboundForward(line))
             {
                 context.InboundForwardingStarted = true;
                 _ = HandleInboundForwardAsync(context, e.Session);
                 return;
             }
             context.LastActivity = DateTimeOffset.UtcNow;
+            context.SeenInput = true;
             try { HandleLine(context, line); }
             catch (Exception ex) { Send(context, $"*** Command failed: {ex.Message}"); SendPrompt(context); }
         }
@@ -447,6 +460,28 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
     {
         var context = GetOrCreateContext(portNum, callsign);
         var application = ApplicationFor(localCall);
+
+        // A forwarding partner is answered with the FBB exchange and nothing
+        // else. In FBB the answerer sends its SID first, so a welcome banner in
+        // front of it is protocol noise: the peer rejects the session at once.
+        // One exchange per arrived call: the connection is reported more than
+        // once, and a second exchange would fight the first for the same link.
+        if (context.InboundForwardingStarted) return;
+
+        if (IsForwardingPartner(callsign) &&
+            _sessions.FindSession(portNum, callsign) is { } partnerSession)
+        {
+            context.InboundForwardingStarted = true;
+            Logged?.Invoke(this, new ServerLogEventArgs
+            {
+                Callsign = callsign,
+                PortNum = portNum,
+                Message = $"connected on {context.PortId} as a forwarding partner",
+            });
+
+            _ = HandleInboundForwardAsync(context, partnerSession);
+            return;
+        }
 
         // A mailbox call answers as the mailbox: the operator dialled the BBS
         // number, so give them mail commands rather than the node lobby.

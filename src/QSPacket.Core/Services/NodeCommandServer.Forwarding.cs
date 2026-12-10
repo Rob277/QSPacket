@@ -17,6 +17,15 @@ namespace QSPacket.Core.Services;
 
 public sealed partial class NodeCommandServer
 {
+    /// <summary>
+    /// True when a station is one of this node's forwarding partners, matched on
+    /// the base callsign so a partner that dials from its node call is still
+    /// recognised as the board it forwards with.
+    /// </summary>
+    private bool IsForwardingPartner(string callsign) =>
+        _config().ForwardPeers.Any(peer =>
+            peer.Callsign.Length > 0 && BbsCalls.SameBoard(peer.Callsign, callsign));
+
     private static bool DetectInboundForward(string line)
     {
         // FBB SID: starts with '[' followed by alphanumeric (version),
@@ -31,10 +40,33 @@ public sealed partial class NodeCommandServer
     {
         if (BbsForwarding is null) return;
         string peer = context.Callsign;
+
         try
         {
+            // A call is reported connected a moment before the link will carry
+            // data, and the answerer speaks first: its SID sent into that gap
+            // was dropped, and the caller then waited for an answer that had
+            // already gone. Wait for the session to settle, then answer.
+            for (int waited = 0; waited < 5_000; waited += 100)
+            {
+                if (session.CurrentState.Equals("Connected", StringComparison.OrdinalIgnoreCase)) break;
+                await Task.Delay(100).ConfigureAwait(false);
+            }
+
+            await Task.Delay(250).ConfigureAwait(false);
+
+            // The peer dialled this node, so this side is the answerer and sends
+            // its SID first. A caller on this side waits for a SID that nobody
+            // sends, which is exactly how both ends stalled.
             var exchange = new BbsForwardingExchange(
-                BbsForwarding, peer, context.PortNum, session, _sessions);
+                BbsForwarding, peer, context.PortNum, session, _sessions,
+                msg => Logged?.Invoke(this, new ServerLogEventArgs
+                {
+                    Callsign = peer,
+                    PortNum = context.PortNum,
+                    Message = msg.Trim(),
+                }),
+                role: Packet.Fbb.FbbRole.Answerer);
             var result = await exchange.StartAsync().ConfigureAwait(false);
             _sessions.Disconnect(context.PortNum, peer, "Forwarding complete");
             Logged?.Invoke(this, new ServerLogEventArgs
@@ -309,9 +341,19 @@ public sealed partial class NodeCommandServer
                 .ConfigureAwait(false);
 
             var exchange = new BbsForwardingExchange(
-                BbsForwarding, peer, portNum, session, _sessions, msg =>
+                BbsForwarding, peer, portNum, session, _sessions,
+                msg =>
                 {
+                    // The sysop's own console may have gone by the time the
+                    // exchange finishes, so a reason for sending nothing is
+                    // logged as well as shown.
                     _sessions.SendRaw(context.PortNum, context.Callsign, msg);
+                    Logged?.Invoke(this, new ServerLogEventArgs
+                    {
+                        Callsign = peer,
+                        PortNum = portNum,
+                        Message = msg.Trim(),
+                    });
                 });
 
             var result = await exchange.StartAsync().ConfigureAwait(false);
@@ -319,16 +361,20 @@ public sealed partial class NodeCommandServer
             // Clean up the outbound session.
             _sessions.Disconnect(portNum, peer, "Forwarding complete");
 
-            if (result.Failure is not null)
+            string summary = result.Failure is not null
+                ? $"Forward to {peer}: FAILED - {result.Failure}"
+                : $"Forward to {peer}: sent {result.Sent}, received {result.Received}";
+
+            _sessions.SendRaw(context.PortNum, context.Callsign, $"\r{summary}\r");
+
+            // The console that asked for this may be closed by the time the
+            // exchange ends, so the outcome is also written to the log.
+            Logged?.Invoke(this, new ServerLogEventArgs
             {
-                _sessions.SendRaw(context.PortNum, context.Callsign,
-                    $"\rForward to {peer}: FAILED - {result.Failure}\r");
-            }
-            else
-            {
-                _sessions.SendRaw(context.PortNum, context.Callsign,
-                    $"\rForward to {peer}: sent {result.Sent}, received {result.Received}\r");
-            }
+                Callsign = peer,
+                PortNum = portNum,
+                Message = summary,
+            });
 
             SendPrompt(context);
         }

@@ -299,11 +299,16 @@ public sealed class BbsForwardingService
             IEnumerable<FbbOutboundMessage> outbound)
         {
             Peer = peer;
+            Role = config.Role;
             _pump = new FbbSessionPump(
                 new FbbSession(config, outbound), new Mailbox(owner, peer));
         }
 
         public string Peer { get; }
+
+        /// <summary>Which side of the exchange this is: the answerer sends its SID first.</summary>
+        public FbbRole Role { get; }
+
         public FbbSessionPhase Phase => _pump.Phase;
         public bool IsComplete => _pump.IsComplete;
         public IReadOnlyList<string> Events => _pump.Events;

@@ -12,35 +12,58 @@ namespace QSPacket.Core.Bbs;
 /// Connects the Packet.Fbb sans-I/O state machine to a real AX.25 link via
 /// the SessionManager. Thread-safe for single send + single receive.
 /// </para>
+/// <para>
+/// In FBB the <b>answerer</b> speaks first: it sends its SID as soon as the call
+/// is connected, and the caller replies. A caller that sits waiting for a SID
+/// that never comes is therefore a stall, not a slow transfer, and it is ended
+/// with a reason rather than left open: an exchange that is silent for
+/// <see cref="DefaultStallTimeout"/> is finished as a failure and the reason is
+/// written to the log.
+/// </para>
 /// </summary>
 public sealed class BbsForwardingExchange
 {
+    /// <summary>How long a peer may be silent before the exchange is given up.</summary>
+    public static readonly TimeSpan DefaultStallTimeout = TimeSpan.FromSeconds(20);
+
     private readonly BbsForwardingService _owner;
     private readonly BbsForwardingService.BbsForwardSession _forward;
     private readonly Ax25Session _ax25;
     private readonly SessionManager _sessions;
     private readonly int _portNum;
     private readonly Action<string>? _log;
+    private readonly TimeSpan _stallTimeout;
     private readonly TaskCompletionSource<BbsForwardResult> _done = new();
+
+    /// <summary>When bytes last moved in either direction.</summary>
+    private DateTimeOffset _lastActivity = DateTimeOffset.UtcNow;
 
     public BbsForwardingService.BbsForwardSession ForwardSession => _forward;
     public Task<BbsForwardResult> Completion => _done.Task;
 
-    /// <summary>Creates and starts an exchange as the caller.</summary>
+    /// <summary>
+    /// Creates and starts an exchange. The <b>answerer</b> is the side the call
+    /// arrived at, and it sends its SID first; the caller waits for that SID and
+    /// then replies. Both sides must pick the role from who dialled whom, or
+    /// each waits for the other and the session sits silent.
+    /// </summary>
     public BbsForwardingExchange(
         BbsForwardingService owner,
         string peer,
         int portNum,
         Ax25Session ax25,
         SessionManager sessions,
-        Action<string>? log = null)
+        Action<string>? log = null,
+        TimeSpan? stallTimeout = null,
+        FbbRole role = FbbRole.Caller)
     {
         _owner = owner ?? throw new ArgumentNullException(nameof(owner));
-        _forward = owner.Begin(peer, FbbRole.Caller);
+        _forward = owner.Begin(peer, role);
         _ax25 = ax25 ?? throw new ArgumentNullException(nameof(ax25));
         _sessions = sessions ?? throw new ArgumentNullException(nameof(sessions));
         _portNum = portNum;
         _log = log;
+        _stallTimeout = stallTimeout ?? DefaultStallTimeout;
     }
 
     /// <summary>Starts the exchange. Returns the completion task.</summary>
@@ -48,16 +71,15 @@ public sealed class BbsForwardingExchange
     {
         try
         {
-            // Start the FBB protocol.
-            var outgoing = await _forward.StartAsync(cancellationToken).ConfigureAwait(false);
-            await SendAllAsync(outgoing, cancellationToken).ConfigureAwait(false);
-
-            // Attach a consumer to the AX.25 session so every inbound byte
-            // feeds into the FSM.
+            // Listen before speaking. The answerer sends its SID the moment the
+            // call connects, which can be before the first block has gone out;
+            // a consumer attached after sending would miss it and then wait for
+            // an answer that had already arrived.
             _ax25.AttachConsumerWithReplay((_, signal) =>
             {
                 if (signal is DataLinkDataIndication data)
                 {
+                    _lastActivity = DateTimeOffset.UtcNow;
                     _ = FeedInnerAsync(data.Info, CancellationToken.None);
                 }
                 else if (signal is DataLinkDisconnectIndication or DataLinkErrorIndication)
@@ -65,6 +87,15 @@ public sealed class BbsForwardingExchange
                     _done.TrySetResult(_forward.Result);
                 }
             });
+
+            // Start the FBB protocol.
+            var outgoing = await _forward.StartAsync(cancellationToken).ConfigureAwait(false);
+
+            _log?.Invoke(
+                $"Forwarding with {_forward.Peer}: connected as {_forward.Role.ToString().ToLowerInvariant()}, " +
+                $"{outgoing.Count} opening block(s).");
+
+            await SendAllAsync(outgoing, cancellationToken).ConfigureAwait(false);
 
             // Start a background loop that checks completion.
             _ = MonitorAsync(cancellationToken);
@@ -82,6 +113,10 @@ public sealed class BbsForwardingExchange
         try
         {
             var reply = await _forward.ReceiveAsync(data, cancellationToken).ConfigureAwait(false);
+            _lastActivity = DateTimeOffset.UtcNow;
+            _log?.Invoke(
+                $"Forwarding with {_forward.Peer}: received {data.Length} byte(s), " +
+                $"replying with {reply.Count} block(s).");
             await SendAllAsync(reply, cancellationToken).ConfigureAwait(false);
         }
         catch (InvalidDataException)
@@ -100,7 +135,32 @@ public sealed class BbsForwardingExchange
         // Poll completion because the forward session's terminal FbbSessionOver
         // action fires inside AdvanceAsync, which was called from FeedInnerAsync.
         while (!_forward.IsComplete && !cancellationToken.IsCancellationRequested)
+        {
             await Task.Delay(200, cancellationToken).ConfigureAwait(false);
+
+            if (DateTimeOffset.UtcNow - _lastActivity < _stallTimeout) continue;
+
+            // Nothing came back. Say so: this is the difference between a peer
+            // that has no mail and a peer that never ran an exchange at all,
+            // and only one of them is worth the sysop's time.
+            BbsForwardResult result = _forward.Result;
+
+            string reason =
+                $"no answer from {_forward.Peer} for {_stallTimeout.TotalSeconds:0} second(s) " +
+                $"after the call connected, so no FBB exchange ran. The far end answered as a " +
+                $"user board rather than as a forwarding partner: add {_forward.Peer} to that " +
+                $"node's forwarding peers, or check that it is up.";
+
+            _log?.Invoke($"Forwarding to {_forward.Peer} stopped: {reason}");
+
+            _done.TrySetResult(result with
+            {
+                Graceful = false,
+                Failure = reason,
+            });
+
+            return;
+        }
 
         _done.TrySetResult(_forward.Result);
     }
@@ -111,12 +171,18 @@ public sealed class BbsForwardingExchange
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var ok = _sessions.SendLayer3(_portNum, _ax25, chunk.AsMemory(), 0xCF);
+            // 0xF0, the no-layer-3 PID: FBB text is a plain AX.25 payload. A
+            // NET/ROM PID (0xCF) sends it to the NET/ROM decoder instead, which
+            // drops it as a malformed datagram, so nothing is ever exchanged
+            // and both ends simply wait.
+            var ok = _sessions.SendLayer3(_portNum, _ax25, chunk.AsMemory(), Ax25Pid.NoLayer3);
             if (!ok)
             {
                 _log?.Invoke($"Failed to send FBB data to {_forward.Peer}.");
                 return;
             }
         }
+
+        _lastActivity = DateTimeOffset.UtcNow;
     }
 }
