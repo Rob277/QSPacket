@@ -23,7 +23,7 @@
                 <TextBlock Grid.Column="0"
                            Text="0 means no limit. A block refuses the call sign at the mailbox door. Sysop rights come from the node password, not from this list."
                            Foreground="{DynamicResource MutedBrush}"
-                           FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center" />
+                           Classes="caption" TextWrapping="Wrap" VerticalAlignment="Center" />
                 <Button Grid.Column="1" Content="Close" MinWidth="88" Margin="8,0,0,0"
                         Click="OnCloseClick" />
             </Grid>
@@ -37,9 +37,9 @@
                     <StackPanel DockPanel.Dock="Top" Spacing="6">
                         <TextBlock Classes="sectionHeading" Text="USERS" />
                         <TextBox Text="{Binding Search}" PlaceholderText="Call sign or note" />
-                        <TextBlock Text="{Binding CountLine}" FontSize="11"
+                        <TextBlock Text="{Binding CountLine}" Classes="caption"
                                    Foreground="{DynamicResource MutedBrush}" />
-                        <TextBlock Text="{Binding Notice}" FontSize="11" TextWrapping="Wrap"
+                        <TextBlock Text="{Binding Notice}" Classes="caption" TextWrapping="Wrap"
                                    Foreground="{DynamicResource WarnBrush}" />
                     </StackPanel>
 
@@ -51,12 +51,12 @@
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="bbs:DirectoryEntry">
                                 <StackPanel Spacing="1" Margin="0,2">
-                                    <TextBlock Text="{Binding Call}" FontSize="12.5"
+                                    <TextBlock Text="{Binding Call}" Classes="body"
                                                Foreground="{DynamicResource TextBrush}" />
-                                    <TextBlock Text="{Binding Name}" FontSize="11"
+                                    <TextBlock Text="{Binding Name}" Classes="caption"
                                                Foreground="{DynamicResource MutedBrush}"
                                                TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding BlockReason}" FontSize="11"
+                                    <TextBlock Text="{Binding BlockReason}" Classes="caption"
                                                IsVisible="{Binding Blocked}"
                                                Foreground="{DynamicResource DownBrush}"
                                                TextTrimming="CharacterEllipsis" />
@@ -75,39 +75,39 @@
                     <StackPanel Spacing="10" MaxWidth="520" HorizontalAlignment="Left">
 
                         <TextBlock Text="{Binding Selected.Call, FallbackValue='Choose a caller'}"
-                                   FontSize="16" FontWeight="SemiBold"
+                                   Classes="title" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextBrush}" />
 
                         <StackPanel Orientation="Horizontal" Spacing="14">
                             <StackPanel Spacing="1">
-                                <TextBlock Text="First seen" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
-                                <TextBlock Text="{Binding Selected.FirstSeen}" FontSize="12" />
+                                <TextBlock Text="First seen" Classes="caption" Foreground="{DynamicResource MutedBrush}" />
+                                <TextBlock Text="{Binding Selected.FirstSeen}" Classes="body" />
                             </StackPanel>
                             <StackPanel Spacing="1">
-                                <TextBlock Text="Last seen" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
-                                <TextBlock Text="{Binding Selected.LastSeen}" FontSize="12" />
+                                <TextBlock Text="Last seen" Classes="caption" Foreground="{DynamicResource MutedBrush}" />
+                                <TextBlock Text="{Binding Selected.LastSeen}" Classes="body" />
                             </StackPanel>
                             <StackPanel Spacing="1">
-                                <TextBlock Text="Visits" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
-                                <TextBlock Text="{Binding Selected.Visits}" FontSize="12" />
+                                <TextBlock Text="Visits" Classes="caption" Foreground="{DynamicResource MutedBrush}" />
+                                <TextBlock Text="{Binding Selected.Visits}" Classes="body" />
                             </StackPanel>
                         </StackPanel>
 
                         <Separator />
 
                         <StackPanel Spacing="3">
-                            <TextBlock Text="Name" FontSize="12.5" />
+                            <TextBlock Text="Name" Classes="body" />
                             <TextBox Text="{Binding EditName}" MaxLength="40" />
                         </StackPanel>
 
                         <StackPanel Spacing="3">
-                            <TextBlock Text="Home BBS" FontSize="12.5"
+                            <TextBlock Text="Home BBS" Classes="body"
                                        ToolTip.Tip="The board this caller's mail is routed through. Blank keeps it here." />
                             <TextBox Text="{Binding EditHomeBbs}" MaxLength="16" PlaceholderText="stays here" />
                         </StackPanel>
 
                         <StackPanel Spacing="3">
-                            <TextBlock Text="Note" FontSize="12.5" />
+                            <TextBlock Text="Note" Classes="body" />
                             <TextBox Text="{Binding EditNote}" AcceptsReturn="True" Height="60"
                                      TextWrapping="Wrap" />
                             <TextBlock Classes="hint" Text="The sysop's own words. ASCII, 200 characters." />
@@ -115,11 +115,11 @@
 
                         <StackPanel Orientation="Horizontal" Spacing="12">
                             <StackPanel Spacing="3" Width="150">
-                                <TextBlock Text="Messages a day" FontSize="12.5" />
+                                <TextBlock Text="Messages a day" Classes="body" />
                                 <TextBox Text="{Binding EditPerDay}" />
                             </StackPanel>
                             <StackPanel Spacing="3" Width="150">
-                                <TextBlock Text="Messages held" FontSize="12.5" />
+                                <TextBlock Text="Messages held" Classes="body" />
                                 <TextBox Text="{Binding EditMaxHeld}" />
                             </StackPanel>
                         </StackPanel>
@@ -131,17 +131,17 @@
                                  appear in a directory any caller can read. -->
                             <CheckBox IsChecked="{Binding EditListed}" Content="List in the White Pages" />
                             <TextBlock Text="Only listed users appear on air, and only a call sign, name, home BBS and the month last seen. A blocked station is never listed."
-                                       FontSize="11" Foreground="{DynamicResource MutedBrush}"
+                                       Classes="caption" Foreground="{DynamicResource MutedBrush}"
                                        TextWrapping="Wrap" Margin="0,0,0,4" />
                             <CheckBox IsChecked="{Binding EditBlocked}" Content="Block this call sign" />
                             <TextBox Text="{Binding EditBlockReason}" PlaceholderText="Why (shown on the record)"
                                      IsEnabled="{Binding EditBlocked}" />
-                            <TextBlock Text="{Binding Selected.BlockReason}" FontSize="11"
+                            <TextBlock Text="{Binding Selected.BlockReason}" Classes="caption"
                                        Foreground="{DynamicResource DownBrush}" TextWrapping="Wrap"
                                        IsVisible="{Binding Selected.Blocked}" />
                         </StackPanel>
 
-                        <TextBlock Text="{Binding EditProblem}" FontSize="11.5" TextWrapping="Wrap"
+                        <TextBlock Text="{Binding EditProblem}" Classes="body" TextWrapping="Wrap"
                                    Foreground="{DynamicResource DownBrush}" />
 
                         <StackPanel Orientation="Horizontal" Spacing="8">
@@ -153,7 +153,7 @@
                         </StackPanel>
 
                         <TextBlock Text="The record holds only what the sysop may see: the mailbox password is kept as a hash and this window never reads or writes it."
-                                   FontSize="11" TextWrapping="Wrap"
+                                   Classes="caption" TextWrapping="Wrap"
                                    Foreground="{DynamicResource MutedBrush}" />
                     </StackPanel>
                 </ScrollViewer>
