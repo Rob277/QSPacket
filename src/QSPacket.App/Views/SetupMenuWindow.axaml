@@ -18,16 +18,7 @@
 
     <Window.Styles>
         <!-- A search result flashes the field it found, then the colour goes. -->
-        <Style Selector="TextBox.revealed">
-            <Setter Property="Background" Value="{DynamicResource SelectedBrush}" />
-        </Style>
-        <Style Selector="ComboBox.revealed">
-            <Setter Property="Background" Value="{DynamicResource SelectedBrush}" />
-        </Style>
-        <Style Selector="CheckBox.revealed">
-            <Setter Property="Background" Value="{DynamicResource SelectedBrush}" />
-        </Style>
-        <Style Selector="NumericUpDown.revealed">
+        <Style Selector="TextBox.revealed, ComboBox.revealed, CheckBox.revealed, NumericUpDown.revealed">
             <Setter Property="Background" Value="{DynamicResource SelectedBrush}" />
         </Style>
     </Window.Styles>
@@ -242,7 +233,7 @@
                             <RadioButton x:Name="PresetAdd"
                                          GroupName="PresetMode"
                                          Content="Add to what I have"
-                                         IsChecked="{Binding AddToExistingPreset, Mode=TwoWay}"
+                                         IsChecked="{Binding !ReplaceAllPreset, Mode=TwoWay}"
                                          ToolTip.Tip="Everything on screen stays, and this starting point's ports and applications are added with the next free numbers." />
                         </StackPanel>
 

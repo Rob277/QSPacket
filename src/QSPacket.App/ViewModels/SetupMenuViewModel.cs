@@ -1147,18 +1147,10 @@ public sealed partial class SetupMenuViewModel : ObservableObject
     /// <summary>
     /// True when a starting point replaces what is on screen. False adds it
     /// instead. Stated as a choice because both actions are useful and only one
-    /// can be undone by looking at the list afterwards.
+    /// can be undone by looking at the list afterwards. The "add" button binds
+    /// to the same value with a not.
     /// </summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(AddToExistingPreset))]
-    private bool _replaceAllPreset = true;
-
-    /// <summary>The same choice read from the other button.</summary>
-    public bool AddToExistingPreset
-    {
-        get => !ReplaceAllPreset;
-        set => ReplaceAllPreset = !value;
-    }
+    [ObservableProperty] private bool _replaceAllPreset = true;
 
     /// <summary>What the last starting point did, or why it did nothing.</summary>
     [ObservableProperty]

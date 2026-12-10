@@ -145,7 +145,7 @@ public class FirstRunTests : IDisposable
         var setup = new SetupMenuViewModel(main)
         {
             SelectedPreset = StartPreset.All.First(preset => preset.Name == "Single VHF port and a BBS"),
-            AddToExistingPreset = true,
+            ReplaceAllPreset = false,
             ConfirmAsync = request =>
             {
                 asked = request;

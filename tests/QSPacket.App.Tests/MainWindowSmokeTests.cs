@@ -73,6 +73,37 @@ public sealed class MainWindowSmokeTests
     });
 
     [Fact]
+    public Task The_preset_mode_buttons_are_one_choice() => RunUi(() =>
+    {
+        var main = new MainWindowViewModel();
+        var setup = new SetupMenuViewModel(main);
+        var window = new SetupMenuWindow { DataContext = setup };
+
+        window.Show();
+        setup.SelectedSection = "Start";
+        Dispatcher.UIThread.RunJobs();
+
+        var add = window.FindControl<RadioButton>("PresetAdd");
+        var replace = window.FindControl<RadioButton>("PresetReplace");
+        Assert.NotNull(add);
+        Assert.NotNull(replace);
+
+        // The add button binds to the same value with a not, so one click sets both.
+        Assert.True(replace!.IsChecked);
+        Assert.False(add!.IsChecked);
+
+        add.IsChecked = true;
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.False(setup.ReplaceAllPreset);
+        Assert.False(replace.IsChecked);
+
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public Task A_search_hit_behind_advanced_shows_its_field() => RunUi(async () =>
     {
         var main = new MainWindowViewModel();

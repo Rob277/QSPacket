@@ -16,6 +16,11 @@ public partial class SetupMenuWindow : Window
     /// <summary>The view model whose section changes this window follows.</summary>
     private SetupMenuViewModel? _watched;
 
+    /// <summary>The field lit by the last search hit, and the timer that dims it.</summary>
+    private Control? _revealed;
+
+    private readonly DispatcherTimer _revealTimer = new() { Interval = TimeSpan.FromSeconds(3) };
+
     public SetupMenuWindow()
     {
         InitializeComponent();
@@ -23,6 +28,13 @@ public partial class SetupMenuWindow : Window
         // The title-bar X and Cancel both reach Close, so the question is asked
         // here, once, rather than in each button.
         Closing += OnWindowClosing;
+
+        _revealTimer.Tick += (_, _) =>
+        {
+            _revealTimer.Stop();
+            _revealed?.Classes.Remove("revealed");
+            _revealed = null;
+        };
     }
 
     private async void OnWindowClosing(object? sender, WindowClosingEventArgs e)
@@ -45,22 +57,13 @@ public partial class SetupMenuWindow : Window
     /// </summary>
     public void ShowSection(string section)
     {
+        if (DataContext is not SetupMenuViewModel vm) return;
+
         // "identity" is the older name for the Station section, kept because
         // the Applications window still asks for it by that name.
-        string wanted = section.Equals("identity", StringComparison.OrdinalIgnoreCase)
+        vm.SelectedSection = section.Equals("identity", StringComparison.OrdinalIgnoreCase)
             ? "Station"
             : section;
-
-        for (int i = 0; i < Sections.ItemCount; i++)
-        {
-            if (Sections.Items[i] is ListBoxItem item &&
-                item.Content is string name &&
-                name.Equals(wanted, StringComparison.OrdinalIgnoreCase))
-            {
-                Sections.SelectedIndex = i;
-                return;
-            }
-        }
     }
 
     /// <summary>The list on the left sets which section is on screen.</summary>
@@ -148,18 +151,17 @@ public partial class SetupMenuWindow : Window
     internal void Reveal(SettingHit hit)
     {
         ShowSection(hit.Tab);
-        _ = RevealControlAsync(hit.Control);
+
+        // An action has no field to point at.
+        if (hit.Control.Length > 0) _ = RevealControlAsync(hit.Control);
     }
 
     private async Task RevealControlAsync(string name)
     {
-        if (name.Length == 0) return;
-
         // Let the section show and lay out before looking for the field.
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
 
-        var control = this.FindControl<Control>(name);
-        if (control is null) return;
+        if (this.FindControl<Control>(name) is not { } control) return;
 
         if (!control.IsEffectivelyVisible &&
             DataContext is SetupMenuViewModel vm &&
@@ -168,7 +170,6 @@ public partial class SetupMenuWindow : Window
             vm.ShowAdvanced = true;
 
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
-            control = this.FindControl<Control>(name) ?? control;
         }
 
         control.BringIntoView();
@@ -176,17 +177,11 @@ public partial class SetupMenuWindow : Window
 
         // A short flash, not an animation: the eye finds the field and the
         // colour is gone before it becomes decoration.
+        _revealTimer.Stop();
+        _revealed?.Classes.Remove("revealed");
+        _revealed = control;
         control.Classes.Add("revealed");
-
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
-
-        timer.Tick += (_, _) =>
-        {
-            control.Classes.Remove("revealed");
-            timer.Stop();
-        };
-
-        timer.Start();
+        _revealTimer.Start();
     }
 
     /// <summary>True when the control sits inside a block kept back by Advanced.</summary>

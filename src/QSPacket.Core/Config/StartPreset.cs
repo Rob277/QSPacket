@@ -155,17 +155,7 @@ public sealed class StartPreset
         }
 
         target.Applications.Clear();
-
-        int applNum = 1;
-        foreach (var (alias, ssid) in Applications)
-        {
-            target.Applications.Add(new ApplicationConfig
-            {
-                ApplNum = applNum++,
-                Alias = alias,
-                Callsign = WithSsid(target.NodeCall, ssid),
-            });
-        }
+        AppendApplications(target, 1);
 
         Tune?.Invoke(target);
     }
@@ -187,17 +177,25 @@ public sealed class StartPreset
             ? 1
             : target.Applications.Max(application => application.ApplNum) + 1;
 
+        AppendApplications(target, applNum);
+
+        Tune?.Invoke(target);
+    }
+
+    /// <summary>Adds this preset's applications from <paramref name="first"/> upwards.</summary>
+    private void AppendApplications(QspacketConfig target, int first)
+    {
+        int number = first;
+
         foreach (var (alias, ssid) in Applications)
         {
             target.Applications.Add(new ApplicationConfig
             {
-                ApplNum = applNum++,
+                ApplNum = number++,
                 Alias = alias,
                 Callsign = WithSsid(target.NodeCall, ssid),
             });
         }
-
-        Tune?.Invoke(target);
     }
 
     /// <summary>
