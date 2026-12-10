@@ -1,4 +1,4 @@
-using System.Threading.Channels;
+﻿using System.Threading.Channels;
 using QSPacket.Core.Config;
 using QSPacket.Core.Node;
 
@@ -350,46 +350,34 @@ public sealed class PortManager : IAsyncDisposable
     }
 
     /// <summary>
-    /// The VARA channel on a port, with its state in words. Null when the port
+    /// What the VARA channel on a port is doing, in words. Empty when the port
     /// is not a VARA channel or is not open.
     /// </summary>
-    public VaraChannelInfo? VaraChannel(int portNum)
-    {
-        if (!_configs.TryGetValue(portNum, out var config)) return null;
-        if (!PortTypes.IsVara(config.Type)) return null;
-
-        VaraChannelStatus status = _ports.TryGetValue(portNum, out var managed) &&
-                                   managed.Transport is VaraTunnelTransport channel
-            ? channel.Status
-            : VaraChannelStatus.Down;
-
-        return VaraChannels.Describe(config, status);
-    }
-
-    /// <summary>Every VARA channel the configuration holds, open or not.</summary>
-    public IReadOnlyList<VaraChannelInfo> VaraChannelList() =>
-        _configs.Values
-            .Where(p => PortTypes.IsVara(p.Type))
-            .OrderBy(p => p.PortNum)
-            .Select(p => VaraChannel(p.PortNum)!)
-            .ToList();
+    public string VaraStateText(int portNum) =>
+        _ports.TryGetValue(portNum, out var managed) &&
+        managed.Transport is VaraTunnelTransport channel
+            ? channel.StatusText
+            : "";
 
     /// <summary>The state behind an outbound choice, for the command path.</summary>
     public VaraChannelStatus VaraStatus(int portNum) =>
-        VaraChannel(portNum)?.Status ?? VaraChannelStatus.Down;
+        _ports.TryGetValue(portNum, out var managed) &&
+        managed.Transport is VaraTunnelTransport channel
+            ? channel.Status
+            : VaraChannelStatus.Down;
 
     /// <summary>
     /// A channel's state changed: say so on the port row and to the window.
-    /// A channel that is down or faulted keeps the reason the port itself set,
-    /// because a fault must not be overwritten by "down".
+    /// Listening, busy and faulted are the channel's own news. Down is the port
+    /// stopping, which the port reports itself.
     /// </summary>
     internal void OnVaraStateChanged(PortConfig config, VaraTunnelTransport channel)
     {
-        VaraChannelStatus status = channel.Status;
+        // Down is the port stopping, which the port reports itself. Everything
+        // else, faulted included, is the channel own news.
+        if (channel.Status == VaraChannelStatus.Down) return;
 
-        if (status is VaraChannelStatus.Down or VaraChannelStatus.Faulted) return;
-
-        string text = VaraChannels.Describe(config, status).StateText;
+        string text = channel.StatusText;
 
         _runtime.SetPortMessage(config.PortNum, text);
 

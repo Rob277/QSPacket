@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -176,8 +176,7 @@ public sealed partial class SetupMenuViewModel : ObservableObject
     {
         foreach (var row in Ports.Where(p => p.UsesVara))
         {
-            VaraChannelInfo? channel = _live?.VaraChannel(row.PortNum);
-            row.VaraState = channel is null ? "" : channel.StateText;
+            row.VaraState = _live?.VaraStateText(row.PortNum) ?? "";
         }
     }
 

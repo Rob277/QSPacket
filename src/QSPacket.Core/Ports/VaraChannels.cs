@@ -3,18 +3,6 @@ using QSPacket.Core.Config;
 namespace QSPacket.Core.Ports;
 
 /// <summary>
-/// One Mercury or Data2G channel as the node sees it: which port it is, which
-/// modem, its role, and what it is doing.
-/// </summary>
-public sealed record VaraChannelInfo(
-    int PortNum,
-    string Id,
-    string Program,
-    string Role,
-    VaraChannelStatus Status,
-    string StateText);
-
-/// <summary>
 /// The rules for choosing a VARA channel for outbound work, and the words used
 /// to show its state.
 /// <para>
@@ -43,19 +31,11 @@ public static class VaraChannels
     };
 
     /// <summary>
-    /// One line naming the channel, its role and its state, as a sysop reads it.
+    /// One line naming the channel, its role and its state, as a sysop reads it
+    /// in a log or the console.
     /// </summary>
     public static string StateLine(PortConfig port, VaraChannelStatus status) =>
         $"{port.Id} (port {port.PortNum}, {RoleOf(port)}): {StateWord(status)}";
-
-    public static VaraChannelInfo Describe(PortConfig port, VaraChannelStatus status) =>
-        new(
-            port.PortNum,
-            port.Id,
-            port.VaraProgram,
-            RoleOf(port),
-            status,
-            StateLine(port, status));
 
     /// <summary>
     /// True while the channel can take a new outbound call. A modem in a
