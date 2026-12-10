@@ -44,6 +44,46 @@ public sealed class StartPreset
     [
         new StartPreset
         {
+            Name = "VHF set: two Dire Wolf ports",
+            Summary = "Two 1200 baud VHF ports on Dire Wolf: AX.25 with FX.25, and IL2P. " +
+                      "Both sit at +1700 Hz on 14.1023 MHz USB. Dire Wolf is started for each port.",
+            Ports = [VhfPort(1, fx25: true), VhfPort(2, fx25: false)],
+        },
+
+        new StartPreset
+        {
+            Name = "HF set: packet, Mercury and Data2G",
+            Summary = "Four HF channels: 300 baud packet with AX.25 and FX.25 at +1000 Hz, " +
+                      "300 baud IL2P at +2000 Hz, then Mercury and Data2G at +1500 Hz on " +
+                      "14.1023 MHz USB. The two modem programs must be running and set to " +
+                      "their own audio and PTT.",
+            Ports =
+            [
+                HfPacketPort(3, fx25: true),
+                HfPacketPort(4, fx25: false),
+                VaraPort(5, "Mercury", "MERCURY", 8300, 8301, "ACTIVE"),
+                VaraPort(6, "Data2G", "DATA2G", 8310, 8311, "STANDBY"),
+            ],
+        },
+
+        new StartPreset
+        {
+            Name = "Both sets: VHF and HF",
+            Summary = "All six channels: two VHF at +1700 Hz, two HF packet at +1000 and " +
+                      "+2000 Hz, and Mercury and Data2G at +1500 Hz on 14.1023 MHz USB.",
+            Ports =
+            [
+                VhfPort(1, fx25: true),
+                VhfPort(2, fx25: false),
+                HfPacketPort(3, fx25: true),
+                HfPacketPort(4, fx25: false),
+                VaraPort(5, "Mercury", "MERCURY", 8300, 8301, "ACTIVE"),
+                VaraPort(6, "Data2G", "DATA2G", 8310, 8311, "STANDBY"),
+            ],
+        },
+
+        new StartPreset
+        {
             Name = "Single VHF port and a BBS",
             Summary = "One 1200 baud VHF port on a KISS TNC reached over TCP, and a BBS on your call with -1.",
             Ports = [VhfPort()],
@@ -98,12 +138,20 @@ public sealed class StartPreset
     {
         target.Ports.Clear();
 
+        // A set that names distinct port numbers keeps them, so the six-channel
+        // layout is the same whether the VHF, the HF or both sets are applied.
+        // Anything else is renumbered from 1, which is what a single-port
+        // preset needs.
+        var numbers = Ports.Select(port => port.PortNum).ToList();
+        bool keepNumbers = numbers.Count > 0 && numbers.All(n => n > 0) &&
+                           numbers.Distinct().Count() == numbers.Count;
+
         int number = 1;
         foreach (var port in Ports)
         {
             // A fresh copy each time: two nodes in one process must not share a
             // port object, and editing one must not edit the other.
-            target.Ports.Add(Copy(port, number++));
+            target.Ports.Add(Copy(port, keepNumbers ? port.PortNum : number++));
         }
 
         target.Applications.Clear();
@@ -136,6 +184,72 @@ public sealed class StartPreset
 
         return ssid == 0 ? call : $"{call}-{ssid}";
     }
+
+    /// <summary>
+    /// A VHF soundcard port on Dire Wolf. Port 1 carries FX.25, which plain
+    /// AX.25 stations still read; port 2 carries IL2P instead, which only IL2P
+    /// stations read. Each port needs its own KISS TCP port or the second Dire
+    /// Wolf cannot start.
+    /// </summary>
+    private static PortConfig VhfPort(int number, bool fx25) => new()
+    {
+        PortNum = number,
+        Id = fx25 ? $"VHF 1200 AX/FX.25 +1700" : $"VHF 1200 IL2P +1700",
+        Type = "SOUNDCARD",
+        Protocol = "KISS",
+        TcpPort = 8000 + number,
+        AudioDevice = "0.0.0.0",
+        ModemSpeed = 1200,
+        Fx25Tx = fx25 ? 1 : 0,
+        Il2pTx = fx25 ? 0 : 1,
+        Quality = 200,
+        TxDelay = 300,
+        SlotTime = 100,
+        Persist = 63,
+        Band = PortBand.VhfUhf,
+    };
+
+    /// <summary>
+    /// A 300 baud HF packet port on Dire Wolf. The offset is in the name only:
+    /// the radio's dial frequency and audio centre are the operator's setting.
+    /// </summary>
+    private static PortConfig HfPacketPort(int number, bool fx25) => new()
+    {
+        PortNum = number,
+        Id = fx25 ? "HF 300 AX/FX.25 +1000" : "HF 300 IL2P +2000",
+        Type = "SOUNDCARD",
+        Protocol = "KISS",
+        TcpPort = 8000 + number,
+        AudioDevice = "0.0.0.0",
+        ModemSpeed = 300,
+        Fx25Tx = fx25 ? 1 : 0,
+        Il2pTx = fx25 ? 0 : 1,
+        Quality = 200,
+        TxDelay = 300,
+        SlotTime = 100,
+        Persist = 63,
+        Band = PortBand.Hf,
+    };
+
+    /// <summary>
+    /// A point-to-point HF channel on Mercury or Data2G. The modem owns the
+    /// radio, so the port carries no audio device and no PTT setting; it only
+    /// names where the modem listens.
+    /// </summary>
+    private static PortConfig VaraPort(
+        int number, string id, string program, int controlPort, int dataPort, string role) => new()
+    {
+        PortNum = number,
+        Id = $"{id} HF +1500",
+        Type = "VARA",
+        IpAddr = "127.0.0.1",
+        TcpPort = controlPort,
+        VaraProgram = program,
+        VaraDataPort = dataPort,
+        VaraRole = role,
+        Quality = 200,
+        Band = PortBand.Hf,
+    };
 
     private static PortConfig VhfPort() => new()
     {

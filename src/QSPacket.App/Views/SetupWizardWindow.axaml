@@ -122,6 +122,18 @@
                                TextWrapping="Wrap" />
 
                     <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="Start with" VerticalAlignment="Center" FontSize="12.5" />
+                        <ComboBox ItemsSource="{x:Static vm:SetupWizardViewModel.PortSetOptions}"
+                                  SelectedItem="{Binding NewPortSet, Mode=TwoWay}"
+                                  MinWidth="220"
+                                  ToolTip.Tip="A ready-made port list, or start from scratch." />
+                    </StackPanel>
+                    <TextBlock Text="{Binding PortSetMessage}"
+                               IsVisible="{Binding HasPortSetMessage}"
+                               Foreground="{DynamicResource MutedBrush}" FontSize="11"
+                               TextWrapping="Wrap" />
+
+                    <StackPanel Orientation="Horizontal" Spacing="8">
                         <ComboBox ItemsSource="{x:Static vm:PortEditRow.PresetOptions}"
                                   SelectedItem="{Binding NewPortPreset, Mode=TwoWay}"
                                   MinWidth="280"

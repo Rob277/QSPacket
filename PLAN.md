@@ -1414,6 +1414,23 @@ Checked: build 0 errors; 22 Core VARA tests and 4 App tests pass, plus the whole
 against stub VARA servers only: a real Mercury or Data2G has not been run, so the wire
 format on air is unproven. The Setup fields were not viewed on screen.
 
+### Chunk 51: pre-configured port sets (10 Dec, done)
+
+A new node should not need six ports typed by hand. The setup wizard's Ports page now has a
+**Start with** box: from scratch, the VHF set (ports 1-2: Dire Wolf 1200 AX/FX.25 and IL2P at
++1700 Hz), the HF set (ports 3-6: Dire Wolf 300 AX/FX.25 at +1000, 300 IL2P at +2000, Mercury
+at +1500, Data2G at +1500), or both sets (all six). The same whole-list sets are in Setup ->
+Start, so a node already built can take one later. A set never writes a call sign, a locator
+or a password, and a VARA port carries no PTT or audio settings because the modem owns them.
+
+The offsets are audio-centre figures on 14.1023 MHz USB. `PortConfig` has no offset field, so
+they live in the port name rather than pretending to be a setting.
+
+Checked: build 0 errors; full gate passes (1484 Core, 486 App; 7 new tests: the three sets'
+exact ports, and the wizard's set choice). Not checked: the wizard page was not viewed on
+screen, and no Dire Wolf or modem was started from a set. Loopback and TELNET ports are not in
+the sets: they are not an HF or VHF choice, and a node that wants them adds them by hand.
+
 ### Then: chunk 34, on-air validation
 
 Do it when a radio, a serial PTT line, a second station and a CMS login exist. It uses the

@@ -152,6 +152,54 @@ public sealed partial class SetupWizardViewModel : ObservableObject
     /// </summary>
     [ObservableProperty] private string _newPortPreset = PortEditRow.PresetOptions[0];
 
+    /// <summary>
+    /// A whole port list to start from: the VHF set, the HF set, both, or
+    /// nothing. Choosing one replaces the list, because it is a starting point
+    /// rather than one more row.
+    /// </summary>
+    public static IReadOnlyList<string> PortSetOptions { get; } =
+    [
+        "From scratch",
+        "VHF set (2 ports)",
+        "HF set (4 ports)",
+        "Both sets (6 ports)",
+    ];
+
+    [ObservableProperty] private string _newPortSet = PortSetOptions[0];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPortSetMessage))]
+    private string _portSetMessage = "";
+
+    public bool HasPortSetMessage => PortSetMessage.Length > 0;
+
+    partial void OnNewPortSetChanged(string value)
+    {
+        string? name = value switch
+        {
+            "VHF set (2 ports)" => "VHF set: two Dire Wolf ports",
+            "HF set (4 ports)" => "HF set: packet, Mercury and Data2G",
+            "Both sets (6 ports)" => "Both sets: VHF and HF",
+            _ => null,
+        };
+
+        if (name is null) return;
+
+        StartPreset preset = StartPreset.All.First(p => p.Name == name);
+
+        Ports.Clear();
+        foreach (var port in preset.Ports.OrderBy(p => p.PortNum))
+            Ports.Add(PortEditRow.From(port));
+
+        SelectedPort = Ports.FirstOrDefault();
+
+        PortSetMessage = $"{value} replaced the port list. Check each port below, then add or " +
+            "remove ports as you need." +
+            (!value.StartsWith("VHF", StringComparison.Ordinal)
+                ? " Mercury and Data2G must be running, with their own audio and PTT set."
+                : "");
+    }
+
     [RelayCommand]
     private void AddPort()
     {
