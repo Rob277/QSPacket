@@ -1,6 +1,6 @@
 # Plan 3 — General UI and GUI improvements
 
-**Status:** open. **Owner:** Rob. **Last updated:** 10 December 2026.
+**Status:** done — G1 to G11. G2c was stopped by its own rule (see its note). **Owner:** Rob. **Last updated:** 10 December 2026.
 
 **Goal:** the same node, easier to read and use, without changing what it does.
 
@@ -88,6 +88,12 @@ the open table, not a stray selection.
    block into it, keep the tile row as the selector, and keep the right column for
    status only.
 3. Persist the selected table and the panel widths the way the existing layout does.
+
+**Outcome: not done.** No measurement of the first question was available (no field
+reports yet, and measuring our own use proves nothing about a sysop's). The step says
+to stop when the answer is not a clear "rarely", so the right column stays. Revisit
+when reports from real sysops show the table and the console are rarely wanted
+together.
 
 **G2d — Table header overflow.** Covered by plan 1, B4. Do not duplicate it here.
 
@@ -307,7 +313,7 @@ reading the whole file.
 | 14 | G9 Applications | small | plan 1 B1 (lamp states) |
 | 15 | G10 Wizard | medium | G1b |
 | 16 | G11 README | small | G2, G9 (screenshot) |
-| 17 | G2c tables in the middle | large, optional | after all above |
+| 17 | G2c tables in the middle | large, optional | stopped by its stop rule |
 
 ## What this plan does not do
 

@@ -11,6 +11,16 @@ theme, one port up and no stations connected. The left column is the node and
 its applications, the middle is the console and the command line, and the right
 column is the summary tiles that open the tables.
 
+## Five minutes to a node that answers
+
+1. **Install.** Windows: run the offline installer from a pre-release. Linux: install the `.deb`, or build with `build.cmd Release` and run `out/<platform>/QSPacket`.
+2. **Name the node.** On the first start the Setup Wizard asks for a callsign and an alias. `W1ABC-7` is enough to begin; the alias is six characters or fewer.
+3. **Add one port.** Choose a starting point on the Ports page — the VHF set makes two Dire Wolf ports. A KISS TNC on a serial port needs one row and no other setting.
+4. **Press Apply.** The wizard shows what it will write. The node then opens the port; a port that cannot open says why in the PORTS card.
+5. **Connect.** From another station, connect to the node's callsign, or type `C <call>` in a session. `I` prints the node's information and `B` enters the BBS.
+
+More detail is under [Quick start](#quick-start) and [Configure a port](#configure-a-port).
+
 **Status:** pre-release — functional but not yet field-tested. Every layer has been tested in isolation. The next step is a live on-air test.
 
 ## What it does
@@ -21,7 +31,7 @@ column is the summary tiles that open the tables.
 - **BBS** — personal mail and bulletins, FBB-style command surface (`L`, `R`, `S`, `K`, `B`), FBB B2F forwarding to other BBSes
 - **Applications** — the aliases a caller can reach: BBS, CHAT, RMS, DX and command-only slots, each switched on or off and each with a main-screen indicator lamp. See [Applications](#applications-the-aliases-callers-can-reach)
 - **Soundcard modem** — QSPacket launches Dire Wolf as a managed subprocess. Configure the Dire Wolf binary (`DIREWOLFPATH`, with a Browse button, or the copy on PATH), audio device, modem speed (1200/9600 baud), and PTT method (CM108/GPIO/RTS/DTR) from the UI
-- **LLM assistant** — optional. No weights are bundled in the default package; the suggested model is Qwen2.5-1.5B-Instruct Q4_K_M (about 1.1 GB, Apache-2.0), which Setup → Models downloads on request and an offline installer can carry in `models/`. The Windows installer carries the smallest, Qwen2.5-0.5B-Instruct (about 469 MB), and offers the other models on a page of its own (see *Windows: an offline install*). It runs locally without network access when enabled. Leave the model override blank in Setup to use the installed model; an explicit path or remote URL overrides it. A GGUF dropped into a `models` folder beside the application is found automatically, as is one beside the configuration file; with no model installed the assistant stays off and the node is unaffected. Existing model paths remain unchanged. See `models/MODEL-NOTICE.txt` for provenance and licence. A model chosen to fit the hardware floor will understand less: Setup says what the chosen model handles poorly, and the assistant repeats it once when it starts. Setup → Models lists the suggested models by hardware tier; choosing one downloads it on request, from a URL pinned to a repository commit and checked against a recorded SHA-256, and refuses any entry whose hash is missing. Install stays disabled for a model the pinned inference runtime cannot open, so a pick always ends in something the node can run. The assistant may run read-only commands, and may propose a connect, BBS, chat, `PASSWORD` or `BYE` after a confirmation; it cannot change settings, forwarding peers, ports or services. One request is abandoned after 45 seconds, and a caller gets at most 8 requests a minute.
+- **LLM assistant** — optional. No weights are bundled in the default package; the suggested model is Qwen2.5-1.5B-Instruct Q4_K_M (about 1.1 GB, Apache-2.0), which Setup → Models downloads on request and an offline installer can carry in `models/`. The Windows installer carries the smallest, Qwen2.5-0.5B-Instruct (about 469 MB), and offers the other models on a page of its own (see *Windows: an offline install*). It runs locally without network access when enabled. Leave the model override blank in Setup to use the installed model; an explicit path or remote URL overrides it. A GGUF dropped into a `models` folder beside the application is found automatically, as is one beside the configuration file; with no model installed the assistant stays off and the node is unaffected. The assistant is **off by default** and runs locally. As the control operator you are responsible for anything it sends under your call sign. Existing model paths remain unchanged. See `models/MODEL-NOTICE.txt` for provenance and licence. A model chosen to fit the hardware floor will understand less: Setup says what the chosen model handles poorly, and the assistant repeats it once when it starts. Setup → Models lists the suggested models by hardware tier; choosing one downloads it on request, from a URL pinned to a repository commit and checked against a recorded SHA-256, and refuses any entry whose hash is missing. Install stays disabled for a model the pinned inference runtime cannot open, so a pick always ends in something the node can run. The assistant may run read-only commands, and may propose a connect, BBS, chat, `PASSWORD` or `BYE` after a confirmation; it cannot change settings, forwarding peers, ports or services. One request is abandoned after 45 seconds, and a caller gets at most 8 requests a minute.
 - **Licence-gated HF access** — General class or higher for HF ports. Per-port overrides for 10 m and allow/deny lists
 - **Calling conventions** — commands a packet operator knows: `NODES`, `ROUTES`, `PORTS`, `MHEARD`, `C <call>` to connect, `B` for the BBS, `FWD <call>` to forward mail, `BYE` to leave. The full list is in [docs/commands.md](docs/commands.md), which is generated from the command server and checked by a test so it cannot drift; `HELP` at the node prompt prints the same lines
 - **Map** — View → Show the map plots the stations this node can place on a plain Maidenhead grid: the node itself from its locator, and every station whose position it really knows. A point shows its call, its square, the distance from the node and the bearing, and the list beside it is ordered by distance. The grid is labelled with four-character squares, the header names the node's own four-character grid square (the plot is centred on it, not on the longer locator), a scale bar gives the size, and the window says plainly that it is a plot on a grid and that no map imagery is downloaded. When nothing can be placed, the lists say so rather than standing empty. Filters: by kind (neighbours, heard, APRS) and a tick that keeps stations with no locator in the list, where they read `no locator` instead of being drawn at a guess. APRS positions are read from the packets the gateway already gates: only the plain uncompressed position format is understood, and a packet it does not understand is ignored rather than half-read. A position is forgotten after a day, so a station that moved yesterday is not drawn where it was.
@@ -30,6 +40,25 @@ column is the summary tiles that open the tables.
 - **Forwarding queue** — View → Show the forwarding queue opens one block per configured peer: the messages waiting (number, sender, size, age, priority), the next attempt in words, why the mail is not moving (held, forwarding is off, the peer's own interval has not elapsed, outside its window, a session to that peer is open, backing off after a failure, or out of tries), the attempts and errors the node keeps, sent and received totals, and a transcript of the retained lines that name the peer. The block carries the controls: **Forward now** makes the peer due at the next cycle, **Retry** clears the failures and the hold, **Hold** and **Release** stop and restart its tries, and a schedule row edits the peer's interval, hour window and retry limit and writes them to the config. None of them sends anything by itself. A forward is a two-sided arrangement: the far end must list this node as a forwarding peer as well, because in FBB the side the call arrives at speaks first, and a board that answers as a user board stalls the session. When a forward sends nothing, the log says why — no answer from the peer, how long it waited, and what to check — and the outcome is logged as well as shown, because the console that started it may be closed by then.
 - **Forwarding schedule** — A failed try waits 2, 4, 8, 16 and then 32 minutes, never more, so a peer that is off overnight is tried again the next morning rather than next week. After the retry limit (default 5, per peer, 1 to 20) the peer is held with the reason and its mail is kept, not deleted. A success clears the count. The node opens one session per peer at a time. The remembered state lives in `forward-state.json` beside the config, so a restart does not forget a dead peer. A peer's own policy is on its line: `FORWARD=GB7ABC,PERSONAL,2,INTERVAL=20,RETRY=7,WINDOW=22-6`, where `INTERVAL` overrides `FORWARDINTERVAL`, `RETRY` is the try limit and `WINDOW=start-end` allows tries only in those hours (a start above the end wraps past midnight; two equal hours mean any hour).
 - **Logs and notices** — File → Save Diagnostics writes the build and machine, the configuration with every secret removed, the last console lines, one line per port (state, why it is down, rates, last TX and RX, last error) and the last 200 frames. View → Show the log reads `qspacket.log` with a severity floor, a category and a text search, and says when only the newest lines are held; the file is shared, never changed. A line the file wrote without a time reads `no time` rather than a row of dashes, and **Open the folder** is offered only when this machine has a file manager to open one with; the path is on screen either way. Small notices appear bottom-right for new mail, an inbound station, a port going down and a forwarding result, each switched in View → Notices, and a notice names the thing rather than repeating a counter. There is no tray icon and no sound: both are platform-specific and the package bundles no audio
+
+## Coming from BPQ
+
+| BPQ directive or habit | Where it is in QSPacket |
+|---|---|
+| `NODECALL`, `NODEALIAS`, `LOCATOR` | Setup → Station |
+| `PORT`, `SPEED`, `KISS`, `IPADDR`, `TCPPORT` | Setup → Ports, one row per port |
+| `DIREWOLFPATH` | Setup → Ports, at the top |
+| `APPLICATION`, `NODEONLY`, `NOBUTTON` | Applications window (Setup → Applications…) |
+| `FORWARD`, `FORWARDINTERVAL` | Applications window, BBS tab |
+| `MAILEXPIRY`, `AREAEXPIRY` | Mailbox window → Housekeeping… |
+| `INP3`, `OBSINIT`, `NODESINTERVAL` | Setup → Network |
+| `TELNETPORT`, `SNMP`, `APRSIS`, `WINLINKRMS` | Setup → Network |
+| A whole `bpq32.cfg` | Setup → Start → Import a configuration file… |
+| `L`, `R`, `S`, `K`, `B` in the BBS | Unchanged: the mailbox answers the same commands |
+| `C <call>`, `NODES`, `ROUTES`, `MHEARD` | Unchanged: the node prompt answers the same commands |
+| `FWD`, `FWDADD`, `FWDDROP`, `FWDALL` | Unchanged at the node prompt, and buttons in the Forwarding queue |
+
+A line this program does not model is written back as it stood, so an import and a save leave a real `bpq32.cfg` unchanged.
 
 ## What it doesn't do yet
 
@@ -89,7 +118,7 @@ On first run the node detects no configuration and offers the Setup Wizard. Conf
 
 ### Configure a port
 
-The Setup Wizard (Setup → Setup Wizard) or Setup Menu (Setup → All settings) walks through:
+The Setup Wizard (Setup → Setup Wizard) or Setup Menu (Setup → All settings) walks through. The wizard names its steps in words along the top, keeps description, idle timeout and connect text under **More settings (optional)**, and a callsign or alias that blocks Next says why under its own field:
 
 Setup has a search box at the top. Type a label, a directive name (`TELNETPORT`) or a tab name and choose the hit to open the tab it lives on. Every tab has at least one entry, the Start tab too, so the search is a way to reach the whole window. Advanced settings — tunnel links, routing timers, the HF modem, SNMP and the telnet console — stay hidden until **Show advanced settings** is ticked. The Network tab names the effective values, so a blank address or port never leaves the sysop guessing what the node will use.
 
@@ -175,6 +204,7 @@ There is no separate Review tab: Apply and OK show the changed lines and what wi
 
 Every application is one `APPLICATION` line, and Setup → Applications… edits all of them in one window, so none of this needs a text editor.
 
+- **In the Applications window** one tab per application, each with the same lamp beside its alias, so what is on is read without opening a tab. A switched-off tab dims its panel rather than hiding it. **Reached on** says how a station reaches it, for example "Stations connect to W4RSW-1 or type BBS."
 - **On the main screen** each application that has a button is one card. Its lamp is the same green/red indicator the port rows use: green while the application is running, red when it is not. The sentence behind the lamp (waiting to start, running, answers `W4RSW-1`) is the tooltip.
 - **Add application…** creates a slot and **Remove** takes one away. An application with no settings page of its own still gets the reach and alias controls.
 - **Reached on** chooses how a caller gets there. With a suffix the node answers on that SSID, for example `W4RSW-1` for the BBS. **Command only** keeps the application off the air: a station types its alias at the node prompt. A command-only slot has no callsign at all, and both the config line and the main screen leave the address blank rather than inventing an SSID, so a caller sees `*** BBS ***` and no address.
@@ -201,13 +231,27 @@ src/QSPacket.Core/         No Avalonia dependency — can be hosted by Kestrel l
   Sessions/                AX.25 session manager, access gating
   Services/                NET/ROM, LLM, node command server
   Licensing/               FCC database, access policy
-tests/QSPacket.Core.Tests/  1402 tests
-tests/QSPacket.App.Tests/   440 tests
+tests/QSPacket.Core.Tests/  1500 tests
+tests/QSPacket.App.Tests/   556 tests
 docs/commands.md           command reference, generated from the command server
 src/QSPacket.App/          Avalonia UI
 ```
 
 The core is decoupled from the UI. A Kestrel web host can be added later without changing a line of core code.
+
+## Looking for test sysops
+
+This is pre-release software. A report from a real station is worth more than any test.
+
+Please send:
+
+- the build, which **File → Save Diagnostics** writes, and your Windows or Linux version
+- what you connected with: radio, TNC or soundcard, modem program, and the port settings
+- what you expected, what happened, and the exact console or log lines
+- for a fault, the frame trace if the traffic monitor was open; **Save pcap…** keeps the bytes
+- for a display problem, the window, the text size and the screen scaling
+
+Send it as an issue at <https://github.com/Rob277/QSPacket/issues>, with the diagnostics file if it is small enough.
 
 ## Licence
 
