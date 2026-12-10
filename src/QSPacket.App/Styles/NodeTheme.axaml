@@ -141,6 +141,28 @@
         <Setter Property="Foreground" Value="{DynamicResource DisabledBrush}" />
     </Style>
 
+    <!-- Four text styles, so a view can name the size it wants instead of
+         typing one. The class sets the size and weight only; the colour comes
+         from the element or from another class beside it, such as hint. -->
+
+    <Style Selector="TextBlock.caption">
+        <Setter Property="FontSize" Value="12" />
+    </Style>
+
+    <Style Selector="TextBlock.body">
+        <Setter Property="FontSize" Value="13" />
+    </Style>
+
+    <Style Selector="TextBlock.subhead">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <Style Selector="TextBlock.title">
+        <Setter Property="FontSize" Value="16" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
     <!-- Quiet one-line explanations under a setting in the setup menu. -->
     <Style Selector="TextBlock.hint">
         <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
