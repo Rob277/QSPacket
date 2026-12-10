@@ -145,6 +145,9 @@ public sealed partial class SetupWizardViewModel : ObservableObject
 
     public bool HasSelectedPort => SelectedPort is not null;
 
+    /// <summary>False on a fresh node, so the page can say there are no ports yet.</summary>
+    public bool HasPorts => Ports.Count > 0;
+
     /// <summary>
     /// The kind of port the Add button makes. The HF packet preset sets the
     /// modem, the error correction and the band together, because a port that
@@ -192,6 +195,8 @@ public sealed partial class SetupWizardViewModel : ObservableObject
             Ports.Add(PortEditRow.From(port));
 
         SelectedPort = Ports.FirstOrDefault();
+        OnPropertyChanged(nameof(HasPorts));
+        OnPropertyChanged(nameof(HasSelectedPort));
 
         PortSetMessage = $"{value} replaced the port list. Check each port below, then add or " +
             "remove ports as you need." +
@@ -207,6 +212,7 @@ public sealed partial class SetupWizardViewModel : ObservableObject
         var row = PortEditRow.NewWithPreset(next, NewPortPreset);
         Ports.Add(row);
         SelectedPort = row;
+        OnPropertyChanged(nameof(HasPorts));
     }
 
     [RelayCommand]
@@ -216,6 +222,7 @@ public sealed partial class SetupWizardViewModel : ObservableObject
         int index = Ports.IndexOf(SelectedPort);
         Ports.Remove(SelectedPort);
         SelectedPort = Ports.Count > 0 ? Ports[Math.Min(index, Ports.Count - 1)] : null;
+        OnPropertyChanged(nameof(HasPorts));
     }
 
     // ------------------------------------------------------------ network page
@@ -373,7 +380,9 @@ public sealed partial class PortEditRow : ObservableObject
     [ObservableProperty] private int _txDelay = 300;
     [ObservableProperty] private int _slotTime = 100;
     [ObservableProperty] private int _persist = 63;
-    [ObservableProperty] private PortBand _band = PortBand.VhfUhf;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BandText))]
+    private PortBand _band = PortBand.VhfUhf;
     [ObservableProperty] private bool _allowRestrictedClasses;
     [ObservableProperty] private string _allowCalls = "";
     [ObservableProperty] private string _denyCalls = "";
@@ -541,6 +550,30 @@ public sealed partial class PortEditRow : ObservableObject
 
     public static IReadOnlyList<PortKind> Kinds { get; } = Enum.GetValues<PortKind>();
     public static IReadOnlyList<PortBand> Bands { get; } = Enum.GetValues<PortBand>();
+
+    /// <summary>The band choices as a sysop reads them, not as the enum spells them.</summary>
+    public static IReadOnlyList<string> BandOptions { get; } =
+    [
+        "HF",
+        "VHF/UHF",
+        "Not stated (treated as HF)",
+        "No radio (loopback, telnet)",
+    ];
+
+    public string BandText
+    {
+        get => Band switch
+        {
+            PortBand.VhfUhf => BandOptions[1],
+            PortBand.Unknown => BandOptions[2],
+            PortBand.NonRadio => BandOptions[3],
+            _ => BandOptions[0],
+        };
+        set => Band = value == BandOptions[1] ? PortBand.VhfUhf
+            : value == BandOptions[2] ? PortBand.Unknown
+            : value == BandOptions[3] ? PortBand.NonRadio
+            : PortBand.Hf;
+    }
 
     public static IReadOnlyList<string> PttMethods { get; } = ["", "CM108", "GPIO", "RTS", "DTR"];
 

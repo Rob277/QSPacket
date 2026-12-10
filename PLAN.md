@@ -1426,6 +1426,15 @@ or a password, and a VARA port carries no PTT or audio settings because the mode
 The offsets are audio-centre figures on 14.1023 MHz USB. `PortConfig` has no offset field, so
 they live in the port name rather than pretending to be a setting.
 
+Looked at on screen (10 Dec): the app was run with a scratch configuration and the wizard driven
+by keyboard and Windows accessibility. The Ports page was checked with the VHF, HF and Both sets,
+and with the Mercury port selected. Four things were wrong or unclear and are fixed: the wizard
+had no Mercury/Data2G fields at all (it showed only SoundCard fields), the hint under Add port
+was stale and was cut at the window edge, an empty port list was a blank grey box, and the band
+box read the enum name `VhfUhf`. The VARA block now shows the modem program, host, control and
+data ports and the role, with a one-line explanation; the list says "No ports yet"; and the band
+box reads HF, VHF/UHF, Not stated or No radio in both editors.
+
 Checked: build 0 errors; full gate passes (1484 Core, 486 App; 7 new tests: the three sets'
 exact ports, and the wizard's set choice). Not checked: the wizard page was not viewed on
 screen, and no Dire Wolf or modem was started from a set. Loopback and TELNET ports are not in

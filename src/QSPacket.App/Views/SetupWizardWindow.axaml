@@ -125,9 +125,12 @@
                         <TextBlock Text="Start with" VerticalAlignment="Center" FontSize="12.5" />
                         <ComboBox ItemsSource="{x:Static vm:SetupWizardViewModel.PortSetOptions}"
                                   SelectedItem="{Binding NewPortSet, Mode=TwoWay}"
-                                  MinWidth="220"
+                                  MinWidth="300"
                                   ToolTip.Tip="A ready-made port list, or start from scratch." />
                     </StackPanel>
+                    <TextBlock Text="A set replaces the whole port list. The HF sets need Mercury or Data2G running before the node starts."
+                               Foreground="{DynamicResource MutedBrush}" FontSize="11"
+                               TextWrapping="Wrap" />
                     <TextBlock Text="{Binding PortSetMessage}"
                                IsVisible="{Binding HasPortSetMessage}"
                                Foreground="{DynamicResource MutedBrush}" FontSize="11"
@@ -142,15 +145,15 @@
                         <Button Content="Remove" Command="{Binding RemovePortCommand}"
                                 IsEnabled="{Binding HasSelectedPort}" />
                     </StackPanel>
-                    <TextBlock Text="The HF packet preset makes a soundcard port with the 300 baud modem, IL2P on and the band set to HF. It launches Dire Wolf, and only stations that also use IL2P can read it."
+                    <TextBlock Text="The choice beside Add port is the starting point for that one port. HF packet makes a soundcard port with the 300 baud modem, IL2P on and the band set to HF."
                                Foreground="{DynamicResource MutedBrush}" FontSize="11"
                                TextWrapping="Wrap" />
 
                     <Grid ColumnDefinitions="200,*" ColumnSpacing="12">
-                        <ListBox Grid.Column="0"
-                                 ItemsSource="{Binding Ports}"
-                                 SelectedItem="{Binding SelectedPort}"
-                                 Height="300">
+                        <Panel Grid.Column="0">
+                            <ListBox ItemsSource="{Binding Ports}"
+                                     SelectedItem="{Binding SelectedPort}"
+                                     Height="300">
                             <ListBox.ItemTemplate>
                                 <DataTemplate x:DataType="vm:PortEditRow">
                                     <StackPanel>
@@ -160,7 +163,14 @@
                                     </StackPanel>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
-                        </ListBox>
+                            </ListBox>
+
+                            <TextBlock Text="No ports yet. Choose a set above, or press Add port."
+                                       IsVisible="{Binding !HasPorts}"
+                                       Margin="12"
+                                       Foreground="{DynamicResource MutedBrush}" FontSize="11.5"
+                                       TextWrapping="Wrap" />
+                        </Panel>
 
                         <ScrollViewer Grid.Column="1" IsVisible="{Binding HasSelectedPort}">
                             <StackPanel DataContext="{Binding SelectedPort}" Spacing="10">
@@ -243,17 +253,45 @@
                                     <TextBlock Text="Improved Layer 2 Protocol: stronger error correction than FX.25 for weak signals. It is not compatible with plain AX.25, so only stations that use IL2P can read this port."
                                                Foreground="{DynamicResource MutedBrush}" FontSize="11"
                                                TextWrapping="Wrap" />
-                                    <TextBlock Text="This launches Dire Wolf automatically. Make sure the direwolf binary is installed."
+                                    <TextBlock Text="This launches Dire Wolf automatically, so make sure the direwolf program is installed."
                                                Foreground="{DynamicResource MutedBrush}" FontSize="11"
+                                               Margin="0,4,0,0"
                                                TextWrapping="Wrap" />
                                 </StackPanel>
 
                                 <Separator />
 
-                                <StackPanel Spacing="3">
+                                <!-- VARA -->
+                                <StackPanel Spacing="3" IsVisible="{Binding UsesVara}">
+                                    <TextBlock Text="Modem program" FontSize="12" />
+                                    <ComboBox ItemsSource="{x:Static vm:PortEditRow.VaraPrograms}"
+                                              SelectedItem="{Binding VaraProgram}"
+                                              HorizontalAlignment="Stretch" />
+                                    <TextBlock Text="The modem's address" FontSize="12" Margin="0,6,0,0" />
+                                    <TextBox Text="{Binding IpAddress}" PlaceholderText="127.0.0.1" />
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8" Margin="0,6,0,0">
+                                        <StackPanel Grid.Column="0" Spacing="3">
+                                            <TextBlock Text="Control port" FontSize="12" />
+                                            <NumericUpDown Value="{Binding TcpPort}" Minimum="0" Maximum="65535" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="3">
+                                            <TextBlock Text="Data port" FontSize="12" />
+                                            <NumericUpDown Value="{Binding VaraDataPort}" Minimum="0" Maximum="65535" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <TextBlock Text="Role" FontSize="12" Margin="0,6,0,0" />
+                                    <ComboBox ItemsSource="{x:Static vm:PortEditRow.VaraRoles}"
+                                              SelectedItem="{Binding VaraRole}"
+                                              HorizontalAlignment="Stretch" />
+                                    <TextBlock Text="One point-to-point HF link on Mercury or Data2G. Both modems can listen at once; ACTIVE is the one preferred for outbound calls. Band: HF. NET/ROM and beacons never use this port. The modem must be running before the node starts."
+                                               Foreground="{DynamicResource MutedBrush}" FontSize="11"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="3" IsVisible="{Binding !UsesVara}">
                                     <TextBlock Text="Band" FontSize="12" />
-                                    <ComboBox ItemsSource="{x:Static vm:PortEditRow.Bands}"
-                                              SelectedItem="{Binding Band}"
+                                    <ComboBox ItemsSource="{x:Static vm:PortEditRow.BandOptions}"
+                                              SelectedItem="{Binding BandText, Mode=TwoWay}"
                                               HorizontalAlignment="Stretch" />
                                     <TextBlock Text="Drives the licence check. An unstated band is treated as HF, which restricts who may connect."
                                                Foreground="{DynamicResource MutedBrush}" FontSize="11"

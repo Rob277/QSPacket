@@ -421,8 +421,8 @@
 
                                 <StackPanel Spacing="3" IsVisible="{Binding !UsesVara}">
                                     <TextBlock Text="Band" FontSize="12" ToolTip.Tip="VHF/UHF ports allow all licence classes; HF ports restrict by default. Unstated means HF." />
-                                    <ComboBox ItemsSource="{x:Static vm:PortEditRow.Bands}"
-                                              SelectedItem="{Binding Band}"
+                                    <ComboBox ItemsSource="{x:Static vm:PortEditRow.BandOptions}"
+                                              SelectedItem="{Binding BandText, Mode=TwoWay}"
                                               HorizontalAlignment="Stretch" />
                                     <TextBlock Text="An unstated band is treated as HF, which restricts who may connect."
                                                Foreground="{DynamicResource MutedBrush}" FontSize="11"
