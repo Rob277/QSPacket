@@ -184,7 +184,7 @@
             </MenuItem>
 
             <MenuItem Header="_Help">
-                <MenuItem Header="Search commands (Ctrl+K)"
+                <MenuItem Header="_Search commands (Ctrl+K)"
                           Command="{Binding OpenPaletteCommand}"
                           InputGesture="Ctrl+K"
                           ToolTip.Tip="Every screen and node command in one searchable list" />

@@ -180,6 +180,8 @@ public sealed class CommandPaletteTests
     {
         string[] known = ["console", "setup", "wizard", "applications", "mailbox", "users",
             "log", "forwarding", "topology", "map", "statistics", "webpage",
+            "setup:station", "setup:start", "setup:ports", "setup:beacons", "setup:network",
+            "setup:callsigns", "setup:models", "setup:theme",
             "table:0", "table:1", "table:2", "table:3", "table:4", "table:5", "table:6", "table:7"];
 
         foreach (PaletteItem screen in CommandPalette.Catalogue.Where(i => i.Kind == PaletteKind.Screen))

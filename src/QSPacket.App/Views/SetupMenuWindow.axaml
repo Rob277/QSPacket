@@ -231,6 +231,21 @@
                             </ListBox.ItemTemplate>
                         </ListBox>
 
+                        <TextBlock Text="What to do with what is already here" FontWeight="SemiBold" FontSize="12" />
+
+                        <StackPanel Orientation="Horizontal" Spacing="18">
+                            <RadioButton x:Name="PresetReplace"
+                                         GroupName="PresetMode"
+                                         Content="Replace everything"
+                                         IsChecked="{Binding ReplaceAllPreset, Mode=TwoWay}"
+                                         ToolTip.Tip="The ports and applications on screen go; this starting point's take their place." />
+                            <RadioButton x:Name="PresetAdd"
+                                         GroupName="PresetMode"
+                                         Content="Add to what I have"
+                                         IsChecked="{Binding AddToExistingPreset, Mode=TwoWay}"
+                                         ToolTip.Tip="Everything on screen stays, and this starting point's ports and applications are added with the next free numbers." />
+                        </StackPanel>
+
                         <Button Content="Use this starting point"
                                 Command="{Binding ApplyPresetCommand}"
                                 MinWidth="180" HorizontalAlignment="Left" />

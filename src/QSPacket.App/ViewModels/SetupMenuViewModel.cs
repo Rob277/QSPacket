@@ -1144,6 +1144,22 @@ public sealed partial class SetupMenuViewModel : ObservableObject
     /// <summary>The starting point chosen in the list, if any.</summary>
     [ObservableProperty] private StartPreset? _selectedPreset;
 
+    /// <summary>
+    /// True when a starting point replaces what is on screen. False adds it
+    /// instead. Stated as a choice because both actions are useful and only one
+    /// can be undone by looking at the list afterwards.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AddToExistingPreset))]
+    private bool _replaceAllPreset = true;
+
+    /// <summary>The same choice read from the other button.</summary>
+    public bool AddToExistingPreset
+    {
+        get => !ReplaceAllPreset;
+        set => ReplaceAllPreset = !value;
+    }
+
     /// <summary>What the last starting point did, or why it did nothing.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasPresetMessage))]
@@ -1192,12 +1208,18 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         var parser = new ConfigParser();
         string before;
         QspacketConfig preview;
+        int existingPorts;
+        int existingApplications;
 
         try
         {
             preview = PreviewConfig();
             before = parser.Serialize(preview);
-            preset.Apply(preview);
+            existingPorts = preview.Ports.Count;
+            existingApplications = preview.Applications.Count;
+
+            if (ReplaceAllPreset) preset.Apply(preview);
+            else preset.Add(preview);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
@@ -1207,7 +1229,18 @@ public sealed partial class SetupMenuViewModel : ObservableObject
 
         string summary = ConfigDiff.Describe(before, parser.Serialize(preview));
 
-        string message = "This starting point replaces the ports and the applications:\n\n"
+        // The counts come first: they are the difference a sysop must read before
+        // agreeing, and the diff below is the detail.
+        string change = ReplaceAllPreset
+            ? $"Replaces the {Amount(existingPorts, "port")} and " +
+              $"{Amount(existingApplications, "application")} on screen with " +
+              $"{Amount(preset.Ports.Count, "port")} and " +
+              $"{Amount(preset.Applications.Count, "application")}."
+            : $"Adds {Amount(preset.Ports.Count, "port")} and " +
+              $"{Amount(preset.Applications.Count, "application")} to what you have. " +
+              "Nothing is removed.";
+
+        string message = change + "\n\n"
             + (summary.Length > 0 ? summary : "Nothing on screen would change.")
             + "\n\nNothing is saved until you press Apply.";
 
@@ -1216,7 +1249,7 @@ public sealed partial class SetupMenuViewModel : ObservableObject
             {
                 Title = preset.Name,
                 Message = message,
-                ConfirmLabel = "Use it",
+                ConfirmLabel = ReplaceAllPreset ? "Replace them" : "Add them",
             }))
         {
             PresetMessage = "Starting point cancelled. Nothing was changed.";
@@ -1226,6 +1259,14 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         LoadFrom(preview);
         PresetMessage = $"\"{preset.Name}\" is on screen. Press Apply to save it.";
     }
+
+    /// <summary>"1 port", "2 ports", "no ports".</summary>
+    private static string Amount(int count, string noun) => count switch
+    {
+        0 => $"no {noun}s",
+        1 => $"1 {noun}",
+        _ => $"{count} {noun}s",
+    };
 
     /// <summary>The result of reading a file as a configuration, before it is used.</summary>
     public sealed record ImportPreview(bool Usable, string Message, QspacketConfig? Config);

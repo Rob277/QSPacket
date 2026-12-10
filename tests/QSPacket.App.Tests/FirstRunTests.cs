@@ -97,6 +97,75 @@ public class FirstRunTests : IDisposable
         Assert.False(File.Exists(main.ConfigPath));
     }
 
+    /// <summary>
+    /// "Replace everything" must be readable before it happens: the confirmation
+    /// names both sides of the swap, and it is the only confirmation.
+    /// </summary>
+    [Fact]
+    public async Task Replace_mode_names_what_goes_and_what_arrives()
+    {
+        var main = Build(config =>
+        {
+            config.NodeCall = "W1ABC";
+            config.Ports.Add(new PortConfig { PortNum = 1, Id = "Existing", TcpPort = 8100 });
+        });
+
+        ConfirmRequest? asked = null;
+        int askedCount = 0;
+        var setup = new SetupMenuViewModel(main)
+        {
+            SelectedPreset = StartPreset.All.First(preset => preset.Name == "Single VHF port and a BBS"),
+            ConfirmAsync = request =>
+            {
+                asked = request;
+                askedCount++;
+                return Task.FromResult(false);
+            },
+        };
+
+        await setup.ApplyPresetCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, askedCount);
+        Assert.Contains(
+            "Replaces the 1 port and no applications on screen with 1 port and 1 application.",
+            asked!.Message);
+        Assert.Equal("Replace them", asked.ConfirmLabel);
+    }
+
+    [Fact]
+    public async Task Add_mode_keeps_what_is_there_and_appends_the_preset()
+    {
+        var main = Build(config =>
+        {
+            config.NodeCall = "W1ABC";
+            config.Ports.Add(new PortConfig { PortNum = 1, Id = "Existing", TcpPort = 8100 });
+        });
+
+        ConfirmRequest? asked = null;
+        var setup = new SetupMenuViewModel(main)
+        {
+            SelectedPreset = StartPreset.All.First(preset => preset.Name == "Single VHF port and a BBS"),
+            AddToExistingPreset = true,
+            ConfirmAsync = request =>
+            {
+                asked = request;
+                return Task.FromResult(true);
+            },
+        };
+
+        await setup.ApplyPresetCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, setup.Ports.Count);
+        Assert.Equal("Existing", setup.Ports[0].Id);
+        Assert.Equal(8100, setup.Ports[0].TcpPort);
+        Assert.Equal(2, setup.Ports[1].PortNum);
+        Assert.Contains("Adds 1 port and 1 application to what you have. Nothing is removed.", asked!.Message);
+        Assert.Equal("Add them", asked.ConfirmLabel);
+
+        // Nothing is written until Apply, in either mode.
+        Assert.False(File.Exists(main.ConfigPath));
+    }
+
     [Fact]
     public void An_import_preview_names_the_changed_directive()
     {

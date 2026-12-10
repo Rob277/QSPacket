@@ -1,6 +1,6 @@
 # Plan 2 — Menu system and Setup navigation
 
-**Status:** open. **Owner:** Rob. **Last updated:** 10 December 2026.
+**Status:** done — M1 to M6 landed on 10 December 2026. **Owner:** Rob. **Last updated:** 10 December 2026.
 
 **Goal (the user's words):** make the menu system better, with more function and
 more intuitiveness, and let the whole program — modems included — be configured

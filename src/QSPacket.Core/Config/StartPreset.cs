@@ -171,6 +171,36 @@ public sealed class StartPreset
     }
 
     /// <summary>
+    /// Adds this preset's ports and applications to <paramref name="target"/>.
+    /// The ports and applications already there stay, and the new ones take the
+    /// next free numbers, so an add cannot renumber a port the sysop has just
+    /// been talking to.
+    /// </summary>
+    public void Add(QspacketConfig target)
+    {
+        int portNumber = target.Ports.Count == 0 ? 1 : target.Ports.Max(port => port.PortNum) + 1;
+
+        foreach (var port in Ports)
+            target.Ports.Add(Copy(port, portNumber++));
+
+        int applNum = target.Applications.Count == 0
+            ? 1
+            : target.Applications.Max(application => application.ApplNum) + 1;
+
+        foreach (var (alias, ssid) in Applications)
+        {
+            target.Applications.Add(new ApplicationConfig
+            {
+                ApplNum = applNum++,
+                Alias = alias,
+                Callsign = WithSsid(target.NodeCall, ssid),
+            });
+        }
+
+        Tune?.Invoke(target);
+    }
+
+    /// <summary>
     /// The node's call with the given SSID, or an empty string when the node has
     /// no call yet. An existing suffix on the node call is replaced, not stacked.
     /// </summary>
