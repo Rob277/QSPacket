@@ -136,53 +136,54 @@ public class SetupSearchTests
     }
 
     /// <summary>
-    /// Every tab of the window must have at least one entry in the catalogue,
-    /// and every entry must name a tab the window has. The tabs are read from
-    /// the window itself, so a new tab cannot ship with nothing to find it by,
-    /// and a renamed one cannot leave its entries pointing at nothing.
+    /// Every section of the window must have at least one entry in the
+    /// catalogue, and every entry must name a section the window has. The
+    /// sections are read from the window itself, so a new one cannot ship with
+    /// nothing to find it by, and a renamed one cannot leave its entries
+    /// pointing at nothing.
     /// </summary>
     [Fact]
-    public void Every_setup_tab_is_in_the_catalogue()
+    public void Every_setup_section_is_in_the_catalogue()
     {
-        List<string> tabs = TabHeaders();
+        List<string> sections = SectionNames();
 
-        Assert.NotEmpty(tabs);
+        Assert.NotEmpty(sections);
 
-        foreach (string tab in tabs)
+        foreach (string section in sections)
         {
             Assert.True(
-                SetupMenuViewModel.Catalogue.Any(hit => hit.Tab == tab),
-                $"Nothing in the catalogue names the {tab} tab, so the search cannot find it.");
+                SetupMenuViewModel.Catalogue.Any(hit => hit.Tab == section),
+                $"Nothing in the catalogue names the {section} section, so the search cannot find it.");
         }
 
         foreach (SettingHit hit in SetupMenuViewModel.Catalogue)
         {
-            Assert.Contains(hit.Tab, tabs);
+            Assert.Contains(hit.Tab, sections);
             Assert.False(string.IsNullOrWhiteSpace(hit.Label));
             Assert.False(string.IsNullOrWhiteSpace(hit.Directive));
         }
     }
 
-    private static List<string> TabHeaders()
+    private static List<string> SectionNames()
     {
         string path = Path.Combine(
             RepoRoot(), "src", "QSPacket.App", "Views", "SetupMenuWindow.axaml");
 
         Assert.True(File.Exists(path), $"Expected the Setup window at {path}.");
 
-        var tabs = new List<string>();
+        var sections = new List<string>();
 
         foreach (string line in File.ReadLines(path))
         {
             string text = line.Trim();
-            if (!text.StartsWith("<TabItem Header=\"", StringComparison.Ordinal)) continue;
+            if (!text.StartsWith("<ListBoxItem Content=\"", StringComparison.Ordinal)) continue;
 
             int start = text.IndexOf('"') + 1;
             int end = text.IndexOf('"', start);
-            tabs.Add(text[start..end]);
+            sections.Add(text[start..end]);
         }
 
-        return tabs;
+        return sections;
     }
 
     private static string RepoRoot()

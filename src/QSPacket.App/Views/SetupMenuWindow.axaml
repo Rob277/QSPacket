@@ -13,6 +13,7 @@
 
     <Window.Resources>
         <conv:SeverityBrushConverter x:Key="SeverityBrush" />
+        <conv:StringMatchConverter x:Key="SectionMatch" />
     </Window.Resources>
 
     <DockPanel LastChildFill="True">
@@ -97,11 +98,31 @@
             </StackPanel>
         </Border>
 
-        <TabControl x:Name="Tabs" Margin="8">
+        <Grid Margin="8" ColumnDefinitions="170,*">
+
+            <!--  Every section at once, rather than a strip that hides the ones
+                  past its edge. The names are the ones the deep links use.  -->
+            <ListBox x:Name="Sections" Margin="0,0,10,0"
+                     SelectionChanged="OnSectionSelected"
+                     Background="{DynamicResource PanelBrush}"
+                     BorderBrush="{DynamicResource BorderBrush}"
+                     BorderThickness="1"
+                     Padding="4">
+                <ListBoxItem Content="Station" />
+                <ListBoxItem Content="Start" />
+                <ListBoxItem Content="Ports" />
+                <ListBoxItem Content="Beacons" />
+                <ListBoxItem Content="Network" />
+                <ListBoxItem Content="Callsigns" />
+                <ListBoxItem Content="Models" />
+                <ListBoxItem Content="Theme" />
+            </ListBox>
+
+            <Panel Grid.Column="1">
 
             <!--   Station: the locator and identity another window may send the   -->
             <!--   sysop here to change.                                        -->
-            <TabItem Header="Station" x:Name="IdentityTab">
+            <Panel x:Name="IdentityTab" IsVisible="{Binding SelectedSection, Converter={StaticResource SectionMatch}, ConverterParameter=Station}">
                 <ScrollViewer Padding="16">
                     <StackPanel Spacing="14" MaxWidth="460" HorizontalAlignment="Left">
                         <TextBlock FontSize="11.5" TextWrapping="Wrap"
@@ -166,11 +187,11 @@
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
-            </TabItem>
+            </Panel>
 
             <!--   Start: a beginning for a new node, or an existing BPQ node
                    brought over. Both show what will change before it is saved.   -->
-            <TabItem Header="Start">
+            <Panel IsVisible="{Binding SelectedSection, Converter={StaticResource SectionMatch}, ConverterParameter=Start}">
                 <ScrollViewer Padding="16">
                     <StackPanel Spacing="14" MaxWidth="560" HorizontalAlignment="Left">
                         <TextBlock FontSize="11.5" TextWrapping="Wrap"
@@ -216,10 +237,10 @@
                                    Foreground="{DynamicResource MutedBrush}" />
                     </StackPanel>
                 </ScrollViewer>
-            </TabItem>
+            </Panel>
 
             <!--   Ports -->
-                        <TabItem Header="Ports">
+                        <Panel IsVisible="{Binding SelectedSection, Converter={StaticResource SectionMatch}, ConverterParameter=Ports}">
                 <StackPanel Margin="12" Spacing="8">
                     <TextBlock FontSize="11.5" TextWrapping="Wrap"
                                Foreground="{DynamicResource MutedBrush}"
@@ -520,10 +541,10 @@
                         </ScrollViewer>
                     </Grid>
                 </StackPanel>
-            </TabItem>
+            </Panel>
 
             <!--   Beacons -->
-            <TabItem Header="Beacons">
+            <Panel IsVisible="{Binding SelectedSection, Converter={StaticResource SectionMatch}, ConverterParameter=Beacons}">
                 <StackPanel Margin="12" Spacing="8">
                     <TextBlock FontSize="11.5" TextWrapping="Wrap"
                                Foreground="{DynamicResource MutedBrush}"
@@ -574,10 +595,10 @@
                         </ScrollViewer>
                     </Grid>
                 </StackPanel>
-            </TabItem>
+            </Panel>
 
             <!--   Network -->
-            <TabItem Header="Network">
+            <Panel IsVisible="{Binding SelectedSection, Converter={StaticResource SectionMatch}, ConverterParameter=Network}">
                 <ScrollViewer Padding="16">
                     <StackPanel Spacing="10" MaxWidth="520" HorizontalAlignment="Left">
                         <TextBlock Text="All bridges are off by default. Nothing here reaches the network until you enable it."
@@ -850,10 +871,10 @@
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
-            </TabItem>
+            </Panel>
 
             <!--   Callsigns -->
-            <TabItem Header="Callsigns">
+            <Panel IsVisible="{Binding SelectedSection, Converter={StaticResource SectionMatch}, ConverterParameter=Callsigns}">
                 <ScrollViewer Padding="16">
                     <StackPanel Spacing="14" MaxWidth="560" HorizontalAlignment="Left"
                                 DataContext="{Binding Licenses}">
@@ -939,11 +960,11 @@
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
-            </TabItem>
+            </Panel>
 
             <!--   Models (the assistant's model lives here, so its on/off
                   switch does too: there is no separate Assistant tab)   -->
-            <TabItem Header="Models">
+            <Panel IsVisible="{Binding SelectedSection, Converter={StaticResource SectionMatch}, ConverterParameter=Models}">
                 <ScrollViewer Padding="16">
                     <StackPanel Spacing="12" MaxWidth="640" HorizontalAlignment="Left">
 
@@ -1039,10 +1060,10 @@
                         </ItemsControl>
                     </StackPanel>
                 </ScrollViewer>
-            </TabItem>
+            </Panel>
 
             <!--   Theme   -->
-            <TabItem Header="Theme">
+            <Panel IsVisible="{Binding SelectedSection, Converter={StaticResource SectionMatch}, ConverterParameter=Theme}">
                 <ScrollViewer Padding="16">
                     <StackPanel Spacing="12" MaxWidth="580" HorizontalAlignment="Left">
                         <TextBlock Text="The window's colours. A change is previewed as soon as you make it; Apply saves the palette in qspacket.settings.json beside the configuration, and Cancel puts the saved one back."
@@ -1097,8 +1118,9 @@
                         <TextBlock Classes="hint" Text="{Binding Theme.Path}" />
                     </StackPanel>
                 </ScrollViewer>
-            </TabItem>
+            </Panel>
 
-        </TabControl>
+            </Panel>
+        </Grid>
     </DockPanel>
 </Window>

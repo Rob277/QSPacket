@@ -33,27 +33,38 @@ public partial class SetupMenuWindow : Window
     }
 
     /// <summary>
-    /// Opens the window on a named tab, for settings another window depends on:
-    /// the WX M applications panel sends the sysop here for the locator rather than
-    /// describing where to find it.
+    /// Opens the window on a named section, for settings another window depends
+    /// on: the WX M applications panel sends the sysop here for the locator
+    /// rather than describing where to find it.
     /// </summary>
     public void ShowSection(string section)
     {
-        // "identity" is the older name for the Station tab, kept because the
-        // Applications window still asks for it by that name.
+        // "identity" is the older name for the Station section, kept because
+        // the Applications window still asks for it by that name.
         string wanted = section.Equals("identity", StringComparison.OrdinalIgnoreCase)
             ? "Station"
             : section;
 
-        foreach (var item in Tabs.Items)
+        for (int i = 0; i < Sections.ItemCount; i++)
         {
-            if (item is TabItem tab &&
-                tab.Header is string header &&
-                header.Equals(wanted, StringComparison.OrdinalIgnoreCase))
+            if (Sections.Items[i] is ListBoxItem item &&
+                item.Content is string name &&
+                name.Equals(wanted, StringComparison.OrdinalIgnoreCase))
             {
-                Tabs.SelectedItem = tab;
+                Sections.SelectedIndex = i;
                 return;
             }
+        }
+    }
+
+    /// <summary>The list on the left sets which section is on screen.</summary>
+    private void OnSectionSelected(object? sender, SelectionChangedEventArgs e)
+    {
+        if (DataContext is SetupMenuViewModel vm &&
+            Sections.SelectedItem is ListBoxItem item &&
+            item.Content is string section)
+        {
+            vm.SelectedSection = section;
         }
     }
 
@@ -73,26 +84,21 @@ public partial class SetupMenuWindow : Window
         vm.Models.ConfirmAsync = ShowConfirmationAsync;
         vm.ConfirmAsync = ShowConfirmationAsync;
         vm.RequestPathAsync = ShowPathPickerAsync;
+
+        // Open on the first section, so the window never shows an empty host.
+        if (Sections.SelectedIndex < 0) Sections.SelectedIndex = 0;
     }
 
     /// <summary>
-    /// Jumps to the tab a search hit lives on. The view model knows where a
-    /// setting is; only the window can move the tab strip.
+    /// Jumps to the section a search hit lives in. The view model knows where a
+    /// setting is; only the window can move the section list.
     /// </summary>
     private void OnSearchResultSelected(object? sender, SelectionChangedEventArgs e)
     {
         if (DataContext is not SetupMenuViewModel vm) return;
         if (sender is not ListBox list || list.SelectedItem is not SettingHit hit) return;
 
-        foreach (var item in Tabs.Items)
-        {
-            if (item is TabItem tab &&
-                string.Equals(tab.Header as string, hit.Tab, StringComparison.OrdinalIgnoreCase))
-            {
-                Tabs.SelectedItem = tab;
-                break;
-            }
-        }
+        ShowSection(hit.Tab);
 
         // The next search starts clean, and clearing the box drops the list.
         list.SelectedItem = null;

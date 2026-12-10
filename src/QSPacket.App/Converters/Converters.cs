@@ -52,6 +52,24 @@ public sealed class StateBrushConverter : IValueConverter
 }
 
 /// <summary>
+/// True when a string matches the converter parameter, ignoring case.
+/// <para>
+/// Used to show one Setup section at a time from the section list, so the
+/// window's view holds the same names the deep links and the search use.
+/// </para>
+/// </summary>
+public sealed class StringMatchConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is string text
+        && parameter is string wanted
+        && string.Equals(text, wanted, StringComparison.OrdinalIgnoreCase);
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
+/// <summary>
 /// The fill of a state lamp: solid when up, clear when not, so a lamp has a
 /// shape as well as a colour. The stroke still carries the state brush, so a
 /// down lamp reads as a ring and an up lamp as a filled dot.

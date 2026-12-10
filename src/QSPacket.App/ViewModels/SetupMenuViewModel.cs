@@ -410,6 +410,12 @@ public sealed partial class SetupMenuViewModel : ObservableObject
     /// <summary>The Theme tab: the window's colours.</summary>
     public ThemeSettingsViewModel Theme { get; }
 
+    /// <summary>
+    /// The section on screen. The list on the left and a search result both set
+    /// it, so there is one answer to "which section is open".
+    /// </summary>
+    [ObservableProperty] private string _selectedSection = "Station";
+
     // ------------------------------------------------------------- station
 
     [ObservableProperty] private string _nodeCall = "";

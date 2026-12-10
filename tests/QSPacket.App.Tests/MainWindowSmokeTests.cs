@@ -34,6 +34,36 @@ public sealed class MainWindowSmokeTests
     }
 
     [Fact]
+    public Task Setup_deep_links_land_on_their_section() => RunUi(() =>
+    {
+        var main = new MainWindowViewModel();
+        var setup = new SetupMenuViewModel(main);
+        var window = new SetupMenuWindow { DataContext = setup };
+
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal("Station", setup.SelectedSection);
+
+        // The Applications window still asks for "identity".
+        window.ShowSection("identity");
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("Station", setup.SelectedSection);
+
+        window.ShowSection("ports");
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("Ports", setup.SelectedSection);
+
+        window.ShowSection("Theme");
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("Theme", setup.SelectedSection);
+
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public Task Every_table_header_fits_its_panel_at_the_minimum_width() => RunUi(async () =>
     {
         var vm = new MainWindowViewModel();
