@@ -81,7 +81,7 @@
                           ToolTip.Tip="Write the whole console to a text file" />
                 <MenuItem Header="Back Up _Node Data…" Click="OnBackUpDataClick"
                           ToolTip.Tip="Write the configuration, the mailbox and the licence cache to one zip" />
-                <MenuItem Header="Resto_re Node Data…" Click="OnRestoreDataClick"
+                <MenuItem Header="Rest_ore Node Data…" Click="OnRestoreDataClick"
                           ToolTip.Tip="Put the files in a backup back, then reload the configuration" />
                 <Separator />
                 <MenuItem Header="E_xit" Click="OnExitClick" />
@@ -98,7 +98,7 @@
                 <MenuItem Header="Send a _file (YAPP)…" Command="{Binding ToggleYappCommand}"
                           ToolTip.Tip="Send or receive a file over the open session" />
                 <Separator />
-                <MenuItem Header="Clear _Console" Command="{Binding Console.ClearConsoleCommand}"
+                <MenuItem Header="Clear Conso_le" Command="{Binding Console.ClearConsoleCommand}"
                           InputGesture="Ctrl+L" />
             </MenuItem>
 
@@ -106,35 +106,35 @@
                   opens Setup on that section, so nothing has to be found by
                   reading a tab strip first.  -->
             <MenuItem Header="_Setup">
-                <MenuItem Header="Setup _Wizard…" Command="{Binding OpenSetupWizardCommand}"
+                <MenuItem Header="Setup _Wizard" Command="{Binding OpenSetupWizardCommand}"
                           ToolTip.Tip="Configure a new node step by step. Re-runnable at any time." />
-                <MenuItem Header="_All settings (the Setup window)…" Command="{Binding OpenSetupMenuCommand}"
+                <MenuItem Header="_All settings (the Setup window)" Command="{Binding OpenSetupMenuCommand}"
                           ToolTip.Tip="The whole configuration in one window, with a search box" />
                 <Separator />
-                <MenuItem Header="_Station and identity…"
+                <MenuItem Header="_Station and identity"
                           Command="{Binding OpenSetupSectionCommand}" CommandParameter="station"
                           ToolTip.Tip="Node callsign, alias, locator and what a caller sees" />
-                <MenuItem Header="Starting p_oints…"
+                <MenuItem Header="Starting p_oints"
                           Command="{Binding OpenSetupSectionCommand}" CommandParameter="start"
                           ToolTip.Tip="A ready-made port and application set, or an import of an existing BPQ node" />
-                <MenuItem Header="_Ports and modems…"
+                <MenuItem Header="_Ports and modems"
                           Command="{Binding OpenSetupSectionCommand}" CommandParameter="ports"
                           ToolTip.Tip="Every radio path: serial KISS, TCP KISS, soundcard Dire Wolf, Mercury or Data2G, AXUDP" />
-                <MenuItem Header="Appl_ications…" Command="{Binding OpenApplicationsCommand}"
+                <MenuItem Header="Appl_ications" Command="{Binding OpenApplicationsCommand}"
                           ToolTip.Tip="Switch applications on or off, one tab each" />
-                <MenuItem Header="_Beacons…"
+                <MenuItem Header="_Beacons"
                           Command="{Binding OpenSetupSectionCommand}" CommandParameter="beacons"
                           ToolTip.Tip="The text each port transmits, and how often" />
-                <MenuItem Header="Network and s_ervices…"
+                <MenuItem Header="Network and s_ervices"
                           Command="{Binding OpenSetupSectionCommand}" CommandParameter="network"
                           ToolTip.Tip="APRS, Winlink, ARDOP, the DX cluster, the status page and the telnet console" />
-                <MenuItem Header="_Callsigns and access…"
+                <MenuItem Header="_Callsigns and access"
                           Command="{Binding OpenSetupSectionCommand}" CommandParameter="callsigns"
                           ToolTip.Tip="Who may use which port, and the licence database" />
-                <MenuItem Header="Assista_nt model…"
+                <MenuItem Header="Assista_nt model"
                           Command="{Binding OpenSetupSectionCommand}" CommandParameter="models"
                           ToolTip.Tip="Turn the assistant on and choose the model it runs" />
-                <MenuItem Header="T_heme and text…"
+                <MenuItem Header="T_heme and text"
                           Command="{Binding OpenSetupSectionCommand}" CommandParameter="theme"
                           ToolTip.Tip="The palette's colours" />
             </MenuItem>
@@ -164,14 +164,14 @@
                 <MenuItem Header="Focus the _console (hide both panels)"
                           Command="{Binding ToggleFocusConsoleCommand}"
                           ToolTip.Tip="Both side panels go, so the console has the whole window" />
-                <MenuItem Header="Command _palette…" Command="{Binding OpenPaletteCommand}"
+                <MenuItem Header="Command _palette" Command="{Binding OpenPaletteCommand}"
                           InputGesture="Ctrl+K"
                           ToolTip.Tip="Every screen and every node command in one searchable list" />
                 <Separator />
                 <MenuItem Header="{Binding TextScaleLabel}">
-                    <MenuItem Header="Smaller" Command="{Binding ZoomOutCommand}" />
-                    <MenuItem Header="Larger" Command="{Binding ZoomInCommand}" />
-                    <MenuItem Header="Reset" Command="{Binding ZoomResetCommand}" />
+                    <MenuItem Header="Small_er" Command="{Binding ZoomOutCommand}" />
+                    <MenuItem Header="Lar_ger" Command="{Binding ZoomInCommand}" />
+                    <MenuItem Header="_Reset" Command="{Binding ZoomResetCommand}" />
                 </MenuItem>
                 <!--  Each entry says whether it is on, for the same reason the
                       panel entries say what they will do.  -->
