@@ -184,6 +184,11 @@
             </MenuItem>
 
             <MenuItem Header="_Help">
+                <MenuItem Header="Search commands (Ctrl+K)"
+                          Command="{Binding OpenPaletteCommand}"
+                          InputGesture="Ctrl+K"
+                          ToolTip.Tip="Every screen and node command in one searchable list" />
+                <Separator />
                 <MenuItem Header="_About" Command="{Binding ShowAboutCommand}" />
             </MenuItem>
         </Menu>
@@ -1773,7 +1778,7 @@
             <Grid ColumnDefinitions="*,Auto">
                 <TextBox x:Name="PaletteBox"
                          AutomationProperties.Name="Search screens and commands"
-                         PlaceholderText="A screen or a node command"
+                         PlaceholderText="Search commands and screens (Ctrl+K)"
                          Text="{Binding PaletteQuery, Mode=TwoWay}"
                          KeyDown="OnPaletteKeyDown" />
                 <Button Grid.Column="1" Content="Close" Margin="6,0,0,0"

@@ -214,6 +214,43 @@ public class ShellViewTests
         }
     }
 
+    /// <summary>
+    /// A sysop who never opens a menu can still reach every Setup section. The
+    /// key uses the same "setup:" route as the menu, and the section name must
+    /// match a section of the window.
+    /// </summary>
+    [Fact]
+    public void EverySetupSectionIsOfferedByThePalette()
+    {
+        string[] sections =
+            ["station", "start", "ports", "beacons", "network", "callsigns", "models", "theme"];
+
+        foreach (string section in sections)
+        {
+            string key = "setup:" + section;
+            PaletteItem item = Assert.Single(CommandPalette.Catalogue, i => i.Key == key);
+
+            Assert.Equal(PaletteKind.Screen, item.Kind);
+            Assert.Contains(section, item.Title, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public async Task ASetupSectionEntryOpensThatSection()
+    {
+        MainWindowViewModel vm = Window(out _);
+        string? asked = null;
+        vm.WindowRequested += (_, which) => asked = which;
+
+        vm.OpenPaletteCommand.Execute(null);
+        vm.PaletteQuery = "setup:network";
+
+        await vm.RunPaletteItemAsync(vm.PaletteItems[0]);
+
+        Assert.Equal("setup:network", asked);
+        Assert.False(vm.IsPaletteOpen);
+    }
+
     [Fact]
     public void ClosingThePaletteClearsTheSearch()
     {

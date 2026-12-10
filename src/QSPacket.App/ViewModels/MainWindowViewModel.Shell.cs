@@ -268,6 +268,14 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
+        // A section of Setup uses the same route as the Setup menu, so the
+        // palette and the menu open the same window on the same section.
+        if (key.StartsWith("setup:", StringComparison.Ordinal))
+        {
+            OpenSetupSection(key["setup:".Length..]);
+            return;
+        }
+
         switch (key)
         {
             case "console":
