@@ -229,6 +229,11 @@ footer Close is not the whole story. Do not "add Save" — it is there.
 
 **Done when:** a sysop can see who is blocked without opening records one by one.
 
+**Missing facts (G8):** the user store holds the last connect time and today's send
+count, and both are shown. It holds no last port and no per-caller count of mail held,
+so neither is shown. Adding them needs a store field written when the caller connects;
+that is a later chunk, not an invention here.
+
 ---
 
 ## G9 — Applications

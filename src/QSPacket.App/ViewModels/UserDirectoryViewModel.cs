@@ -31,6 +31,11 @@ public sealed partial class UserDirectoryViewModel : ObservableObject
 
     [ObservableProperty] private string _search = "";
 
+    /// <summary>The three views of the list: everyone, the White Pages, the blocks.</summary>
+    public IReadOnlyList<string> Filters { get; } = ["All", "Listed", "Blocked"];
+
+    [ObservableProperty] private string _filter = "All";
+
     [ObservableProperty] private DirectoryEntry? _selected;
 
     [ObservableProperty] private string _countLine = "";
@@ -43,8 +48,8 @@ public sealed partial class UserDirectoryViewModel : ObservableObject
     [ObservableProperty] private string _editName = "";
     [ObservableProperty] private string _editHomeBbs = "";
     [ObservableProperty] private string _editNote = "";
-    [ObservableProperty] private string _editPerDay = "0";
-    [ObservableProperty] private string _editMaxHeld = "0";
+    [ObservableProperty] private int _editPerDay;
+    [ObservableProperty] private int _editMaxHeld;
     [ObservableProperty] private bool _editBlocked;
 
     /// <summary>
@@ -60,6 +65,8 @@ public sealed partial class UserDirectoryViewModel : ObservableObject
 
     partial void OnSearchChanged(string value) => Reload();
 
+    partial void OnFilterChanged(string value) => Reload();
+
     partial void OnSelectedChanged(DirectoryEntry? value) => Fill();
 
     /// <summary>Fills the list from the store, keeping the chosen call if it is still there.</summary>
@@ -68,7 +75,10 @@ public sealed partial class UserDirectoryViewModel : ObservableObject
         string? chosen = Selected?.Call;
 
         var all = _users.All();
-        var hit = UserDirectory.Search(all, Search);
+        IReadOnlyList<BbsUserRecord> hit = UserDirectory.Search(all, Search);
+
+        if (Filter == "Listed") hit = [.. hit.Where(record => record.Listed)];
+        else if (Filter == "Blocked") hit = [.. hit.Where(record => record.Blocked)];
 
         Entries.Clear();
         foreach (var record in hit) Entries.Add(UserDirectory.Describe(record));
@@ -91,7 +101,8 @@ public sealed partial class UserDirectoryViewModel : ObservableObject
         if (Record is not { } record)
         {
             EditName = EditHomeBbs = EditNote = EditBlockReason = "";
-            EditPerDay = EditMaxHeld = "0";
+            EditPerDay = 0;
+            EditMaxHeld = 0;
             EditBlocked = false;
             EditListed = false;
             return;
@@ -100,8 +111,8 @@ public sealed partial class UserDirectoryViewModel : ObservableObject
         EditName = record.Name;
         EditHomeBbs = record.HomeBbs;
         EditNote = record.Note;
-        EditPerDay = record.MessagesPerDay.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        EditMaxHeld = record.MaxHeld.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        EditPerDay = record.MessagesPerDay;
+        EditMaxHeld = record.MaxHeld;
         EditBlocked = record.Blocked;
         EditBlockReason = record.BlockReason;
         EditListed = record.Listed;
@@ -126,10 +137,15 @@ public sealed partial class UserDirectoryViewModel : ObservableObject
             return;
         }
 
-        if (!TryRead(EditPerDay, UserDirectory.MaxPerDay, "Messages a day", out int perDay, out string? problem)
-            || !TryRead(EditMaxHeld, UserDirectory.MaxHeldLimit, "Messages held", out int maxHeld, out problem))
+        if (UserDirectory.CheckLimit("Messages a day", EditPerDay, UserDirectory.MaxPerDay) is { } perDayProblem)
         {
-            EditProblem = problem;
+            EditProblem = perDayProblem;
+            return;
+        }
+
+        if (UserDirectory.CheckLimit("Messages held", EditMaxHeld, UserDirectory.MaxHeldLimit) is { } heldProblem)
+        {
+            EditProblem = heldProblem;
             return;
         }
 
@@ -152,8 +168,8 @@ public sealed partial class UserDirectoryViewModel : ObservableObject
         record.Name = EditName.Trim();
         record.HomeBbs = EditHomeBbs.Trim().ToUpperInvariant();
         record.Note = UserDirectory.CleanNote(EditNote);
-        record.MessagesPerDay = perDay;
-        record.MaxHeld = maxHeld;
+        record.MessagesPerDay = EditPerDay;
+        record.MaxHeld = EditMaxHeld;
         record.Blocked = EditBlocked;
         record.BlockReason = EditBlocked ? EditBlockReason.Trim() : "";
         record.Listed = EditListed;
@@ -186,18 +202,5 @@ public sealed partial class UserDirectoryViewModel : ObservableObject
         Reload();
     }
 
-    private static bool TryRead(string text, int maximum, string field, out int value, out string? problem)
-    {
-        problem = null;
 
-        if (!int.TryParse(text.Trim(), System.Globalization.NumberStyles.Integer,
-                System.Globalization.CultureInfo.InvariantCulture, out value))
-        {
-            problem = $"{field} must be a whole number, or 0 for no limit.";
-            return false;
-        }
-
-        problem = UserDirectory.CheckLimit(field, value, maximum);
-        return problem is null;
-    }
 }

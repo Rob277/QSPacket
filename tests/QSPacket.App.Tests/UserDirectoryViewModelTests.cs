@@ -75,7 +75,7 @@ public sealed class UserDirectoryViewModelTests
 
         Assert.Equal("Rob", vm.EditName);
         Assert.Equal("Club station", vm.EditNote);
-        Assert.Equal("0", vm.EditPerDay);
+        Assert.Equal(0, vm.EditPerDay);
         Assert.False(vm.EditBlocked);
     }
 
@@ -86,8 +86,8 @@ public sealed class UserDirectoryViewModelTests
         vm.Selected = vm.Entries.Single(e => e.Call == "M0ABC");
 
         vm.EditNote = "Let back in";
-        vm.EditPerDay = "4";
-        vm.EditMaxHeld = "6";
+        vm.EditPerDay = 4;
+        vm.EditMaxHeld = 6;
 
         await vm.SaveCommand.ExecuteAsync(null);
 
@@ -114,16 +114,35 @@ public sealed class UserDirectoryViewModelTests
     }
 
     [Fact]
-    public async Task ABadNumberIsRefusedAndSaidUnderTheField()
+    public async Task AValuePastTheLimitIsRefusedAndSaidUnderTheField()
     {
         var (vm, _, folder) = Open();
         vm.Selected = vm.Entries.Single(e => e.Call == "M0ABC");
 
-        vm.EditPerDay = "lots";
+        vm.EditPerDay = 1000;
         await vm.SaveCommand.ExecuteAsync(null);
 
-        Assert.Contains("whole number", vm.EditProblem);
+        Assert.Contains("cannot be more than", vm.EditProblem);
         Assert.Equal(0, Reload(folder).Find("M0ABC")!.MessagesPerDay);
+    }
+
+    [Fact]
+    public void TheFilterShowsAllListedOrBlocked()
+    {
+        var (vm, users, _) = Open();
+        users.Find("M0ABC")!.Listed = true;
+        users.Find("GB7TST")!.Blocked = true;
+        users.Save();
+        vm.Reload();
+
+        vm.Filter = "Blocked";
+        Assert.Equal(["GB7TST"], vm.Entries.Select(entry => entry.Call));
+
+        vm.Filter = "Listed";
+        Assert.Equal(["M0ABC"], vm.Entries.Select(entry => entry.Call));
+
+        vm.Filter = "All";
+        Assert.Equal(2, vm.Entries.Count);
     }
 
     [Fact]

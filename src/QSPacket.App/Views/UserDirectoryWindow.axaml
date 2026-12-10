@@ -10,6 +10,13 @@
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource SurfaceBrush}">
 
+    <Window.Styles>
+        <!-- A block is a refusal, so the switch wears the refusal colour. -->
+        <Style Selector="CheckBox.blockBox">
+            <Setter Property="Foreground" Value="{DynamicResource DownBrush}" />
+        </Style>
+    </Window.Styles>
+
     <DockPanel LastChildFill="True">
 
         <!-- The footer says what the two limits mean, because a sysop setting
@@ -21,7 +28,7 @@
                 Padding="16,10">
             <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Grid.Column="0"
-                           Text="0 means no limit. A block refuses the call sign at the mailbox door. Sysop rights come from the node password, not from this list."
+                           Text="A block refuses the call sign at the mailbox door. Sysop rights come from the node password, not from this list."
                            Foreground="{DynamicResource MutedBrush}"
                            Classes="caption" TextWrapping="Wrap" VerticalAlignment="Center" />
                 <Button Grid.Column="1" Content="Close" MinWidth="88" Margin="8,0,0,0"
@@ -37,6 +44,15 @@
                     <StackPanel DockPanel.Dock="Top" Spacing="6">
                         <TextBlock Classes="sectionHeading" Text="USERS" />
                         <TextBox Text="{Binding Search}" PlaceholderText="Call sign or note" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                            <TextBlock Grid.Column="0" Text="Show" Classes="caption"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource MutedBrush}" />
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding Filters}"
+                                      SelectedItem="{Binding Filter, Mode=TwoWay}"
+                                      HorizontalAlignment="Stretch"
+                                      AutomationProperties.Name="Show all, listed or blocked users" />
+                        </Grid>
                         <TextBlock Text="{Binding CountLine}" Classes="caption"
                                    Foreground="{DynamicResource MutedBrush}" />
                         <TextBlock Text="{Binding Notice}" Classes="caption" TextWrapping="Wrap"
@@ -51,8 +67,19 @@
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="bbs:DirectoryEntry">
                                 <StackPanel Spacing="1" Margin="0,2">
-                                    <TextBlock Text="{Binding Call}" Classes="body"
-                                               Foreground="{DynamicResource TextBrush}" />
+                                    <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="6">
+                                        <TextBlock Grid.Column="0" Text="{Binding Call}" Classes="body"
+                                                   Foreground="{DynamicResource TextBrush}" />
+                                        <Border Grid.Column="1" IsVisible="{Binding Blocked}"
+                                                Padding="5,0" CornerRadius="3"
+                                                Background="{DynamicResource InsetBrush}"
+                                                BorderBrush="{DynamicResource DownBrush}"
+                                                BorderThickness="1"
+                                                VerticalAlignment="Center">
+                                            <TextBlock Text="Blocked" Classes="caption"
+                                                       Foreground="{DynamicResource DownBrush}" />
+                                        </Border>
+                                    </Grid>
                                     <TextBlock Text="{Binding Name}" Classes="caption"
                                                Foreground="{DynamicResource MutedBrush}"
                                                TextTrimming="CharacterEllipsis" />
@@ -91,6 +118,10 @@
                                 <TextBlock Text="Visits" Classes="caption" Foreground="{DynamicResource MutedBrush}" />
                                 <TextBlock Text="{Binding Selected.Visits}" Classes="body" />
                             </StackPanel>
+                            <StackPanel Spacing="1">
+                                <TextBlock Text="Sent today" Classes="caption" Foreground="{DynamicResource MutedBrush}" />
+                                <TextBlock Text="{Binding Selected.SentToday}" Classes="body" />
+                            </StackPanel>
                         </StackPanel>
 
                         <Separator />
@@ -114,13 +145,21 @@
                         </StackPanel>
 
                         <StackPanel Orientation="Horizontal" Spacing="12">
-                            <StackPanel Spacing="3" Width="150">
+                            <StackPanel Spacing="3" Width="170">
                                 <TextBlock Text="Messages a day" Classes="body" />
-                                <TextBox Text="{Binding EditPerDay}" />
+                                <NumericUpDown Minimum="0" Maximum="999" FormatString="0"
+                                               Value="{Binding EditPerDay, Mode=TwoWay}"
+                                               AutomationProperties.Name="Messages a day, 0 for no limit" />
+                                <TextBlock Text="0 = no limit" Classes="caption"
+                                           Foreground="{DynamicResource MutedBrush}" />
                             </StackPanel>
-                            <StackPanel Spacing="3" Width="150">
+                            <StackPanel Spacing="3" Width="170">
                                 <TextBlock Text="Messages held" Classes="body" />
-                                <TextBox Text="{Binding EditMaxHeld}" />
+                                <NumericUpDown Minimum="0" Maximum="999" FormatString="0"
+                                               Value="{Binding EditMaxHeld, Mode=TwoWay}"
+                                               AutomationProperties.Name="Messages held, 0 for no limit" />
+                                <TextBlock Text="0 = no limit" Classes="caption"
+                                           Foreground="{DynamicResource MutedBrush}" />
                             </StackPanel>
                         </StackPanel>
 
@@ -133,7 +172,8 @@
                             <TextBlock Text="Only listed users appear on air, and only a call sign, name, home BBS and the month last seen. A blocked station is never listed."
                                        Classes="caption" Foreground="{DynamicResource MutedBrush}"
                                        TextWrapping="Wrap" Margin="0,0,0,4" />
-                            <CheckBox IsChecked="{Binding EditBlocked}" Content="Block this call sign" />
+                            <CheckBox IsChecked="{Binding EditBlocked}" Classes="blockBox"
+                                      Content="Block this call sign" />
                             <TextBox Text="{Binding EditBlockReason}" PlaceholderText="Why (shown on the record)"
                                      IsEnabled="{Binding EditBlocked}" />
                             <TextBlock Text="{Binding Selected.BlockReason}" Classes="caption"

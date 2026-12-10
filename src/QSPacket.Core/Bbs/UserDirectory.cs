@@ -20,7 +20,8 @@ public sealed record DirectoryEntry(
     string Visits,
     string Sending,
     string Holding,
-    string Search);
+    string Search,
+    string SentToday = "");
 
 /// <summary>
 /// Search, wording and the rules behind the user directory.
@@ -80,7 +81,8 @@ public static class UserDirectory
             record.Visits.ToString(System.Globalization.CultureInfo.InvariantCulture),
             record.MessagesPerDay > 0 ? $"{record.MessagesPerDay} a day" : "no limit",
             record.MaxHeld > 0 ? $"{record.MaxHeld} held" : "no limit",
-            record.Call + " " + record.Note);
+            record.Call + " " + record.Note,
+            record.DayCount > 0 ? $"{record.DayCount} sent today" : "none sent yet");
 
     /// <summary>
     /// A date the store actually knows. A record written before the date was
