@@ -52,6 +52,22 @@ public sealed class StateBrushConverter : IValueConverter
 }
 
 /// <summary>
+/// The fill of a state lamp: solid when up, clear when not, so a lamp has a
+/// shape as well as a colour. The stroke still carries the state brush, so a
+/// down lamp reads as a ring and an up lamp as a filled dot.
+/// </summary>
+public sealed class StateFillConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is LampState.Up
+            ? StateBrushConverter.StateBrush(LampState.Up)
+            : Brushes.Transparent;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
+/// <summary>
 /// Opacity for an activity lamp: bright while the thing it watches is happening,
 /// nearly invisible when it is idle.
 /// <para>

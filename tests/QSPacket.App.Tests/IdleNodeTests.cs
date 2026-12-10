@@ -42,6 +42,12 @@ public class IdleNodeTests
     }
 
     [Fact]
+    public void A_faulted_application_says_why_it_is_not_up()
+    {
+        Assert.Equal("offline", Assert.Single(Node("offline").Apps).DetailText);
+    }
+
+    [Fact]
     public void An_empty_node_is_idle_and_says_so_once()
     {
         var state = Node("not configured");

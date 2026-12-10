@@ -26,6 +26,7 @@
 
     <Window.Resources>
         <conv:StateBrushConverter x:Key="StateBrush" />
+        <conv:StateFillConverter x:Key="StateFill" />
         <conv:BoolToOpacityConverter x:Key="LampOpacity" />
         <conv:IndexMatchConverter x:Key="IndexMatch" />
         <conv:SeverityBrushConverter x:Key="SeverityBrush" />
@@ -414,7 +415,7 @@
                                                          the state reads without telling green from red. -->
                                                     <Ellipse Grid.Column="0"
                                                              Width="8" Height="8"
-                                                             Fill="{Binding Lamp, Converter={StaticResource StateBrush}}"
+                                                             Fill="{Binding Lamp, Converter={StaticResource StateFill}}"
                                                              Stroke="{Binding Lamp, Converter={StaticResource StateBrush}}"
                                                              StrokeThickness="1.5"
                                                              VerticalAlignment="Center"
@@ -540,7 +541,7 @@
                                                          when it is not: the shape says it too. -->
                                                     <Ellipse Grid.Column="0"
                                                              Width="8" Height="8"
-                                                             Fill="{Binding Lamp, Converter={StaticResource StateBrush}}"
+                                                             Fill="{Binding Lamp, Converter={StaticResource StateFill}}"
                                                              Stroke="{Binding Lamp, Converter={StaticResource StateBrush}}"
                                                              StrokeThickness="1.5"
                                                              ToolTip.Tip="{Binding Status}"
@@ -572,7 +573,7 @@
                                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                                     <Ellipse Grid.Column="0"
                                              Width="8" Height="8"
-                                             Fill="{Binding HfLamp, Converter={StaticResource StateBrush}}"
+                                             Fill="{Binding HfLamp, Converter={StaticResource StateFill}}"
                                              Stroke="{Binding HfLamp, Converter={StaticResource StateBrush}}"
                                              StrokeThickness="1.5"
                                              VerticalAlignment="Center" />

@@ -57,6 +57,16 @@ public class LampStateTests
     }
 
     [Fact]
+    public void An_up_lamp_is_filled_and_a_resting_lamp_is_a_ring()
+    {
+        var fill = new StateFillConverter();
+
+        Assert.Equal(Color.Parse("#5FB878"), Assert.IsAssignableFrom<ISolidColorBrush>(fill.Convert(LampState.Up, typeof(IBrush), null, CultureInfo.InvariantCulture)).Color);
+        Assert.Equal(0, Assert.IsAssignableFrom<ISolidColorBrush>(fill.Convert(LampState.Off, typeof(IBrush), null, CultureInfo.InvariantCulture)).Color.A);
+        Assert.Equal(0, Assert.IsAssignableFrom<ISolidColorBrush>(fill.Convert(LampState.Fault, typeof(IBrush), null, CultureInfo.InvariantCulture)).Color.A);
+    }
+
+    [Fact]
     public void An_up_port_is_green()
     {
         var (_, state) = Ports(up: true, reason: null);

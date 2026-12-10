@@ -1076,9 +1076,13 @@ public sealed record AppRow(int ApplNum, string Alias, string Callsign, string S
     /// <summary>
     /// The one line under the callsign. An application that is off says so
     /// once, rather than printing "0 users" as if a running service were
-    /// standing idle.
+    /// standing idle. A red lamp says the application was expected and did not
+    /// come up, so that line carries the reason ("offline") instead of "off".
     /// </summary>
-    public string DetailText => IsLive ? UsersText : "off";
+    public string DetailText =>
+        IsLive ? UsersText
+        : Lamp == LampState.Fault && Status.Length > 0 ? Status
+        : "off";
 }
 
 /// <summary>One runtime event as the Warnings view shows it.</summary>
