@@ -8,8 +8,8 @@ finished is left out, and listed at the end for reference.
 
 - **Last updated:** 10 December 2026.
 - **Repository:** `Rob277/QSPacket`, branch `main`.
-- **Tests:** 1413 Core, 458 App, all passing (chunk 39); CI green at `1bb5552`.
-- **Next chunk:** 40 (one write path for configuration changes), then the rest of the second pass.
+- **Tests:** 1414 Core, 460 App, all passing (chunk 40); CI green at `1bb5552`.
+- **Next chunk:** 41 (one settings file beside the config), then the rest of the second pass.
 - **Skipped for now:** chunk 34 needs a radio, a second station and a real CMS login. Chunks 35 and 36 were taken instead.
 - **State:** M1-M8 and chunks 35-36 done. The second pass, chunks 37-47, is new work found by looking at the finished app; do it before chunk 34.
 
@@ -373,6 +373,17 @@ TNC, modem or network loss; persistence after a restart.
 
 ## Noted during the work, for a later look
 
+- **`GetPortValue` audited in chunk 40:** every directive the parser reads inside a port block
+  had a writer, so no value was written back unchanged. The audit did find that a port block
+  only gains a line the file did not already have from `AppendMissingPortDirectives`, which
+  named eight keys. A beacon, an access list, a band or a timer set in Setup was saved only if
+  the imported file happened to have that line. The list now comes from `GetPortValue`, with a
+  test that changes port settings after loading and reads them back. (Chunk 40.)
+- **An import writes before Apply, and now says so:** it cannot wait for Apply without losing
+  every line the editor does not show, because Apply rebuilds ports from its rows. It writes
+  through the main window's save, so a backup is kept, and the confirm text names the moment.
+  (Chunk 40.)
+
 - ~~The canonical writer skipped `DIREWOLFPATH`.~~ Fixed in chunk 38, with a round-trip test
   that sets every global away from its default. (Chunk 38.)
 - **A bigger hole of the same kind, fixed in chunk 39:** the layout writer asks
@@ -658,7 +669,7 @@ directive; the open action is disabled at port 0.
 **Done when.** A sysop can set up and open the page without touching the file, and the gate
 is green.
 
-### Chunk 40: one write path for configuration changes
+### Chunk 40: one write path for configuration changes — done
 
 **Why.** A bpq32.cfg import writes the config as soon as the preview is confirmed. Setup says
 unsaved edits are discarded, and Apply is the only path that should save. Two paths disagree.
@@ -672,6 +683,27 @@ would make an import too slow to undo, say so in the chunk and take the second.
 when it did.
 
 **Depends on** chunk 38. **Done when** the code and the text agree, the gate is green.
+
+**Result.** The second choice, for a reason the plan did not foresee: the first would lose
+settings, not time. `Apply` rebuilds the ports from the editor's rows, and a row does not hold
+`MAXFRAME`, `TXTAIL`, `FULLDUP`, a comment or any line QSPacket does not model, so an import
+that waited for Apply would write a smaller node. An import therefore still writes at once,
+and the confirm text says so: it is written on "Write and reload", not on Apply, and unsaved
+edits on the other tabs are discarded. The write itself now goes through
+`MainWindowViewModel.SaveConfigAsync(config)`, the same function Apply uses, so a backup is
+kept by one piece of code. The dialog hint and the README say the same thing. Tests: the
+confirm text names Apply and its label is "Write and reload"; a confirmed import writes
+`NODECALL` and `TCPPORT` and says what it wrote; a cancelled one writes nothing.
+
+The `GetPortValue` audit found no key missing from the writer, but it found the other half of
+the same hole: a port block only gets a line back if the file already had one. `BEACON`,
+`BEACONTEXT`, `ALLOWCALLS`, `DENYCALLS`, `BAND`, `MAXFRAME`, `TXTAIL`, `FULLDUP`, `TCPPORT`
+and the rest were added by an old list that named eight keys, so a beacon or an access list set
+in Setup on a port whose file never had it was silently dropped. The list now comes from
+`GetPortValue` itself (`OptionalPortDirectives`), so writer and parser cannot drift apart, and
+a `BAND` at `Unknown` is not written, because the absent line already says that and would only
+hide the parser's warning. A test changes fourteen port settings after loading and reads each
+one back.
 
 ### Chunk 41: one settings file beside the config
 

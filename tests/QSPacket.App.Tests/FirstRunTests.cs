@@ -145,6 +145,56 @@ public class FirstRunTests : IDisposable
         Assert.False(File.Exists(main.ConfigPath));
     }
 
+    /// <summary>
+    /// An import is the one part of Setup that writes before Apply, so the
+    /// confirm text must say that. A sysop who expects to undo it with Cancel
+    /// must not lose the file they were editing.
+    /// </summary>
+    [Fact]
+    public async Task The_import_confirm_text_says_the_file_is_written_now()
+    {
+        ConfirmRequest? asked = null;
+        var main = Build(config => config.NodeCall = "W1OLD");
+        var setup = new SetupMenuViewModel(main)
+        {
+            ConfirmAsync = request =>
+            {
+                asked = request;
+                return Task.FromResult(false);
+            },
+        };
+
+        await setup.ImportConfigAsync("bpq32.cfg", BpqFile);
+
+        Assert.NotNull(asked);
+        Assert.Contains("not when you press Apply", asked!.Message);
+        Assert.Equal("Write and reload", asked.ConfirmLabel);
+        Assert.False(File.Exists(main.ConfigPath));
+    }
+
+    /// <summary>
+    /// A confirmed import reaches the file through the same save that Apply
+    /// uses, so it keeps a backup, and the message says what was written.
+    /// </summary>
+    [Fact]
+    public async Task A_confirmed_import_writes_the_file_and_says_so()
+    {
+        var main = Build(config => config.NodeCall = "W1OLD");
+        var setup = new SetupMenuViewModel(main) { ConfirmAsync = _ => Task.FromResult(true) };
+
+        string message = await setup.ImportConfigAsync("bpq32.cfg", BpqFile);
+
+        Assert.StartsWith("Wrote 1 port(s) and 1 application(s) from bpq32.cfg.", message);
+        Assert.Contains("The old file is kept as a backup", message);
+
+        string written = await File.ReadAllTextAsync(main.ConfigPath);
+        Assert.Contains("NODECALL=K1ABC-7", written);
+        Assert.Contains("TCPPORT=8100", written);
+
+        // The fields show what the file now says.
+        Assert.Equal("K1ABC-7", setup.NodeCall);
+    }
+
     [Fact]
     public void An_imported_configuration_lands_in_the_fields()
     {

@@ -229,6 +229,61 @@ public sealed class ConfigCopyTests
     }
 
     /// <summary>
+    /// The same check for a port block: the port writer asks GetPortValue for
+    /// the value of each line it keeps, so a port directive missing from that
+    /// list would be written back unchanged and the edit lost. Every directive
+    /// the parser reads inside a port block is covered here.
+    /// </summary>
+    [Fact]
+    public void A_port_setting_changed_after_loading_is_written_back()
+    {
+        var parser = new ConfigParser();
+
+        QspacketConfig config = parser.Parse("""
+            NODECALL=W1ABC-7
+            PORT
+             PORTNUM=1
+             ID=VHF
+             TYPE=ASYNC
+             BAND=VhfUhf
+             MAXFRAME=4
+             TXTAIL=10
+             FULLDUP=0
+             SPEED=1200
+             BEACONTEXT=old
+            ENDPORT
+            """);
+
+        PortConfig port = Assert.Single(config.Ports);
+
+        port.Id = "2m";
+        port.Band = PortBand.Hf;
+        port.MaxFrame = 7;
+        port.TxTail = 20;
+        port.FullDuplex = true;
+        port.BaudRate = 9600;
+        port.BeaconEnabled = true;
+        port.BeaconText = "new";
+        port.AudioDevice = "3";
+        port.PttMethod = "RTS";
+        port.AllowCallsigns.Add("K1ABC");
+
+        string text = parser.Serialize(config);
+
+        Assert.Contains("ID=2m", text);
+        Assert.Contains("BAND=Hf", text);
+        Assert.Contains("MAXFRAME=7", text);
+        Assert.Contains("TXTAIL=20", text);
+        Assert.Contains("FULLDUP=1", text);
+        Assert.Contains("SPEED=9600", text);
+        Assert.Contains("BEACON=1", text);
+        Assert.Contains("BEACONTEXT=new", text);
+        Assert.Contains("AUDIODEVICE=3", text);
+        Assert.Contains("PTTMETHOD=RTS", text);
+        Assert.Contains("ALLOWCALLS=K1ABC", text);
+    }
+
+    /// <summary>
     /// A first-run config is written canonically, and a path typed in the
     /// wizard was dropped there: the copy had no Dire Wolf, so a soundcard port
     /// could not start on the next run.

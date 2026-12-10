@@ -1018,35 +1018,63 @@ public sealed partial class ConfigParser
     };
 
     /// <summary>
+    /// The port settings that may be absent from a file, in the order they are
+    /// added when they are. <c>PORTNUM</c>, <c>ID</c>, <c>TYPE</c> and
+    /// <c>PROTOCOL</c> are not here: a port block always has them or gets them
+    /// from <see cref="AppendPortCanonical"/>. <c>BAUDRATE</c> is not here
+    /// either, so a block that uses the <c>SPEED</c> spelling never grows a
+    /// second copy.
+    /// </summary>
+    private static readonly string[] OptionalPortDirectives =
+    [
+        "TCPPORT", "SPEED", "QUALITY", "MAXFRAME", "TXDELAY", "SLOTTIME", "PERSIST",
+        "TXTAIL", "FULLDUP", "FX25TX", "AUDIODEVICE", "MODEMSPEED", "PTTMETHOD",
+        "PTTGPIO", "PTTPORT", "BAND", "ALLOWRESTRICTEDCLASSES", "ALLOWCALLS",
+        "DENYCALLS", "BEACON", "BEACONTEXT", "BEACONINTERVAL", "BEACONRADIO",
+    ];
+
+    /// <summary>
     /// Emits the modelled port settings a sysop's existing file does not have,
     /// just before <c>ENDPORT</c>. Only non-default values are written, so a
     /// file is not grown with noise it never asked for.
+    /// <para>
+    /// The value comes from <see cref="GetPortValue"/>, the same function the
+    /// line-by-line writer uses, so a setting can no longer be saved when the
+    /// block already has its line and silently dropped when it does not. That
+    /// is exactly what happened to a beacon or an access list set in Setup on a
+    /// port whose file never mentioned one: the block kept no line for it.
+    /// </para>
     /// </summary>
     private static void AppendMissingPortDirectives(
         StringBuilder sb, PortConfig port, HashSet<string> present, string nl)
     {
-        void Add(string key, string? value)
+        if (Ports.PortTypes.IsUdpLink(port.Type) &&
+            port.IpAddr.Length > 0 && !present.Contains("IPADDR"))
         {
-            if (string.IsNullOrEmpty(value)) return;
-            if (!present.Contains(key)) sb.Append($"{key}={value}").Append(nl);
+            sb.Append($"IPADDR={port.IpAddr}").Append(nl);
         }
 
-        if (Ports.PortTypes.IsUdpLink(port.Type))
+        if (Ports.PortTypes.IsUdpLink(port.Type) &&
+            port.UdpPort is { } udp && !present.Contains("UDPPORT"))
         {
-            if (port.IpAddr.Length > 0) Add("IPADDR", port.IpAddr);
-            if (port.UdpPort is { } udp)
-                Add("UDPPORT", udp.ToString(CultureInfo.InvariantCulture));
+            sb.Append($"UDPPORT={udp.ToString(CultureInfo.InvariantCulture)}").Append(nl);
         }
 
-        if (port.AudioDevice.Length > 0) Add("AUDIODEVICE", port.AudioDevice);
-        if (port.ModemSpeed != 1200)
-            Add("MODEMSPEED", port.ModemSpeed.ToString(CultureInfo.InvariantCulture));
-        if (port.PttMethod.Length > 0) Add("PTTMETHOD", port.PttMethod);
-        if (port.PttGpioPin != 0)
-            Add("PTTGPIO", port.PttGpioPin.ToString(CultureInfo.InvariantCulture));
-        if (port.PttPort.Length > 0) Add("PTTPORT", port.PttPort);
-        if (port.Fx25Tx > 0)
-            Add("FX25TX", port.Fx25Tx.ToString(CultureInfo.InvariantCulture));
+        foreach (string key in OptionalPortDirectives)
+        {
+            if (present.Contains(key)) continue;
+
+            // An unstated band is Unknown, and an absent BAND line already says
+            // that; writing BAND=Unknown would only hide the parser's warning.
+            if (key == "BAND" && port.Band == PortBand.Unknown) continue;
+
+            // A null value means "not set, or at its default", which is what an
+            // absent line already says.
+            string? value = GetPortValue(port, key);
+            if (string.IsNullOrEmpty(value)) continue;
+
+            sb.Append($"{key}={value}").Append(nl);
+        }
     }
 
     private static string? GetPortValue(PortConfig p, string key) => key.ToUpperInvariant() switch

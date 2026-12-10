@@ -193,7 +193,7 @@
 
                         <TextBlock Text="Import an existing BPQ node" FontWeight="SemiBold" FontSize="12.5" />
                         <TextBlock Classes="hint" TextWrapping="Wrap"
-                                   Text="A bpq32.cfg from another node is read with the same parser this program uses at load. You see the changes first, and the old file is kept as a backup. Licence settings from the other file are not carried over." />
+                                   Text="A bpq32.cfg from another node is read with the same parser this program uses at load. You see the changes first, and the old file is kept as a backup. An import is written as soon as you confirm it, so it does not wait for Apply. Licence settings from the other file are not carried over." />
                         <Button Content="Import a configuration file…"
                                 Command="{Binding ImportConfigCommand}"
                                 MinWidth="200" HorizontalAlignment="Left" />

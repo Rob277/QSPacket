@@ -1229,6 +1229,17 @@ public sealed partial class SetupMenuViewModel : ObservableObject
     /// <summary>
     /// Replaces the saved configuration with an imported file, after the preview
     /// is confirmed. The old file is kept as a backup, as for any save.
+    /// <para>
+    /// This is the one part of this window that writes before Apply, and the
+    /// confirm text says so. The alternative, putting the import on screen and
+    /// waiting for Apply, would lose every line the editor does not show: Apply
+    /// rebuilds the ports from its rows, so an unmapped directive, a comment or
+    /// MAXFRAME, TXTAIL and FULLDUP would be dropped from the imported file.
+    /// </para>
+    /// <para>
+    /// The write itself goes through the main window's save, the same one Apply
+    /// uses, so a backup is kept and the text is written in one way.
+    /// </para>
     /// </summary>
     public async Task<string> ImportConfigAsync(string name, string text)
     {
@@ -1237,14 +1248,15 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         if (!preview.Usable || preview.Config is null) return preview.Message;
 
         string message = preview.Message +
-            "\n\nThis replaces the saved file. Unsaved edits in this window are discarded.";
+            "\n\nThe file is written when you press \"Write and reload\", not when you press " +
+            "Apply. Unsaved edits on the other tabs of this window are discarded.";
 
         if (ConfirmAsync is not null &&
             !await ConfirmAsync(new ConfirmRequest
             {
                 Title = $"Import {name}?",
                 Message = message,
-                ConfirmLabel = "Replace and reload",
+                ConfirmLabel = "Write and reload",
             }))
         {
             return "Import cancelled. Nothing was changed.";
@@ -1252,11 +1264,7 @@ public sealed partial class SetupMenuViewModel : ObservableObject
 
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(ConfigPath) ?? ".");
-
-            if (File.Exists(ConfigPath)) ConfigBackups.CopyBeforeSave(ConfigPath);
-
-            await File.WriteAllTextAsync(ConfigPath, new ConfigParser().Serialize(preview.Config));
+            await _main.SaveConfigAsync(preview.Config);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -1266,15 +1274,19 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         await _main.ReloadConfigAsync();
         LoadFrom(_main.Config);
 
-        return $"Imported {preview.Config.Ports.Count} port(s) and " +
+        return $"Wrote {preview.Config.Ports.Count} port(s) and " +
             $"{preview.Config.Applications.Count} application(s) from {name}. " +
-            "The node reloaded and these tabs show the new file.";
+            "The old file is kept as a backup, and the node reloaded.";
     }
 
     /// <summary>
     /// Puts a configuration into the fields on screen without saving it: the
-    /// reverse of <see cref="ApplyToConfig"/>. A starting point or an imported
-    /// file is shown before it is written, so Cancel still changes nothing.
+    /// reverse of <see cref="ApplyToConfig"/>. A starting point is shown before
+    /// it is written, so Cancel still changes nothing.
+    /// <para>
+    /// An import calls this after it has written the file, to put the new
+    /// configuration on screen. It keeps only what the editor models; the file
+    /// itself keeps everything.</para>
     /// </summary>
     public void LoadFrom(QspacketConfig source)
     {
