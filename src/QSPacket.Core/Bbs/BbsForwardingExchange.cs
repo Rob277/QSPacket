@@ -1,4 +1,3 @@
-using System.Threading.Channels;
 using Packet.Ax25;
 using Packet.Ax25.Session;
 using Packet.Fbb;
@@ -20,6 +19,11 @@ namespace QSPacket.Core.Bbs;
 /// <see cref="DefaultStallTimeout"/> is finished as a failure and the reason is
 /// written to the log.
 /// </para>
+/// <para>
+/// One exchange, one listener, and it goes when the exchange ends. A listener
+/// left behind stays subscribed to the session's signals, so the next exchange
+/// on the same link is fed to both of them and every block is handled twice.
+/// </para>
 /// </summary>
 public sealed class BbsForwardingExchange
 {
@@ -37,6 +41,18 @@ public sealed class BbsForwardingExchange
 
     /// <summary>When bytes last moved in either direction.</summary>
     private DateTimeOffset _lastActivity = DateTimeOffset.UtcNow;
+
+    /// <summary>The block last taken in, to spot a second delivery of it.</summary>
+    private ReadOnlyMemory<byte> _lastChunk = ReadOnlyMemory<byte>.Empty;
+    private DateTimeOffset _lastChunkAt = DateTimeOffset.MinValue;
+    private int _repeatedChunks;
+
+    /// <summary>
+    /// How soon the same block counts as a repeat rather than new text. A
+    /// replayed block follows the live one at once; a peer that really sends
+    /// the same proposal again has usually waited for an answer first.
+    /// </summary>
+    private static readonly TimeSpan RepeatWindow = TimeSpan.FromSeconds(2);
 
     public BbsForwardingService.BbsForwardSession ForwardSession => _forward;
     public Task<BbsForwardResult> Completion => _done.Task;
@@ -75,18 +91,7 @@ public sealed class BbsForwardingExchange
             // call connects, which can be before the first block has gone out;
             // a consumer attached after sending would miss it and then wait for
             // an answer that had already arrived.
-            _ax25.AttachConsumerWithReplay((_, signal) =>
-            {
-                if (signal is DataLinkDataIndication data)
-                {
-                    _lastActivity = DateTimeOffset.UtcNow;
-                    _ = FeedInnerAsync(data.Info, CancellationToken.None);
-                }
-                else if (signal is DataLinkDisconnectIndication or DataLinkErrorIndication)
-                {
-                    _done.TrySetResult(_forward.Result);
-                }
-            });
+            _ax25.AttachConsumerWithReplay(OnSignal);
 
             // Start the FBB protocol.
             var outgoing = await _forward.StartAsync(cancellationToken).ConfigureAwait(false);
@@ -105,7 +110,49 @@ public sealed class BbsForwardingExchange
             _done.TrySetException(ex);
         }
 
-        return await _done.Task.ConfigureAwait(false);
+        try
+        {
+            return await _done.Task.ConfigureAwait(false);
+        }
+        finally
+        {
+            // Stop listening. The session outlives this exchange (it is closed
+            // just after), and a listener left on it would feed the next
+            // exchange's blocks a second time.
+            _ax25.DataLinkSignalEmitted -= OnSignal;
+        }
+    }
+
+    /// <summary>One inbound signal from the session.</summary>
+    private void OnSignal(object? sender, DataLinkSignal signal)
+    {
+        // The exchange is over: nothing more belongs to it, even if the session
+        // still reports what the next exchange is doing.
+        if (_done.Task.IsCompleted) return;
+
+        if (signal is DataLinkDataIndication data)
+        {
+            // A block that came in before the listener attached is replayed and
+            // also delivered live, so the same bytes arrive twice and every
+            // proposal is answered twice. Take each block once.
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            if (now - _lastChunkAt < RepeatWindow &&
+                data.Info.Span.SequenceEqual(_lastChunk.Span))
+            {
+                _repeatedChunks++;
+                return;
+            }
+
+            // Copied: the session may hand the same buffer out again.
+            _lastChunk = data.Info.ToArray();
+            _lastChunkAt = now;
+            _lastActivity = now;
+            _ = FeedInnerAsync(data.Info, CancellationToken.None);
+        }
+        else if (signal is DataLinkDisconnectIndication or DataLinkErrorIndication)
+        {
+            _done.TrySetResult(_forward.Result);
+        }
     }
 
     private async Task FeedInnerAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken)
@@ -160,6 +207,13 @@ public sealed class BbsForwardingExchange
             });
 
             return;
+        }
+
+        if (_repeatedChunks > 0)
+        {
+            _log?.Invoke(
+                $"Forwarding with {_forward.Peer}: ignored {_repeatedChunks} block(s) that " +
+                "arrived twice, once live and once from the session's replay buffer.");
         }
 
         _done.TrySetResult(_forward.Result);

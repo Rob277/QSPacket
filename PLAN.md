@@ -9,7 +9,7 @@ finished is left out, and listed at the end for reference.
 - **Last updated:** 10 December 2026.
 - **Repository:** `Rob277/QSPacket`, branch `main`.
 - **Tests:** 1428 Core, 468 App, all passing (chunk 46).
-- **Next chunk:** 46, step 2: stop the replay buffer feeding a byte twice, then the housekeeping preview.
+- **Next chunk:** 46, step 2: the housekeeping preview between the two local nodes.
 - **Skipped for now:** chunk 34 needs a radio, a second station and a real CMS login. Chunks 35 and 36 were taken instead.
 - **State:** M1-M8 and chunks 35-45 done. The second pass, chunks 37-47, is new work found by looking at the finished app; do it before chunk 34.
 
@@ -1051,12 +1051,25 @@ B  Inbound forward: sent 0, received 1
 
 No `stopped` line in either round, and both bulletins sat in the second node's store afterwards.
 
-**Still open.** In the second round the caller logged some blocks twice (`received 17 byte(s)`
-twice), so a signal reaches the exchange twice when the session's replay buffer is read as well as
-its live stream. The result is right because a repeat proposal gets `0 block(s)` back, but the
-feed should not see a byte twice. A personal message addressed to a station is still not offered
-unless a route names it (the designed default: bulletins travel, personal mail needs an explicit
-route), so `sent 0` on a personal test is correct and the log says the exchange ran.
+**A block seen once.** In the second round every block was handled twice (`received 17 byte(s)`
+twice). A diagnostic exchange id showed why: the first round's exchange was still subscribed to
+the session's signals, so the second exchange on the same link was fed to both. The session has
+no detach call, so `BbsForwardingExchange` now keeps its own handler, removes it from
+`DataLinkSignalEmitted` when the exchange ends, and ignores any signal that arrives after the
+exchange is done. Two forwards run back to back afterwards:
+
+```
+round 1  A sent 1, received 0    B sent 0, received 1     then round 2 the same
+```
+
+Each block appears once in both logs (17, 12, 5, 3 on the caller; 17, 24, 6, 177, 3 on the
+answerer), with no `ignored` line, because the cause was the leftover listener and not the replay
+buffer. The repeat guard stays as a safety net: a block that arrives twice within 2 s is taken
+once and counted.
+
+**Still open.** A personal message addressed to a station is still not offered unless a route
+names it (the designed default: bulletins travel, personal mail needs an explicit route), so
+`sent 0` on a personal test is correct and the log says the exchange ran.
 
 **A real forward session ran and showed a real fault.** A stored a message for W4RSW-9, and
 `FWD W4RSW-2` connected A to B over AXUDP: B logged `W4RSW-7 connected on port 1 to the BBS
