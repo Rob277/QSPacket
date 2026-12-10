@@ -175,6 +175,36 @@ no file edit, and says who owns the radio settings.
 **This is the chunk that closes the user's original requirement.** Do it after M2 and
 M3, so new controls land in the final layout and are searchable from the start.
 
+#### Checklist
+
+Filled in December 2026. The machine used for this work has no radio, no sound card
+input from a radio, no VARA/Mercury/Data2G and no `ardopcf`, so every row that needs a
+modem or a radio is marked **not run**. A row marked *ready* has all the fields the
+parser needs and needs no file edit; *ready* is not the same as tested on the air.
+
+| Port kind | What the sysop does in the UI | Saved and testable | File edit needed | Who owns the radio settings |
+|---|---|---|---|---|
+| Serial KISS | Ports → Add → Kind **Serial** → COM port, speed; Type ASYNC | ready; **not run** (no TNC) | none | The TNC: audio, PTT, frequency |
+| TCP KISS | Kind **Tcp** → IP address and TCP port of the modem program | ready; **not run** (no modem program) | none | The modem program |
+| Soundcard Dire Wolf | Kind **SoundCard** → audio device, modem speed, PTT; QSPacket starts Dire Wolf and writes its configuration | ready; **not run** (no radio audio) | none | Dire Wolf owns audio and PTT; the radio's dial sets the frequency |
+| VARA (Mercury / Data2G) | Kind **VARA** → host, control port, data port, call, role; marked HF | ready; **not run** (no modem program) | none | Mercury or Data2G |
+| AXUDP | Kind **Axudp** → peer IP and UDP port; both ends must name the other | ready; **not run** (no peer) | none | QSPacket, both ends |
+| Internal loopback | Kind **Internal**; no connection fields; Type INTERNAL | ready; **not run** (needs a running node to talk to) | none | QSPacket, no hardware |
+| ARDOP internal | Not a Ports kind: Network → Winlink HF → modem **INTERNAL**, capture and playback device, PTT, locator | ready; **not run** (no radio audio) | none | QSPacket's own modem owns audio and PTT |
+| ARDOP external | Network → Winlink HF → modem **EXTERNAL**, host, command port, data port, call, locator | ready; **not run** (no `ardopcf`) | none | `ardopcf` owns audio, PTT and frequency |
+
+What the checklist found:
+
+- **NODESINTERVAL had no control.** The parser read it and the node used it, but no
+  window offered it. Fixed in M4a: an advanced field on the Network page, in the
+  NET/ROM block, searchable as "NODES broadcast interval".
+- **Ownership was explained only in prose in a few places.** Fixed in M4b: a line under
+  the port kind says what QSPacket does and what the other program does, for all six
+  kinds.
+- **ARDOP is not a port kind.** It is a Winlink transport on the Network page, and the
+  table says so instead of implying a Ports entry exists. No change needed.
+- No row needed a hand edit of the configuration file.
+
 ---
 
 ## M5 — The command palette should cover the same ground as the menus

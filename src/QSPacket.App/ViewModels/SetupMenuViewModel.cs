@@ -103,6 +103,7 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         NetRomMaxNodes = _working.NetRomMaxNodes;
         NetRomNodesPacLen = _working.NetRomNodesPacLen ?? 0;
         StatsRetentionDays = _working.StatisticsRetentionDays;
+        NodesIntervalMinutes = _working.NodesIntervalMinutes;
 
         LlmEnabled = _working.LlmEnabled;
         LlmModelPath = _working.LlmModelPath;
@@ -339,6 +340,7 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         new("Worst route quality kept", "MINQUAL", "Network"),
         new("Routing table size", "MAXNODES", "Network"),
         new("NODES broadcast length", "NODESPACLEN", "Network"),
+        new("NODES broadcast interval", "NODESINTERVAL", "Network"),
         new("Statistics retention", "STATSRETENTION", "Network"),
         new("Callsign database mode", "CALLSIGNDBMODE", "Callsigns"),
         new("Look up unknown callsigns", "CALLSIGNDBLOOKUP", "Callsigns"),
@@ -666,6 +668,9 @@ public sealed partial class SetupMenuViewModel : ObservableObject
 
     /// <summary>NODESPACLEN: the most octets of NODES information. Zero means the default.</summary>
     [ObservableProperty] private int _netRomNodesPacLen;
+
+    /// <summary>NODESINTERVAL: minutes between NODES broadcasts.</summary>
+    [ObservableProperty] private int _nodesIntervalMinutes = 30;
 
     /// <summary>How many days of statistics are kept. Zero keeps today only.</summary>
     [ObservableProperty] private int _statsRetentionDays = QSPacket.Core.Node.StatisticsLimits.DefaultRetentionDays;
@@ -1457,6 +1462,7 @@ public sealed partial class SetupMenuViewModel : ObservableObject
             NetRomMinQuality = source.NetRomMinQuality;
             NetRomMaxNodes = source.NetRomMaxNodes;
             NetRomNodesPacLen = source.NetRomNodesPacLen ?? 0;
+            NodesIntervalMinutes = source.NodesIntervalMinutes;
             StatsRetentionDays = source.StatisticsRetentionDays;
 
             LlmEnabled = source.LlmEnabled;
@@ -2144,6 +2150,7 @@ public sealed partial class SetupMenuViewModel : ObservableObject
 
         // Clamped to the ranges the parser accepts, so a value typed past a
         // limit cannot make the file a warning the node then ignores.
+        target.NodesIntervalMinutes = Math.Clamp(NodesIntervalMinutes, 1, 1440);
         target.NetRomObsInit = Math.Clamp(NetRomObsInit, 0, 255);
         target.NetRomObsMin = Math.Clamp(NetRomObsMin, 0, 255);
         target.NetRomMinQuality = Math.Clamp(NetRomMinQuality, 0, 255);

@@ -358,6 +358,8 @@
                                     <ComboBox ItemsSource="{x:Static vm:PortEditRow.Kinds}"
                                               SelectedItem="{Binding Kind}"
                                               HorizontalAlignment="Stretch" />
+                                    <TextBlock Classes="hint" TextWrapping="Wrap"
+                                               Text="{Binding Ownership}" />
                                 </StackPanel>
 
                                 <StackPanel Spacing="3" IsVisible="{Binding UsesSerial}">
@@ -690,6 +692,12 @@
                                 <TextBlock Text="NODES broadcast length (0 = default)" FontSize="12"
                                            ToolTip.Tip="NODESPACLEN: the most octets of a NODES broadcast's information field. Smaller fits a slow or narrow link, but the table is then spread over more broadcasts." />
                                 <NumericUpDown x:Name="Set_NODESPACLEN" Value="{Binding NetRomNodesPacLen}" Minimum="0" Maximum="255" />
+                            </StackPanel>
+
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="NODES broadcast interval (minutes)" FontSize="12"
+                                           ToolTip.Tip="NODESINTERVAL: how often this node tells its neighbours which stations it can reach. 30 is the norm. A shorter interval keeps routes fresh at the cost of more traffic." />
+                                <NumericUpDown x:Name="Set_NODESINTERVAL" Value="{Binding NodesIntervalMinutes}" Minimum="1" Maximum="1440" Increment="5" />
                             </StackPanel>
                         </StackPanel>
 

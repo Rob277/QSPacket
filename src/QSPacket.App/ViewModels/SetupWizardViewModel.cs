@@ -574,6 +574,7 @@ public sealed partial class PortEditRow : ObservableObject
     [NotifyPropertyChangedFor(nameof(UsesAxudp))]
     [NotifyPropertyChangedFor(nameof(UsesVara))]
     [NotifyPropertyChangedFor(nameof(IsPreferredOutbound))]
+    [NotifyPropertyChangedFor(nameof(Ownership))]
     private PortKind _kind = PortKind.Serial;
 
     public bool UsesSerial => Kind == PortKind.Serial;
@@ -584,6 +585,29 @@ public sealed partial class PortEditRow : ObservableObject
 
     /// <summary>A point-to-point HF channel through Mercury or Data2G.</summary>
     public bool UsesVara => Kind == PortKind.VARA;
+
+    /// <summary>
+    /// Who owns the radio settings for this kind of port. A sysop needs this
+    /// beside the choice: it is the difference between a field that does
+    /// something here and a field that belongs to another program.
+    /// </summary>
+    public string Ownership => Kind switch
+    {
+        PortKind.Serial =>
+            "QSPacket talks KISS to the TNC. The TNC owns the audio, PTT and frequency; set them there.",
+        PortKind.Tcp =>
+            "QSPacket talks KISS over TCP to the modem program. That program owns the audio, PTT and frequency.",
+        PortKind.SoundCard =>
+            "QSPacket starts Dire Wolf and writes its configuration. Dire Wolf owns the audio and PTT; " +
+            "set the radio's frequency on the radio.",
+        PortKind.VARA =>
+            "Mercury or Data2G owns the audio, PTT and frequency. QSPacket only connects to its control " +
+            "and data ports.",
+        PortKind.Axudp =>
+            "QSPacket owns both ends of this link. No radio, TNC or modem is involved; each end must name the other.",
+        _ =>
+            "QSPacket's own loopback. No radio, TNC or modem is involved; use it to test the node with no hardware.",
+    };
     public bool UsesGpioPtt => PttMethod == "GPIO";
     public bool UsesSerialPtt => PttMethod is "RTS" or "DTR";
 
