@@ -143,6 +143,28 @@ public sealed class PortConfig
     /// </summary>
     public int Il2pTx { get; set; }
 
+    /// <summary>
+    /// Which VARA-compatible HF modem a <c>TYPE=VARA</c> port runs: MERCURY,
+    /// DATA2G, or empty for a port whose modem is not one of those. The modem
+    /// itself is a separate program; this names it so the editor and the
+    /// status lines say which one a channel belongs to.
+    /// </summary>
+    public string VaraProgram { get; set; } = "";
+
+    /// <summary>
+    /// The VARA modem's data socket, one above the control socket in
+    /// <see cref="TcpPort"/>. Mercury uses 8300 and 8301; Data2G defaults to
+    /// 8310 and 8311 on a station that runs both.
+    /// </summary>
+    public int? VaraDataPort { get; set; }
+
+    /// <summary>
+    /// ACTIVE or STANDBY. Only one VARA channel may be ACTIVE: that is the
+    /// modem preferred for outbound calls and forwarding, while the other keeps
+    /// listening. Both still accept an inbound station.
+    /// </summary>
+    public string VaraRole { get; set; } = "STANDBY";
+
     /// <summary>PTT method for Dire Wolf: empty/"none", "CM108", "GPIO", "RTS", "DTR".</summary>
     public string PttMethod { get; set; } = "";
 

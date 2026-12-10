@@ -422,6 +422,25 @@ public sealed partial class PortEditRow : ObservableObject
     /// <summary>Serial port device for RTS/DTR PTT.</summary>
     [ObservableProperty] private string _pttPort = "";
 
+    /// <summary>
+    /// Which HF modem serves this port: MERCURY, DATA2G, or any name the sysop
+    /// types. The program owns the radio, so the port only names where it
+    /// listens.
+    /// </summary>
+    [ObservableProperty] private string _varaProgram = "";
+
+    /// <summary>The modem's data port. The control port is <see cref="TcpPort"/>.</summary>
+    [ObservableProperty] private int _varaDataPort = 8311;
+
+    /// <summary>ACTIVE makes outbound calls; STANDBY only listens.</summary>
+    [ObservableProperty] private string _varaRole = "STANDBY";
+
+    /// <summary>The modem programs this build knows by name, as a starting point.</summary>
+    public static IReadOnlyList<string> VaraPrograms { get; } = ["MERCURY", "DATA2G"];
+
+    /// <summary>One active channel places outbound calls; the others listen.</summary>
+    public static IReadOnlyList<string> VaraRoles { get; } = ["ACTIVE", "STANDBY"];
+
     // ------------------------------------------------------ tests and warnings
 
     /// <summary>What the last "Test port" found.</summary>
@@ -458,6 +477,7 @@ public sealed partial class PortEditRow : ObservableObject
     [NotifyPropertyChangedFor(nameof(UsesNeither))]
     [NotifyPropertyChangedFor(nameof(UsesSoundCard))]
     [NotifyPropertyChangedFor(nameof(UsesAxudp))]
+    [NotifyPropertyChangedFor(nameof(UsesVara))]
     private PortKind _kind = PortKind.Serial;
 
     public bool UsesSerial => Kind == PortKind.Serial;
@@ -465,6 +485,9 @@ public sealed partial class PortEditRow : ObservableObject
     public bool UsesNeither => Kind == PortKind.Internal;
     public bool UsesSoundCard => Kind == PortKind.SoundCard;
     public bool UsesAxudp => Kind == PortKind.Axudp;
+
+    /// <summary>A point-to-point HF channel through Mercury or Data2G.</summary>
+    public bool UsesVara => Kind == PortKind.VARA;
     public bool UsesGpioPtt => PttMethod == "GPIO";
     public bool UsesSerialPtt => PttMethod is "RTS" or "DTR";
 
@@ -513,13 +536,15 @@ public sealed partial class PortEditRow : ObservableObject
 
     public static PortEditRow From(PortConfig config)
     {
-        var kind = config.Type.Equals("INTERNAL", StringComparison.OrdinalIgnoreCase)
-            ? PortKind.Internal
-            : config.Type.Equals("SOUNDCARD", StringComparison.OrdinalIgnoreCase)
-                ? PortKind.SoundCard
-                : PortTypes.IsUdpLink(config.Type)
-                    ? PortKind.Axudp
-                    : config.TcpPort is > 0 ? PortKind.Tcp : PortKind.Serial;
+        var kind = config.Type.Equals("VARA", StringComparison.OrdinalIgnoreCase)
+            ? PortKind.VARA
+            : config.Type.Equals("INTERNAL", StringComparison.OrdinalIgnoreCase)
+                ? PortKind.Internal
+                : config.Type.Equals("SOUNDCARD", StringComparison.OrdinalIgnoreCase)
+                    ? PortKind.SoundCard
+                    : PortTypes.IsUdpLink(config.Type)
+                        ? PortKind.Axudp
+                        : config.TcpPort is > 0 ? PortKind.Tcp : PortKind.Serial;
 
         return new PortEditRow
         {
@@ -556,6 +581,9 @@ public sealed partial class PortEditRow : ObservableObject
             PttPort = config.PttPort ?? "",
             Fx25Tx = config.Fx25Tx,
             Il2pTx = config.Il2pTx,
+            VaraProgram = config.VaraProgram,
+            VaraDataPort = config.VaraDataPort ?? 8311,
+            VaraRole = config.VaraRole == "ACTIVE" ? "ACTIVE" : "STANDBY",
         };
     }
 
@@ -598,6 +626,17 @@ public sealed partial class PortEditRow : ObservableObject
                 config.Type = "AXUDP";
                 config.IpAddr = IpAddress;
                 config.UdpPort = UdpPort;
+                break;
+
+            case PortKind.VARA:
+                // The modem owns the radio: no audio device and no PTT line here.
+                config.Type = "VARA";
+                config.IpAddr = IpAddress.Trim().Length > 0 ? IpAddress.Trim() : "127.0.0.1";
+                config.TcpPort = TcpPort;
+                config.VaraDataPort = VaraDataPort;
+                config.VaraProgram = VaraProgram.Trim().ToUpperInvariant();
+                config.VaraRole = VaraRole == "ACTIVE" ? "ACTIVE" : "STANDBY";
+                config.Band = PortBand.Hf;
                 break;
 
             case PortKind.SoundCard:
@@ -647,4 +686,10 @@ public enum PortKind
 
     /// <summary>The internal loopback, for testing with no hardware.</summary>
     Internal,
+
+    /// <summary>
+    /// A point-to-point HF channel through an external VARA-style modem such
+    /// as Mercury or Data2G. The name is upper case so the list reads VARA.
+    /// </summary>
+    VARA,
 }

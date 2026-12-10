@@ -370,6 +370,45 @@
                                               HorizontalAlignment="Stretch" />
                                 </StackPanel>
 
+                                <!--  Mercury and Data2G: a point-to-point HF channel.
+                                      The modem owns the radio, so this asks only
+                                      where the VARA-style TCP pair listens.  -->
+                                <StackPanel Spacing="3" IsVisible="{Binding UsesVara}">
+                                    <TextBlock Text="Modem program" FontSize="12"
+                                               ToolTip.Tip="MERCURY or DATA2G. Any name may be typed: it is the other program, and QSPacket only connects to its TCP ports." />
+                                    <ComboBox ItemsSource="{x:Static vm:PortEditRow.VaraPrograms}"
+                                              SelectedItem="{Binding VaraProgram}"
+                                              IsEditable="True"
+                                              HorizontalAlignment="Stretch" />
+
+                                    <TextBlock Text="Modem host" FontSize="12" Margin="0,6,0,0"
+                                               ToolTip.Tip="Where the modem listens. Usually this computer." />
+                                    <TextBox Text="{Binding IpAddress}" PlaceholderText="127.0.0.1" />
+
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8" Margin="0,6,0,0">
+                                        <StackPanel Grid.Column="0" Spacing="3">
+                                            <TextBlock Text="Control port" FontSize="12"
+                                                       ToolTip.Tip="The VARA-style control socket. Mercury uses 8300 by default, Data2G 8310 when both run." />
+                                            <NumericUpDown Value="{Binding TcpPort}" Minimum="1" Maximum="65535" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="3">
+                                            <TextBlock Text="Data port" FontSize="12"
+                                                       ToolTip.Tip="The data socket, one above the control port by default." />
+                                            <NumericUpDown Value="{Binding VaraDataPort}" Minimum="1" Maximum="65535" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <TextBlock Text="Role" FontSize="12" Margin="0,6,0,0"
+                                               ToolTip.Tip="ACTIVE makes outbound calls and may forward. STANDBY only listens, so incoming stations are still answered." />
+                                    <ComboBox ItemsSource="{x:Static vm:PortEditRow.VaraRoles}"
+                                              SelectedItem="{Binding VaraRole}"
+                                              HorizontalAlignment="Stretch" />
+
+                                    <TextBlock Text="One point-to-point HF link. Mercury and Data2G can both listen at once, but only the ACTIVE one places outbound calls. NET/ROM and beacons do not run on this port. The modem sets the audio, the PTT and the frequency."
+                                               Foreground="{DynamicResource MutedBrush}" FontSize="11"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+
                                 <StackPanel Spacing="3" IsVisible="{Binding UsesAxudp}">
                                     <TextBlock Text="Peer node address" FontSize="12" ToolTip.Tip="Address of the node at the other end of the AXUDP link." />
                                     <TextBox Text="{Binding IpAddress}" />
@@ -380,7 +419,7 @@
                                                TextWrapping="Wrap" />
                                 </StackPanel>
 
-                                <StackPanel Spacing="3">
+                                <StackPanel Spacing="3" IsVisible="{Binding !UsesVara}">
                                     <TextBlock Text="Band" FontSize="12" ToolTip.Tip="VHF/UHF ports allow all licence classes; HF ports restrict by default. Unstated means HF." />
                                     <ComboBox ItemsSource="{x:Static vm:PortEditRow.Bands}"
                                               SelectedItem="{Binding Band}"

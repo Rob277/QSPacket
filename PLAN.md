@@ -1394,6 +1394,26 @@ way. Planned shape, for the next chunk:
 Not planned: QSPacket speaking Mercury's own modems or Data2G's bursts directly. The modem
 owns the waveform; the host speaks VARA and nothing else.
 
+**Built (10 Dec, second pass):** the route changed after the user sent a spec. Each modem is
+now a normal point-to-point port, not an HF mail bearer: `TYPE=VARA`, `VARAPROGRAM`
+(MERCURY or DATA2G), `TCPPORT` = control, `VARADATAPORT` = control + 1 (8301 for Mercury,
+8311 for Data2G), `VARAROLE` = ACTIVE or STANDBY, `BAND=HF`. A port is the channel, so a node
+connect, BBS access and forwarding target it with no `ATTACH` step. `VaraTunnelTransport`
+carries AX.25 frames over one VARA ARQ session, framed as a 2-byte length and the frame: the
+first frame for a station dials `CONNECT <node> <peer>`, an inbound `CONNECTED` starts a link,
+the transport returns to listening when the session ends, and a second connect while one is up
+is refused as busy. Both modems may be configured at once with different port pairs, so both
+listen; `VARAROLE` marks the one preferred for outbound work. A `WRONG` reply during a dial
+fails the call at once instead of waiting out the timeout.
+
+NET/ROM and beacons are excluded by type, not by the sysop remembering: the NODES broadcast
+loop, the beacon service and the beacon stagger all skip TYPE=VARA. Setup -> Ports has the
+fields, and the wizard's preset list is unchanged.
+
+Checked: build 0 errors; 22 Core VARA tests and 4 App tests pass, plus the whole gate. Tested
+against stub VARA servers only: a real Mercury or Data2G has not been run, so the wire
+format on air is unproven. The Setup fields were not viewed on screen.
+
 ### Then: chunk 34, on-air validation
 
 Do it when a radio, a serial PTT line, a second station and a CMS login exist. It uses the

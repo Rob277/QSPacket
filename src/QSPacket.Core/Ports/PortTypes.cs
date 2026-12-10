@@ -19,4 +19,12 @@ public static class PortTypes
     public static bool IsUdpLink(string type) =>
         type.Equals("AXUDP", StringComparison.OrdinalIgnoreCase) ||
         type.Equals("AXIP", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// True for a VARA channel: an HF link carried by Mercury or Data2G over
+    /// their TCP control and data sockets. It is point-to-point, so it is not
+    /// a KISS port and not a tunnel over IP.
+    /// </summary>
+    public static bool IsVara(string type) =>
+        type.Equals("VARA", StringComparison.OrdinalIgnoreCase);
 }

@@ -858,6 +858,10 @@ public sealed class NetRomService : IAsyncDisposable
         {
             if (!_ports.IsPortRunning(port.PortNum)) continue;
 
+            // A VARA channel is one station to one station: there is no other
+            // station to hear a NODES broadcast, and no place to send it.
+            if (PortTypes.IsVara(port.Type)) continue;
+
             if (port.Band == PortBand.Hf && !config.NetRomOnHfEnabled)
             {
                 // Said once per broadcast rather than once per port would be

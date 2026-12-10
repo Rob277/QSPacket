@@ -36,7 +36,8 @@ public sealed class PortManager : IAsyncDisposable
     {
         _runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
         _direWolfPath = direWolfPath ?? "";
-        _transportFactory = transportFactory ?? (cfg => CreateTransport(cfg, _direWolfPath));
+        _transportFactory = transportFactory ??
+            (cfg => CreateTransport(cfg, _direWolfPath, _runtime.Identity.NodeCall));
     }
 
     public TimeSpan RestartDelay { get; set; } = TimeSpan.FromSeconds(10);
@@ -61,7 +62,8 @@ public sealed class PortManager : IAsyncDisposable
     /// honest test of a serial path or a soundcard modem.
     /// </para>
     /// </summary>
-    public static IPortTransport CreateTransport(PortConfig config, string? direWolfPath)
+    public static IPortTransport CreateTransport(
+        PortConfig config, string? direWolfPath, string nodeCall = "")
     {
         var parameters = new ModemParameters
         {
@@ -128,6 +130,33 @@ public sealed class PortManager : IAsyncDisposable
             }
 
             return new AxudpTransport(peerHost, peerPort, config.UdpPort);
+        }
+
+        if (config.Type.Equals("VARA", StringComparison.OrdinalIgnoreCase))
+        {
+            // One point-to-point HF channel on a VARA-compatible modem. The
+            // control socket is TCPPORT and the data socket VARADATAPORT; its
+            // 8100 broadcast KISS port is deliberately not used here.
+            if (config.TcpPort is not > 0)
+                throw new InvalidOperationException(
+                    $"Port {config.PortNum} ({config.Id}) is TYPE=VARA but has no TCPPORT. " +
+                    "Set it to the modem's control port: 8300 for Mercury, 8310 for Data2G.");
+
+            if (config.VaraDataPort is not > 0)
+                throw new InvalidOperationException(
+                    $"Port {config.PortNum} ({config.Id}) is TYPE=VARA but has no VARADATAPORT. " +
+                    "It is the control port plus one: 8301 or 8311.");
+
+            if (nodeCall.Trim().Length == 0)
+                throw new InvalidOperationException(
+                    $"Port {config.PortNum} ({config.Id}) is TYPE=VARA but the node has no callsign, " +
+                    "which the modem needs as MYCALL.");
+
+            string modemHost = config.IpAddr.Length > 0 ? config.IpAddr : "127.0.0.1";
+
+            return new VaraTunnelTransport(
+                modemHost, config.TcpPort.Value, config.VaraDataPort.Value,
+                config.VaraProgram, nodeCall, parameters);
         }
 
         if (config.TcpPort is > 0)

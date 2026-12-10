@@ -48,6 +48,38 @@ public sealed partial class ConfigParser
             // the device, PTT or FX.25 the sysop had set.
             ["AUDIODEVICE"] = (p, v, _) => p.AudioDevice = v,
             ["MODEMSPEED"] = (p, v, line) => SetInt(v, line, n => p.ModemSpeed = n, p, "MODEMSPEED"),
+            // VARA channels: a point-to-point HF link run by Mercury or Data2G.
+            // A typo here starts the wrong modem, or none, so it is an error.
+            ["VARAPROGRAM"] = (p, v, line) =>
+            {
+                string program = v.Trim().ToUpperInvariant();
+
+                if (program is "MERCURY" or "DATA2G") p.VaraProgram = program;
+                else
+                    p.Diagnostics.Add(new ConfigDiagnostic(
+                        DiagnosticSeverity.Error,
+                        $"Invalid VARAPROGRAM: {v}. Use MERCURY or DATA2G.", line, v));
+            },
+            ["VARADATAPORT"] = (p, v, line) =>
+            {
+                if (int.TryParse(v, out int port) && port is > 0 and <= 65535)
+                    p.VaraDataPort = port;
+                else
+                    p.Diagnostics.Add(new ConfigDiagnostic(
+                        DiagnosticSeverity.Error,
+                        $"Invalid VARADATAPORT: {v}. Use the modem's data socket, usually " +
+                        "one above its control socket.", line, v));
+            },
+            ["VARAROLE"] = (p, v, line) =>
+            {
+                string role = v.Trim().ToUpperInvariant();
+
+                if (role is "ACTIVE" or "STANDBY") p.VaraRole = role;
+                else
+                    p.Diagnostics.Add(new ConfigDiagnostic(
+                        DiagnosticSeverity.Error,
+                        $"Invalid VARAROLE: {v}. Use ACTIVE or STANDBY.", line, v));
+            },
             ["PTTMETHOD"] = (p, v, _) => p.PttMethod = v.ToUpperInvariant(),
             ["PTTGPIO"] = (p, v, line) => SetInt(v, line, n => p.PttGpioPin = n, p, "PTTGPIO"),
             ["PTTPORT"] = (p, v, _) => p.PttPort = v,

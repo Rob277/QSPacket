@@ -51,7 +51,8 @@ public sealed class BeaconService : IAsyncDisposable
 
         var config = _config();
         var enabledPorts = config.Ports
-            .Where(p => p.BeaconEnabled && p.BeaconIntervalMinutes > 0 && p.BeaconText.Length > 0)
+            .Where(p => p.BeaconEnabled && p.BeaconIntervalMinutes > 0 &&
+                        p.BeaconText.Length > 0 && !PortTypes.IsVara(p.Type))
             .ToList();
 
         if (enabledPorts.Count == 0) return;

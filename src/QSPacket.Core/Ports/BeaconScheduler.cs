@@ -31,7 +31,7 @@ public static class BeaconScheduler
         // Group enabled-beacon ports by their radio group. An empty group means
         // "own radio": never staggered against anything.
         var groups = ports
-            .Where(p => p.BeaconEnabled && p.BeaconIntervalMinutes > 0)
+            .Where(p => p.BeaconEnabled && p.BeaconIntervalMinutes > 0 && !PortTypes.IsVara(p.Type))
             .GroupBy(p => p.BeaconRadioGroup, StringComparer.Ordinal);
 
         foreach (var group in groups)

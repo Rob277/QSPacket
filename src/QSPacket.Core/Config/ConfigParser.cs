@@ -682,6 +682,11 @@ public sealed partial class ConfigParser
         if (port.FullDuplex.HasValue) sb.Append($"FULLDUP={Bool(port.FullDuplex.Value)}").Append(nl);
         if (port.Fx25Tx > 0) sb.Append($"FX25TX={port.Fx25Tx}").Append(nl);
         if (port.Il2pTx > 0) sb.Append($"IL2PTX={port.Il2pTx}").Append(nl);
+        if (port.VaraProgram.Length > 0) sb.Append($"VARAPROGRAM={port.VaraProgram}").Append(nl);
+        if (port.VaraDataPort is { } varaData) sb.Append($"VARADATAPORT={varaData}").Append(nl);
+        // STANDBY is the default, so only a chosen ACTIVE role gets a line.
+        if (port.VaraRole.Equals("ACTIVE", StringComparison.OrdinalIgnoreCase))
+            sb.Append("VARAROLE=ACTIVE").Append(nl);
         if (port.AudioDevice.Length > 0) sb.Append($"AUDIODEVICE={port.AudioDevice}").Append(nl);
         if (port.ModemSpeed != 1200) sb.Append($"MODEMSPEED={port.ModemSpeed}").Append(nl);
         if (port.PttMethod.Length > 0) sb.Append($"PTTMETHOD={port.PttMethod}").Append(nl);
@@ -1038,7 +1043,8 @@ public sealed partial class ConfigParser
     [
         "TCPPORT", "SPEED", "QUALITY", "MAXFRAME", "TXDELAY", "SLOTTIME", "PERSIST",
         "TXTAIL", "FULLDUP", "FX25TX", "IL2PTX", "AUDIODEVICE", "MODEMSPEED", "PTTMETHOD",
-        "PTTGPIO", "PTTPORT", "BAND", "ALLOWRESTRICTEDCLASSES", "ALLOWCALLS",
+        "PTTGPIO", "PTTPORT", "VARAPROGRAM", "VARADATAPORT", "VARAROLE",
+        "BAND", "ALLOWRESTRICTEDCLASSES", "ALLOWCALLS",
         "DENYCALLS", "BEACON", "BEACONTEXT", "BEACONINTERVAL", "BEACONRADIO",
     ];
 
@@ -1109,6 +1115,10 @@ public sealed partial class ConfigParser
         "AUDIODEVICE" => p.AudioDevice.Length > 0 ? p.AudioDevice : null,
         "MODEMSPEED" => p.ModemSpeed != 1200 ? p.ModemSpeed.ToString(CultureInfo.InvariantCulture) : null,
         "PTTMETHOD" => p.PttMethod.Length > 0 ? p.PttMethod : null,
+        "VARAPROGRAM" => p.VaraProgram.Length > 0 ? p.VaraProgram : null,
+        "VARADATAPORT" => p.VaraDataPort?.ToString(CultureInfo.InvariantCulture),
+        "VARAROLE" => p.VaraRole.Equals("ACTIVE", StringComparison.OrdinalIgnoreCase)
+            ? "ACTIVE" : null,
         "PTTGPIO" => p.PttGpioPin != 0 ? p.PttGpioPin.ToString(CultureInfo.InvariantCulture) : null,
         "PTTPORT" => p.PttPort.Length > 0 ? p.PttPort : null,
         "BAND" => p.Band.ToString(),
@@ -1630,6 +1640,80 @@ public sealed partial class ConfigParser
                 DiagnosticSeverity.Error,
                 $"Port {port.PortNum} ({port.Id}) has MODEMSPEED={port.ModemSpeed}, but only " +
                 "300 (HF packet), 1200 (AFSK) or 9600 (FSK/G3RUH) are supported.",
+                0, null));
+        }
+
+        // A VARA channel is two TCP sockets and a named modem program. Without
+        // all three it cannot open, and the reason belongs beside the port.
+        foreach (var port in config.Ports.Where(p => Ports.PortTypes.IsVara(p.Type)))
+        {
+            if (port.VaraProgram.Length == 0)
+            {
+                port.Diagnostics.Add(new ConfigDiagnostic(
+                    DiagnosticSeverity.Error,
+                    $"Port {port.PortNum} ({port.Id}) is TYPE=VARA but has no VARAPROGRAM. " +
+                    "Name the modem it runs, MERCURY or DATA2G.",
+                    0, null));
+            }
+
+            if (port.TcpPort is not > 0)
+            {
+                port.Diagnostics.Add(new ConfigDiagnostic(
+                    DiagnosticSeverity.Error,
+                    $"Port {port.PortNum} ({port.Id}) is TYPE=VARA but has no TCPPORT. That is " +
+                    "the modem's control socket: 8300 for Mercury, 8310 for Data2G on a station " +
+                    "that runs both.",
+                    0, null));
+            }
+
+            if (port.VaraDataPort is not > 0)
+            {
+                port.Diagnostics.Add(new ConfigDiagnostic(
+                    DiagnosticSeverity.Error,
+                    $"Port {port.PortNum} ({port.Id}) is TYPE=VARA but has no VARADATAPORT. A " +
+                    "VARA modem serves commands and session data on two sockets, usually " +
+                    "consecutive: 8300 and 8301, or 8310 and 8311.",
+                    0, null));
+            }
+            else if (port.VaraDataPort == port.TcpPort)
+            {
+                port.Diagnostics.Add(new ConfigDiagnostic(
+                    DiagnosticSeverity.Error,
+                    $"Port {port.PortNum} ({port.Id}) uses TCPPORT={port.TcpPort} for both the " +
+                    "control and the data socket. They must differ.",
+                    0, null));
+            }
+        }
+
+        // Two preferred modems would fight for the transmitter, so only one
+        // channel may be ACTIVE. The others keep listening either way.
+        var activeVara = config.Ports
+            .Where(p => Ports.PortTypes.IsVara(p.Type) &&
+                        p.VaraRole.Equals("ACTIVE", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(p => p.PortNum)
+            .ToList();
+
+        if (activeVara.Count > 1)
+        {
+            config.Diagnostics.Add(new ConfigDiagnostic(
+                DiagnosticSeverity.Warning,
+                $"VARA ports {string.Join(" and ", activeVara.Select(p => p.PortNum))} are both " +
+                "VARAROLE=ACTIVE. Only one channel can be preferred for outbound calls; " +
+                "set the other to STANDBY."));
+        }
+
+        // These channels are point-to-point by design. A NET/ROM quality or a
+        // beacon on one would put routing broadcasts or a timed transmission on
+        // somebody's keyboard channel.
+        foreach (var port in config.Ports.Where(p => Ports.PortTypes.IsVara(p.Type) &&
+                                                     (p.Quality.HasValue || p.BeaconEnabled ||
+                                                      p.BeaconIntervalMinutes > 0)))
+        {
+            config.Diagnostics.Add(new ConfigDiagnostic(
+                DiagnosticSeverity.Warning,
+                $"Port {port.PortNum} ({port.Id}) looks like a NET/ROM or beacon port, but a " +
+                "VARA channel is point-to-point: NET/ROM routing and beacons do not run on " +
+                "Mercury or Data2G channels.",
                 0, null));
         }
 
