@@ -202,10 +202,10 @@
                 BorderThickness="0,0,0,1"
                 Padding="12,7">
             <Grid ColumnDefinitions="*,Auto,Auto">
-                <TextBlock Grid.Column="0"
+                <TextBlock Classes="body" Grid.Column="0"
                            Text="{Binding NoteText}"
                            TextWrapping="Wrap"
-                           FontSize="12"
+                          
                            VerticalAlignment="Center" />
                 <Button Grid.Column="1" Content="Show warnings"
                         Command="{Binding State.ShowConfigWarningsCommand}"
@@ -230,10 +230,10 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <TextBlock Grid.Column="0"
+                <TextBlock Classes="body" Grid.Column="0"
                            Text="{Binding StatusBar.StatusLine}"
                            Foreground="{DynamicResource MutedBrush}"
-                           FontSize="11.5"
+                          
                            VerticalAlignment="Center" />
 
                 <!-- chips: the three facts a sysop checks across the room,
@@ -244,19 +244,19 @@
                                  Fill="{DynamicResource WarnBrush}"
                                  IsVisible="{Binding StatusBar.PortsChipWarning}"
                                  VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding StatusBar.PortsChip}"
+                        <TextBlock Classes="body" Text="{Binding StatusBar.PortsChip}"
                                    Foreground="{DynamicResource MutedBrush}"
-                                   FontSize="11.5" VerticalAlignment="Center" />
+                                   VerticalAlignment="Center" />
                     </StackPanel>
-                    <TextBlock Text="{Binding StatusBar.SessionsChip}"
+                    <TextBlock Classes="body" Text="{Binding StatusBar.SessionsChip}"
                                Foreground="{DynamicResource MutedBrush}"
-                               FontSize="11.5" VerticalAlignment="Center" />
-                    <TextBlock Text="{Binding StatusBar.MailChip}"
+                               VerticalAlignment="Center" />
+                    <TextBlock Classes="body" Text="{Binding StatusBar.MailChip}"
                                Foreground="{DynamicResource MutedBrush}"
-                               FontSize="11.5" VerticalAlignment="Center" />
-                    <TextBlock Text="{Binding StatusMessage}"
+                               VerticalAlignment="Center" />
+                    <TextBlock Classes="body" Text="{Binding StatusMessage}"
                                Foreground="{DynamicResource AccentBrush}"
-                               FontSize="11.5"
+                              
                                VerticalAlignment="Center" />
                 </StackPanel>
             </Grid>
@@ -272,16 +272,16 @@
             <StackPanel Spacing="3">
             <!-- Where typing goes. The same box sends a node command and a
                  message in a session tab, so it has to say which. -->
-            <TextBlock Text="{Binding Console.TypingTarget}"
+            <TextBlock Classes="caption" Text="{Binding Console.TypingTarget}"
                        Foreground="{DynamicResource MutedBrush}"
-                       FontSize="11"
+                      
                        Margin="6,0,0,0"
                        TextTrimming="CharacterEllipsis" />
             <Grid ColumnDefinitions="Auto,*,Auto,Auto">
-                <TextBlock Grid.Column="0" Text="&gt;"
+                <TextBlock Classes="subhead" Grid.Column="0" Text="&gt;"
                            Foreground="{DynamicResource AccentBrush}"
                            FontFamily="Cascadia Mono,Consolas,monospace"
-                           FontSize="14" FontWeight="Bold"
+                           FontWeight="Bold"
                            VerticalAlignment="Center"
                            Margin="4,0,8,0" />
 
@@ -328,10 +328,9 @@
                              Margin="0,0,10,0"
                              VerticalAlignment="Center" />
 
-                <TextBlock Grid.Column="1"
+                <TextBlock Classes="body" Grid.Column="1"
                            Text="{Binding AssistantBarText}"
                            Foreground="{DynamicResource TextBrush}"
-                           FontSize="12"
                            TextTrimming="CharacterEllipsis"
                            VerticalAlignment="Center" />
 
@@ -376,26 +375,26 @@
                                     <Ellipse Width="9" Height="9"
                                              Fill="{Binding NodeLamp, Converter={StaticResource StateBrush}}"
                                              VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding StatusMessage}"
+                                    <TextBlock Classes="body" Text="{Binding StatusMessage}"
                                                Foreground="{DynamicResource TextBrush}"
-                                               FontSize="11.5" FontWeight="SemiBold"
+                                               FontWeight="SemiBold"
                                                TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                                 <TextBlock Text="{Binding State.NodeCall, FallbackValue='(not configured)'}"
                                            Foreground="{DynamicResource TextBrush}"
                                            FontSize="17" FontWeight="Bold"
                                            TextTrimming="CharacterEllipsis" />
-                                <TextBlock Text="{Binding State.NodeAlias}"
+                                <TextBlock Classes="body" Text="{Binding State.NodeAlias}"
                                            Foreground="{DynamicResource MutedBrush}"
-                                           FontSize="12" />
+                                           />
                                 <Grid ColumnDefinitions="*,Auto">
-                                    <TextBlock Text="{Binding State.Locator}"
+                                    <TextBlock Classes="caption" Text="{Binding State.Locator}"
                                                Foreground="{DynamicResource MutedBrush}"
-                                               FontSize="11" />
-                                    <TextBlock Grid.Column="1"
+                                               />
+                                    <TextBlock Classes="caption" Grid.Column="1"
                                                Text="{Binding State.Uptime, StringFormat='up {0}'}"
                                                Foreground="{DynamicResource MutedBrush}"
-                                               FontSize="11" />
+                                               />
                                 </Grid>
                             </StackPanel>
                         </Border>
@@ -419,10 +418,10 @@
                                                              StrokeThickness="1.5"
                                                              VerticalAlignment="Center"
                                                              Margin="0,0,7,0" />
-                                                    <TextBlock Grid.Column="1"
+                                                    <TextBlock Classes="body" Grid.Column="1"
                                                                Text="{Binding Id}"
                                                                Foreground="{DynamicResource TextBrush}"
-                                                               FontSize="12"
+                                                              
                                                                TextTrimming="CharacterEllipsis" />
                                                     <!-- TX lamp: amber while a frame is actually going out -->
                                                     <StackPanel Grid.Column="2" Orientation="Horizontal"
@@ -432,9 +431,9 @@
                                                                  Fill="{DynamicResource WarnBrush}"
                                                                  VerticalAlignment="Center"
                                                                  Opacity="{Binding IsTransmitting, Converter={StaticResource LampOpacity}}" />
-                                                        <TextBlock Text="{Binding FramesTx, StringFormat='TX {0}'}"
+                                                        <TextBlock Classes="caption" Text="{Binding FramesTx, StringFormat='TX {0}'}"
                                                                    Foreground="{DynamicResource MutedBrush}"
-                                                                   FontSize="10.5" />
+                                                                   />
                                                     </StackPanel>
 
                                                     <!-- RX lamp: blue while a frame is actually coming in -->
@@ -445,17 +444,17 @@
                                                                  Fill="{DynamicResource AccentBrush}"
                                                                  VerticalAlignment="Center"
                                                                  Opacity="{Binding IsReceiving, Converter={StaticResource LampOpacity}}" />
-                                                        <TextBlock Text="{Binding FramesRx, StringFormat='RX {0}'}"
+                                                        <TextBlock Classes="caption" Text="{Binding FramesRx, StringFormat='RX {0}'}"
                                                                    Foreground="{DynamicResource MutedBrush}"
-                                                                   FontSize="10.5" />
+                                                                   />
                                                     </StackPanel>
                                                 </Grid>
 
                                                 <!-- who is connected on this port, indented under it -->
-                                                <TextBlock Text="{Binding StationLine}"
+                                                <TextBlock Classes="caption" Text="{Binding StationLine}"
                                                            IsVisible="{Binding HasStations}"
                                                            Foreground="{DynamicResource AccentBrush}"
-                                                           FontSize="10.5"
+                                                          
                                                            FontFamily="Cascadia Mono,Consolas,monospace"
                                                            TextWrapping="Wrap"
                                                            Margin="15,1,0,0" />
@@ -496,14 +495,14 @@
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate x:DataType="node:PortDiagnosticLine">
                                                                 <Grid ColumnDefinitions="74,*" Margin="0,0,0,1">
-                                                                    <TextBlock Grid.Column="0"
+                                                                    <TextBlock Classes="caption" Grid.Column="0"
                                                                                Text="{Binding Label}"
                                                                                Foreground="{DynamicResource MutedBrush}"
-                                                                               FontSize="10.5" />
-                                                                    <TextBlock Grid.Column="1"
+                                                                               />
+                                                                    <TextBlock Classes="caption" Grid.Column="1"
                                                                                Text="{Binding Value}"
                                                                                Foreground="{DynamicResource TextBrush}"
-                                                                               FontSize="10.5"
+                                                                              
                                                                                TextWrapping="Wrap" />
                                                                 </Grid>
                                                             </DataTemplate>
@@ -545,19 +544,19 @@
                                                              StrokeThickness="1.5"
                                                              ToolTip.Tip="{Binding Status}"
                                                              VerticalAlignment="Center" />
-                                                    <TextBlock Grid.Column="1" Text="{Binding Alias}"
+                                                    <TextBlock Classes="body" Grid.Column="1" Text="{Binding Alias}"
                                                                Foreground="{DynamicResource TextBrush}"
-                                                               FontSize="11.5" FontWeight="SemiBold"
+                                                               FontWeight="SemiBold"
                                                                TextTrimming="CharacterEllipsis" />
                                                 </Grid>
-                                                <TextBlock Text="{Binding Callsign}"
+                                                <TextBlock Classes="caption" Text="{Binding Callsign}"
                                                            Foreground="{DynamicResource MutedBrush}"
                                                            FontFamily="Cascadia Mono,Consolas,monospace"
-                                                           FontSize="10"
+                                                          
                                                            TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Text="{Binding DetailText}"
+                                                <TextBlock Classes="caption" Text="{Binding DetailText}"
                                                            Foreground="{DynamicResource AccentBrush}"
-                                                           FontSize="10" />
+                                                           />
                                             </StackPanel>
                                         </Border>
                                     </DataTemplate>
@@ -576,29 +575,29 @@
                                              Stroke="{Binding HfLamp, Converter={StaticResource StateBrush}}"
                                              StrokeThickness="1.5"
                                              VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="1"
+                                    <TextBlock Classes="body" Grid.Column="1"
                                                Text="Winlink HF (ARDOP)"
                                                Foreground="{DynamicResource TextBrush}"
-                                               FontSize="11.5" FontWeight="SemiBold"
+                                               FontWeight="SemiBold"
                                                TextTrimming="CharacterEllipsis" />
                                 </Grid>
-                                <TextBlock Text="{Binding HfState}"
+                                <TextBlock Classes="caption" Text="{Binding HfState}"
                                            Foreground="{DynamicResource MutedBrush}"
-                                           FontSize="10.5" TextWrapping="Wrap" />
+                                           TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>
 
                         <!-- traffic footer -->
                         <Border Classes="card" Padding="9,7">
                             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-                                <TextBlock Text="Frames" FontSize="11" Foreground="{DynamicResource MutedBrush}"
+                                <TextBlock Classes="caption" Text="Frames" Foreground="{DynamicResource MutedBrush}"
                                            VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="1"
+                                <TextBlock Classes="caption" Grid.Column="1"
                                            Text="{Binding State.TotalFramesTx, StringFormat='TX {0}'}"
-                                           FontSize="11" Foreground="{DynamicResource TextBrush}" />
-                                <TextBlock Grid.Column="2"
+                                           Foreground="{DynamicResource TextBrush}" />
+                                <TextBlock Classes="caption" Grid.Column="2"
                                            Text="{Binding State.TotalFramesRx, StringFormat='RX {0}'}"
-                                           FontSize="11" Foreground="{DynamicResource TextBrush}" />
+                                           Foreground="{DynamicResource TextBrush}" />
                             </Grid>
                         </Border>
                     </StackPanel>
@@ -619,10 +618,10 @@
                             BorderThickness="0,0,0,1"
                             Padding="8,4">
                         <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto">
-                            <TextBlock Text="Console"
+                            <TextBlock Classes="body" Text="Console"
                                        VerticalAlignment="Center"
                                        Foreground="{DynamicResource MutedBrush}"
-                                       FontSize="11.5"
+                                      
                                        FontWeight="SemiBold" />
                             <Button Grid.Column="1" Content="Connect…"
                                     Command="{Binding OpenConnectCommand}"
@@ -661,10 +660,10 @@
                             BorderThickness="0,0,0,1"
                             Padding="8,4">
                         <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Grid.Column="0"
+                            <TextBlock Classes="body" Grid.Column="0"
                                        Text="{Binding Console.PauseBanner}"
                                        Foreground="{DynamicResource WarnBrush}"
-                                       FontSize="11.5"
+                                      
                                        TextWrapping="Wrap"
                                        VerticalAlignment="Center" />
                             <Button Grid.Column="1" Content="Jump to newest"
@@ -690,10 +689,10 @@
                                      PlaceholderText="Find in the console (Enter, Shift+Enter)"
                                      FontSize="12"
                                      KeyDown="OnFindBoxKeyDown" />
-                            <TextBlock Grid.Column="1"
+                            <TextBlock Classes="body" Grid.Column="1"
                                        Text="{Binding Console.FindStatus}"
                                        Foreground="{DynamicResource MutedBrush}"
-                                       FontSize="11.5"
+                                      
                                        MinWidth="64"
                                        VerticalAlignment="Center" />
                             <Button Grid.Column="2" Content="Previous"
@@ -732,9 +731,9 @@
                                         Command="{Binding Console.CloseHistorySearchCommand}"
                                         Classes="tab" />
                             </Grid>
-                            <TextBlock Text="{Binding Console.HistoryEmptyText}"
+                            <TextBlock Classes="body" Text="{Binding Console.HistoryEmptyText}"
                                        IsVisible="{Binding !Console.HasHistoryResults}"
-                                       FontSize="11.5" TextWrapping="Wrap"
+                                       TextWrapping="Wrap"
                                        Foreground="{DynamicResource MutedBrush}" />
                             <ListBox ItemsSource="{Binding Console.HistoryResults}"
                                      SelectedItem="{Binding Console.SelectedHistoryEntry}"
@@ -769,19 +768,19 @@
                                         IsEnabled="{Binding Yapp.IsActive}"
                                         Classes="tab"
                                         ToolTip.Tip="Stop the transfer and tell the far end" />
-                                <TextBlock Grid.Column="4"
+                                <TextBlock Classes="caption" Grid.Column="4"
                                            Text="{Binding Yapp.Status}"
                                            Foreground="{DynamicResource MutedBrush}"
-                                           FontSize="11"
+                                          
                                            VerticalAlignment="Center"
                                            TextTrimming="CharacterEllipsis" />
                             </Grid>
                             <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding Yapp.IsActive}">
                                 <ProgressBar Value="{Binding Yapp.Progress}" Maximum="100" Height="6" />
-                                <TextBlock Grid.Column="1"
+                                <TextBlock Classes="caption" Grid.Column="1"
                                            Text="{Binding Yapp.ProgressText}"
                                            Margin="8,0,0,0"
-                                           FontSize="11"
+                                          
                                            Foreground="{DynamicResource MutedBrush}"
                                            VerticalAlignment="Center" />
                             </Grid>
@@ -796,19 +795,19 @@
                             BorderThickness="0,0,0,1"
                             Padding="8,5">
                         <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto" ColumnSpacing="6">
-                            <TextBlock Grid.Column="0" Text="Connect to"
+                            <TextBlock Classes="body" Grid.Column="0" Text="Connect to"
                                        VerticalAlignment="Center"
                                        Foreground="{DynamicResource MutedBrush}"
-                                       FontSize="11.5" />
+                                       />
                             <TextBox Grid.Column="1" Width="120"
                                      AutomationProperties.Name="Callsign to connect to"
                                      Text="{Binding ConnectCall}"
                                      PlaceholderText="W1ABC-7"
                                      FontSize="12" />
-                            <TextBlock Grid.Column="2" Text="on"
+                            <TextBlock Classes="body" Grid.Column="2" Text="on"
                                        VerticalAlignment="Center"
                                        Foreground="{DynamicResource MutedBrush}"
-                                       FontSize="11.5" />
+                                       />
                             <ComboBox Grid.Column="3"
                                       ItemsSource="{Binding ConnectPorts}"
                                       SelectedItem="{Binding ConnectPort}"
@@ -902,8 +901,8 @@
                             BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="0,0,0,1"
                             Padding="8,4">
-                        <TextBlock Text="{Binding SelectedTerminal.SessionHeader}"
-                                   FontSize="11"
+                        <TextBlock Classes="caption" Text="{Binding SelectedTerminal.SessionHeader}"
+                                  
                                    TextWrapping="Wrap"
                                    Foreground="{DynamicResource MutedBrush}" />
                     </Border>
@@ -957,9 +956,9 @@
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="sessions:SessionLine">
-                                        <TextBlock Text="{Binding Text}"
+                                        <TextBlock Classes="caption" Text="{Binding Text}"
                                                    Foreground="{DynamicResource TextBrush}"
-                                                   FontSize="11"
+                                                  
                                                    Margin="0,0,14,0" />
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -1053,8 +1052,8 @@
                                 Command="{Binding State.SelectTableCommand}" CommandParameter="6"
                                 ToolTip.Tip="Live trace of every frame on every port">
                             <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock Grid.Column="0" Text="Traffic monitor"
-                                           FontSize="11.5" Foreground="{DynamicResource TextBrush}"
+                                <TextBlock Classes="body" Grid.Column="0" Text="Traffic monitor"
+                                           Foreground="{DynamicResource TextBrush}"
                                            VerticalAlignment="Center" />
                                 <TextBlock Grid.Column="1" Classes="statNote"
                                            VerticalAlignment="Center"
@@ -1071,17 +1070,17 @@
                                 Command="{Binding State.SelectTableCommand}" CommandParameter="7"
                                 AutomationProperties.Name="Show the dashboard"
                                 ToolTip.Tip="Ports, stations, mail, traffic and faults in one place">
-                            <TextBlock Text="Dashboard"
-                                       FontSize="11.5" Foreground="{DynamicResource TextBrush}"
+                            <TextBlock Classes="body" Text="Dashboard"
+                                       Foreground="{DynamicResource TextBrush}"
                                        VerticalAlignment="Center" />
                         </Button>
                         <!-- One sentence for a quiet node, in place of a note
                              on every tile. -->
-                        <TextBlock Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="3"
+                        <TextBlock Classes="caption" Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="3"
                                    IsVisible="{Binding State.IsNodeIdle}"
                                    Text="{Binding State.NodeIdleText}"
                                    Foreground="{DynamicResource MutedBrush}"
-                                   FontSize="11" Margin="3,0,0,0" />
+                                   Margin="3,0,0,0" />
                     </Grid>
 
                     <!--  One toolbar above whichever table is open. The tables hold
@@ -1105,17 +1104,17 @@
                                              ToolTip.Tip="Narrow the rows to those that match" />
                                     <Button Grid.Column="1" Content="Clear" FontSize="11" MinWidth="58"
                                             Command="{Binding State.ClearTableSearchCommand}" />
-                                    <TextBlock Grid.Column="2"
+                                    <TextBlock Classes="caption" Grid.Column="2"
                                                Text="{Binding State.VisibleTable.CountText}"
                                                Foreground="{DynamicResource MutedBrush}"
-                                               FontSize="11" VerticalAlignment="Center"
+                                               VerticalAlignment="Center"
                                                MinWidth="54" TextAlignment="Right" />
                                 </Grid>
 
                                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
-                                    <TextBlock Grid.Column="0" Text="Sort"
+                                    <TextBlock Classes="caption" Grid.Column="0" Text="Sort"
                                                Foreground="{DynamicResource MutedBrush}"
-                                               FontSize="11" VerticalAlignment="Center" />
+                                               VerticalAlignment="Center" />
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
                                         <ComboBox ItemsSource="{Binding State.VisibleTable.SortOptions}"
                                                   SelectedItem="{Binding State.VisibleTable.SortColumn, Mode=TwoWay}"
@@ -1127,9 +1126,9 @@
                                                   FontSize="11" VerticalAlignment="Center"
                                                   ToolTip.Tip="Reverse the order, or click the heading again" />
                                     </StackPanel>
-                                    <TextBlock Grid.Column="2" Text="{Binding State.TableNotice}"
+                                    <TextBlock Classes="caption" Grid.Column="2" Text="{Binding State.TableNotice}"
                                                Foreground="{DynamicResource MutedBrush}"
-                                               FontSize="10.5" VerticalAlignment="Center"
+                                               VerticalAlignment="Center"
                                                TextTrimming="CharacterEllipsis" MaxWidth="220" />
                                 </Grid>
 
@@ -1172,9 +1171,9 @@
                             <StackPanel Spacing="6" DataContext="{Binding State.StationPanel}">
                                 <Grid ColumnDefinitions="*,Auto">
                                     <StackPanel Grid.Column="0" Spacing="1">
-                                        <TextBlock Text="{Binding Call}" FontSize="14" FontWeight="SemiBold"
+                                        <TextBlock Classes="subhead" Text="{Binding Call}" FontWeight="SemiBold"
                                                    Foreground="{DynamicResource TextBrush}" />
-                                        <TextBlock Text="{Binding Licence}" FontSize="11"
+                                        <TextBlock Classes="caption" Text="{Binding Licence}"
                                                    TextWrapping="Wrap"
                                                    Foreground="{DynamicResource MutedBrush}" />
                                     </StackPanel>
@@ -1189,7 +1188,7 @@
                                         <ItemsControl ItemsSource="{Binding Heard}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
-                                                    <TextBlock Text="{Binding}" FontSize="11" TextWrapping="Wrap"
+                                                    <TextBlock Classes="caption" Text="{Binding}" TextWrapping="Wrap"
                                                                Foreground="{DynamicResource TextBrush}" />
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
@@ -1201,7 +1200,7 @@
                                         <ItemsControl ItemsSource="{Binding Routes}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
-                                                    <TextBlock Text="{Binding}" FontSize="11" TextWrapping="Wrap"
+                                                    <TextBlock Classes="caption" Text="{Binding}" TextWrapping="Wrap"
                                                                Foreground="{DynamicResource TextBrush}" />
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
@@ -1213,7 +1212,7 @@
                                         <ItemsControl ItemsSource="{Binding Mail}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
-                                                    <TextBlock Text="{Binding}" FontSize="11"
+                                                    <TextBlock Classes="caption" Text="{Binding}"
                                                                TextWrapping="Wrap"
                                                                Foreground="{DynamicResource TextBrush}" />
                                                 </DataTemplate>
@@ -1325,19 +1324,19 @@
                                                 BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
                                             <StackPanel Spacing="2">
                                                 <Grid ColumnDefinitions="Auto,Auto,*">
-                                                    <TextBlock Grid.Column="0"
+                                                    <TextBlock Classes="caption" Grid.Column="0"
                                                                Text="{Binding Severity}"
                                                                Foreground="{Binding Severity, Converter={StaticResource SeverityBrush}}"
-                                                               FontSize="10.5" FontWeight="SemiBold" />
-                                                    <TextBlock Grid.Column="1"
+                                                               FontWeight="SemiBold" />
+                                                    <TextBlock Classes="caption" Grid.Column="1"
                                                                Text="{Binding Where}"
                                                                Foreground="{DynamicResource MutedBrush}"
-                                                               FontSize="10.5" Margin="8,0" />
+                                                               Margin="8,0" />
                                                 </Grid>
-                                                <TextBlock Text="{Binding Message}"
+                                                <TextBlock Classes="body" Text="{Binding Message}"
                                                            TextWrapping="Wrap"
                                                            Foreground="{DynamicResource TextBrush}"
-                                                           FontSize="12" />
+                                                           />
                                             </StackPanel>
                                         </Border>
                                     </DataTemplate>
@@ -1359,21 +1358,21 @@
                                                 BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
                                             <StackPanel Spacing="2">
                                                 <Grid ColumnDefinitions="Auto,Auto,*">
-                                                    <TextBlock Grid.Column="0"
+                                                    <TextBlock Classes="caption" Grid.Column="0"
                                                                Text="{Binding Time}"
                                                                Foreground="{DynamicResource MutedBrush}"
-                                                               FontSize="10.5"
+                                                              
                                                                FontFamily="Cascadia Mono,Consolas,monospace" />
-                                                    <TextBlock Grid.Column="1"
+                                                    <TextBlock Classes="caption" Grid.Column="1"
                                                                Text="{Binding Severity}"
                                                                Margin="8,0,0,0"
                                                                Foreground="{Binding Severity, Converter={StaticResource SeverityBrush}}"
-                                                               FontSize="10.5" FontWeight="SemiBold" />
+                                                               FontWeight="SemiBold" />
                                                 </Grid>
-                                                <TextBlock Text="{Binding Message}"
+                                                <TextBlock Classes="body" Text="{Binding Message}"
                                                            TextWrapping="Wrap"
                                                            Foreground="{DynamicResource TextBrush}"
-                                                           FontSize="12" />
+                                                           />
                                             </StackPanel>
                                         </Border>
                                     </DataTemplate>
@@ -1404,11 +1403,11 @@
                                             Margin="6,0,0,0" MinWidth="82" FontSize="11"
                                             ToolTip.Tip="Write the rows on screen as a pcap file for Wireshark" />
                                     <StackPanel Grid.Column="4" Margin="8,0,0,0" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding Monitor.StateText}"
-                                                   FontSize="10.5"
+                                        <TextBlock Classes="caption" Text="{Binding Monitor.StateText}"
+                                                  
                                                    Foreground="{DynamicResource MutedBrush}" />
-                                        <TextBlock Text="{Binding Monitor.Legend}"
-                                                   FontSize="9.5"
+                                        <TextBlock Classes="caption" Text="{Binding Monitor.Legend}"
+                                                  
                                                    Foreground="{DynamicResource GhostBrush}" />
                                     </StackPanel>
                                 </Grid>
@@ -1416,12 +1415,12 @@
                                 <!-- Filters: port by number or id, either address,
                                      and one frame type. All blank means everything. -->
                                 <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="Port" FontSize="10.5" VerticalAlignment="Center"
+                                    <TextBlock Classes="caption" Text="Port" VerticalAlignment="Center"
                                                Foreground="{DynamicResource MutedBrush}" />
                                     <TextBox Text="{Binding Monitor.PortFilter}" Width="46" Margin="4,0,0,0"
                                              FontSize="11" Padding="4,2"
                                              ToolTip.Tip="Port number, or part of a port id. Blank shows every port." />
-                                    <TextBlock Text="Call" FontSize="10.5" VerticalAlignment="Center" Margin="8,0,0,0"
+                                    <TextBlock Classes="caption" Text="Call" VerticalAlignment="Center" Margin="8,0,0,0"
                                                Foreground="{DynamicResource MutedBrush}" />
                                     <TextBox Text="{Binding Monitor.CallFilter}" Width="82" Margin="4,0,0,0"
                                              FontSize="11" Padding="4,2"
@@ -1434,7 +1433,7 @@
                                               SelectedItem="{Binding Monitor.FrameTypeFilter, Mode=TwoWay}"
                                               Width="82" Margin="6,0,0,0" FontSize="11"
                                               ToolTip.Tip="Show one frame type, or all of them" />
-                                    <TextBlock Text="PID" FontSize="10.5" VerticalAlignment="Center" Margin="8,0,0,0"
+                                    <TextBlock Classes="caption" Text="PID" VerticalAlignment="Center" Margin="8,0,0,0"
                                                Foreground="{DynamicResource MutedBrush}" />
                                     <TextBox Text="{Binding Monitor.PidFilter}" Width="52" Margin="4,0,0,0"
                                              FontSize="11" Padding="4,2"
@@ -1446,13 +1445,13 @@
                                     <Button Content="All" Command="{Binding Monitor.ClearFiltersCommand}"
                                             Margin="6,0,0,0" MinWidth="40" FontSize="11"
                                             ToolTip.Tip="Remove every filter" />
-                                    <TextBlock Text="{Binding Monitor.CountsText}"
-                                               Margin="8,0,0,0" FontSize="10" VerticalAlignment="Center"
+                                    <TextBlock Classes="caption" Text="{Binding Monitor.CountsText}"
+                                               Margin="8,0,0,0" VerticalAlignment="Center"
                                                Foreground="{DynamicResource GhostBrush}" />
                                 </WrapPanel>
 
-                                <TextBlock Text="{Binding Monitor.Notice}"
-                                           FontSize="10" TextWrapping="Wrap"
+                                <TextBlock Classes="caption" Text="{Binding Monitor.Notice}"
+                                           TextWrapping="Wrap"
                                            Foreground="{DynamicResource MutedBrush}" />
                             </StackPanel>
 
@@ -1479,9 +1478,9 @@
                                         <SelectableTextBlock Text="{Binding Monitor.DetailSequence}"
                                                              FontSize="11"
                                                              Foreground="{DynamicResource MutedBrush}" />
-                                        <TextBlock Text="{Binding Monitor.DetailProblem}"
+                                        <TextBlock Classes="caption" Text="{Binding Monitor.DetailProblem}"
                                                    IsVisible="{Binding Monitor.HasProblem}"
-                                                   FontSize="11"
+                                                  
                                                    Foreground="{DynamicResource WarnBrush}"
                                                    TextWrapping="Wrap" />
                                     </StackPanel>
@@ -1501,11 +1500,11 @@
                             </Border>
 
                             <Grid>
-                                <TextBlock IsVisible="{Binding !Monitor.HasLines}"
+                                <TextBlock Classes="body" IsVisible="{Binding !Monitor.HasLines}"
                                            Text="{Binding Monitor.EmptyState}"
                                            Margin="10"
                                            TextWrapping="Wrap"
-                                           FontSize="11.5"
+                                          
                                            Foreground="{DynamicResource GhostBrush}" />
 
                                 <ListBox x:Name="MonitorOutput"
@@ -1545,8 +1544,8 @@
                                 <WrapPanel Orientation="Horizontal">
                                     <Border Classes="card" Padding="8,5" Margin="0,0,5,5" Width="118">
                                         <StackPanel Spacing="1">
-                                            <TextBlock Text="{Binding Dashboard.PortsText}"
-                                                       FontSize="12.5" FontWeight="SemiBold"
+                                            <TextBlock Classes="body" Text="{Binding Dashboard.PortsText}"
+                                                       FontWeight="SemiBold"
                                                        Foreground="{DynamicResource TextBrush}"
                                                        TextTrimming="CharacterEllipsis" />
                                             <TextBlock Classes="statLabel" Text="Ports" />
@@ -1554,8 +1553,8 @@
                                     </Border>
                                     <Border Classes="card" Padding="8,5" Margin="0,0,5,5" Width="118">
                                         <StackPanel Spacing="1">
-                                            <TextBlock Text="{Binding Dashboard.SessionsText}"
-                                                       FontSize="12.5" FontWeight="SemiBold"
+                                            <TextBlock Classes="body" Text="{Binding Dashboard.SessionsText}"
+                                                       FontWeight="SemiBold"
                                                        Foreground="{DynamicResource TextBrush}"
                                                        TextTrimming="CharacterEllipsis" />
                                             <TextBlock Classes="statLabel" Text="Stations" />
@@ -1563,8 +1562,8 @@
                                     </Border>
                                     <Border Classes="card" Padding="8,5" Margin="0,0,5,5" Width="118">
                                         <StackPanel Spacing="1">
-                                            <TextBlock Text="{Binding Dashboard.NodesText}"
-                                                       FontSize="12.5" FontWeight="SemiBold"
+                                            <TextBlock Classes="body" Text="{Binding Dashboard.NodesText}"
+                                                       FontWeight="SemiBold"
                                                        Foreground="{DynamicResource TextBrush}"
                                                        TextTrimming="CharacterEllipsis" />
                                             <TextBlock Classes="statLabel" Text="Nodes" />
@@ -1572,8 +1571,8 @@
                                     </Border>
                                     <Border Classes="card" Padding="8,5" Margin="0,0,5,5" Width="118">
                                         <StackPanel Spacing="1">
-                                            <TextBlock Text="{Binding Dashboard.RoutesText}"
-                                                       FontSize="12.5" FontWeight="SemiBold"
+                                            <TextBlock Classes="body" Text="{Binding Dashboard.RoutesText}"
+                                                       FontWeight="SemiBold"
                                                        Foreground="{DynamicResource TextBrush}"
                                                        TextTrimming="CharacterEllipsis" />
                                             <TextBlock Classes="statLabel" Text="Routes" />
@@ -1581,8 +1580,8 @@
                                     </Border>
                                     <Border Classes="card" Padding="8,5" Margin="0,0,5,5" Width="118">
                                         <StackPanel Spacing="1">
-                                            <TextBlock Text="{Binding Dashboard.MailText}"
-                                                       FontSize="12.5" FontWeight="SemiBold"
+                                            <TextBlock Classes="body" Text="{Binding Dashboard.MailText}"
+                                                       FontWeight="SemiBold"
                                                        Foreground="{DynamicResource TextBrush}"
                                                        TextTrimming="CharacterEllipsis" />
                                             <TextBlock Classes="statLabel" Text="Mail" />
@@ -1590,8 +1589,8 @@
                                     </Border>
                                     <Border Classes="card" Padding="8,5" Margin="0,0,5,5" Width="150">
                                         <StackPanel Spacing="1">
-                                            <TextBlock Text="{Binding Dashboard.TrafficText}"
-                                                       FontSize="12.5" FontWeight="SemiBold"
+                                            <TextBlock Classes="body" Text="{Binding Dashboard.TrafficText}"
+                                                       FontWeight="SemiBold"
                                                        Foreground="{DynamicResource TextBrush}"
                                                        TextTrimming="CharacterEllipsis" />
                                             <TextBlock Classes="statLabel" Text="Traffic, last minute" />
@@ -1599,8 +1598,8 @@
                                     </Border>
                                     <Border Classes="card" Padding="8,5" Margin="0,0,5,5" Width="118">
                                         <StackPanel Spacing="1">
-                                            <TextBlock Text="{Binding Dashboard.RmsText}"
-                                                       FontSize="12.5" FontWeight="SemiBold"
+                                            <TextBlock Classes="body" Text="{Binding Dashboard.RmsText}"
+                                                       FontWeight="SemiBold"
                                                        Foreground="{DynamicResource TextBrush}"
                                                        TextTrimming="CharacterEllipsis" />
                                             <TextBlock Classes="statLabel" Text="Winlink" />
@@ -1608,8 +1607,8 @@
                                     </Border>
                                     <Border Classes="card" Padding="8,5" Margin="0,0,5,5" Width="130">
                                         <StackPanel Spacing="1">
-                                            <TextBlock Text="{Binding Dashboard.HfText}"
-                                                       FontSize="12.5" FontWeight="SemiBold"
+                                            <TextBlock Classes="body" Text="{Binding Dashboard.HfText}"
+                                                       FontWeight="SemiBold"
                                                        Foreground="{DynamicResource TextBrush}"
                                                        TextTrimming="CharacterEllipsis" />
                                             <TextBlock Classes="statLabel" Text="HF gateway" />
@@ -1617,8 +1616,8 @@
                                     </Border>
                                     <Border Classes="card" Padding="8,5" Margin="0,0,5,5" Width="118">
                                         <StackPanel Spacing="1">
-                                            <TextBlock Text="{Binding Dashboard.FaultsText}"
-                                                       FontSize="12.5" FontWeight="SemiBold"
+                                            <TextBlock Classes="body" Text="{Binding Dashboard.FaultsText}"
+                                                       FontWeight="SemiBold"
                                                        Foreground="{DynamicResource WarnBrush}"
                                                        TextTrimming="CharacterEllipsis" />
                                             <TextBlock Classes="statLabel" Text="Faults" />
@@ -1626,21 +1625,21 @@
                                     </Border>
                                 </WrapPanel>
 
-                                <TextBlock Text="{Binding Dashboard.DownText}"
+                                <TextBlock Classes="caption" Text="{Binding Dashboard.DownText}"
                                            IsVisible="{Binding Dashboard.HasDownPorts}"
                                            Foreground="{DynamicResource WarnBrush}"
-                                           FontSize="11" TextWrapping="Wrap" />
+                                           TextWrapping="Wrap" />
                             </StackPanel>
 
                             <Grid RowDefinitions="Auto,*,Auto,*" Margin="8,0,8,8">
                                 <TextBlock Grid.Row="0" Classes="sectionHeading"
                                            Text="FAULTS" Margin="0,0,0,3" />
 
-                                <TextBlock Grid.Row="1"
+                                <TextBlock Classes="body" Grid.Row="1"
                                            Text="{Binding Dashboard.FaultsEmptyText}"
                                            IsVisible="{Binding !Dashboard.HasFaults}"
                                            Foreground="{DynamicResource GhostBrush}"
-                                           FontSize="11.5" Margin="2,0,0,0" />
+                                           Margin="2,0,0,0" />
 
                                 <ScrollViewer Grid.Row="1"
                                               IsVisible="{Binding Dashboard.HasFaults}"
@@ -1650,13 +1649,13 @@
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <StackPanel Spacing="1" Margin="0,0,0,4">
-                                                    <TextBlock Text="{Binding Severity}"
+                                                    <TextBlock Classes="caption" Text="{Binding Severity}"
                                                                Foreground="{DynamicResource WarnBrush}"
-                                                               FontSize="10" FontWeight="SemiBold" />
-                                                    <TextBlock Text="{Binding Text}"
+                                                               FontWeight="SemiBold" />
+                                                    <TextBlock Classes="body" Text="{Binding Text}"
                                                                TextWrapping="Wrap"
                                                                Foreground="{DynamicResource TextBrush}"
-                                                               FontSize="11.5" />
+                                                               />
                                                 </StackPanel>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
@@ -1673,11 +1672,11 @@
                                               ToolTip.Tip="Show everything, or only the rows that went wrong" />
                                 </Grid>
 
-                                <TextBlock Grid.Row="3"
+                                <TextBlock Classes="body" Grid.Row="3"
                                            Text="{Binding Dashboard.ActivityEmptyText}"
                                            IsVisible="{Binding !Dashboard.HasActivity}"
                                            Foreground="{DynamicResource GhostBrush}"
-                                           FontSize="11.5" Margin="2,0,0,0" />
+                                           Margin="2,0,0,0" />
 
                                 <ScrollViewer Grid.Row="3"
                                               IsVisible="{Binding Dashboard.HasActivity}"
@@ -1687,20 +1686,20 @@
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <Grid ColumnDefinitions="58,58,*" Margin="0,0,0,3">
-                                                    <TextBlock Grid.Column="0"
+                                                    <TextBlock Classes="caption" Grid.Column="0"
                                                                Text="{Binding Time}"
                                                                Foreground="{DynamicResource MutedBrush}"
                                                                FontFamily="Cascadia Mono,Consolas,monospace"
-                                                               FontSize="10.5" />
-                                                    <TextBlock Grid.Column="1"
+                                                               />
+                                                    <TextBlock Classes="caption" Grid.Column="1"
                                                                Text="{Binding Severity}"
                                                                Foreground="{Binding Severity, Converter={StaticResource SeverityBrush}}"
-                                                               FontSize="10.5" FontWeight="SemiBold" />
-                                                    <TextBlock Grid.Column="2"
+                                                               FontWeight="SemiBold" />
+                                                    <TextBlock Classes="body" Grid.Column="2"
                                                                Text="{Binding Text}"
                                                                TextWrapping="Wrap"
                                                                Foreground="{DynamicResource TextBrush}"
-                                                               FontSize="11.5" />
+                                                               />
                                                 </Grid>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
@@ -1713,11 +1712,11 @@
                               grid rather than beside it, so it sits where the
                               rows would be and the message cannot be mistaken
                               for a row.  -->
-                        <TextBlock Text="{Binding State.VisibleTable.EmptyText}"
+                        <TextBlock Classes="body" Text="{Binding State.VisibleTable.EmptyText}"
                                    IsVisible="{Binding State.VisibleTable.IsEmpty}"
                                    HorizontalAlignment="Center" VerticalAlignment="Center"
                                    Margin="18" MaxWidth="360" TextAlignment="Center"
-                                   TextWrapping="Wrap" FontSize="12"
+                                   TextWrapping="Wrap"
                                    Foreground="{DynamicResource GhostBrush}"
                                    IsHitTestVisible="False" />
                         </Grid>
@@ -1742,9 +1741,9 @@
                         Padding="10,7" Margin="0,6,0,0">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                         <StackPanel Grid.Column="0" Spacing="1">
-                            <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="12"
+                            <TextBlock Classes="body" Text="{Binding Text}" TextWrapping="Wrap"
                                        Foreground="{DynamicResource TextBrush}" />
-                            <TextBlock Text="{Binding Time}" FontSize="10"
+                            <TextBlock Classes="caption" Text="{Binding Time}"
                                        Foreground="{DynamicResource MutedBrush}" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4"
@@ -1790,13 +1789,13 @@
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="shell:PaletteItem">
                         <Grid ColumnDefinitions="130,*" ColumnSpacing="8">
-                            <TextBlock Text="{Binding Title}"
+                            <TextBlock Classes="body" Text="{Binding Title}"
                                        Foreground="{DynamicResource TextBrush}"
-                                       FontSize="12" FontWeight="SemiBold"
+                                       FontWeight="SemiBold"
                                        TextTrimming="CharacterEllipsis" />
-                            <TextBlock Grid.Column="1" Text="{Binding Detail}"
+                            <TextBlock Classes="body" Grid.Column="1" Text="{Binding Detail}"
                                        Foreground="{DynamicResource MutedBrush}"
-                                       FontSize="11.5"
+                                      
                                        TextTrimming="CharacterEllipsis" />
                         </Grid>
                     </DataTemplate>
@@ -1804,13 +1803,13 @@
             </ListBox>
 
             <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="{Binding PaletteStatus}"
+                <TextBlock Classes="caption" Text="{Binding PaletteStatus}"
                            Foreground="{DynamicResource MutedBrush}"
-                           FontSize="11" />
-                <TextBlock Grid.Column="1"
+                           />
+                <TextBlock Classes="caption" Grid.Column="1"
                            Text="Enter runs · Esc closes"
                            Foreground="{DynamicResource GhostBrush}"
-                           FontSize="11" />
+                           />
             </Grid>
         </StackPanel>
     </Border>
