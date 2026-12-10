@@ -153,6 +153,15 @@ public sealed partial class MainWindowViewModel
         SaveShell();
     }
 
+    /// <summary>Records the mailbox list width the sysop dragged.</summary>
+    public void RecordMailListWidth(double width)
+    {
+        if (width <= 0) return;
+
+        _shell.MailListWidth = ShellLimits.ClampMailListWidth(width);
+        SaveShell();
+    }
+
     /// <summary>
     /// Writes the layout. A failure here must not reach the console: losing a
     /// panel width is a small thing next to a window that cannot be used.

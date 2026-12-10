@@ -21,6 +21,9 @@ public sealed class ShellState
 
     public double RightWidth { get; set; } = ShellLimits.DefaultRightWidth;
 
+    /// <summary>The mailbox's message list, which the sysop can drag.</summary>
+    public double MailListWidth { get; set; } = ShellLimits.DefaultMailListWidth;
+
     /// <summary>Percent of the normal size: 100 is as shipped.</summary>
     public int TextScalePercent { get; set; } = 100;
 
@@ -34,6 +37,7 @@ public sealed class ShellState
         RightCollapsed = RightCollapsed,
         LeftWidth = LeftWidth,
         RightWidth = RightWidth,
+        MailListWidth = MailListWidth,
         TextScalePercent = TextScalePercent,
         Notices = Notices.Copy(),
     };
@@ -52,11 +56,16 @@ public static class ShellLimits
     public const double DefaultLeftWidth = 260;
     public const double DefaultRightWidth = 340;
 
+    public const double DefaultMailListWidth = 380;
+
     public const double MinLeftWidth = 180;
     public const double MaxLeftWidth = 520;
 
     public const double MinRightWidth = 240;
     public const double MaxRightWidth = 600;
+
+    public const double MinMailListWidth = 300;
+    public const double MaxMailListWidth = 620;
 
     public const int MinScale = 80;
     public const int MaxScale = 160;
@@ -65,6 +74,9 @@ public static class ShellLimits
     public static double ClampLeftWidth(double width) => ClampWidth(width, MinLeftWidth, MaxLeftWidth);
 
     public static double ClampRightWidth(double width) => ClampWidth(width, MinRightWidth, MaxRightWidth);
+
+    public static double ClampMailListWidth(double width) =>
+        ClampWidth(width, MinMailListWidth, MaxMailListWidth);
 
     /// <summary>A width that is not a number falls back to the shipped one.</summary>
     public static double ClampWidth(double width, double min, double max) =>
@@ -93,6 +105,7 @@ public static class ShellLimits
             RightCollapsed = state.RightCollapsed,
             LeftWidth = ClampLeftWidth(state.LeftWidth),
             RightWidth = ClampRightWidth(state.RightWidth),
+            MailListWidth = ClampMailListWidth(state.MailListWidth),
             TextScalePercent = ClampScale(state.TextScalePercent),
             Notices = (state.Notices ?? new NoticeSettings()).Copy(),
         };

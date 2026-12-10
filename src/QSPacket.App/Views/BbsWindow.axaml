@@ -26,14 +26,12 @@
                 <Button Grid.Column="1" Content="Refresh"
                         AutomationProperties.Name="Read the mailbox again"
                         Command="{Binding RefreshCommand}" MinWidth="88" Margin="6,0" />
-                <Button Grid.Column="2" Content="Kill"
-                        AutomationProperties.Name="Kill the open message"
-                        Command="{Binding KillSelectedCommand}" MinWidth="88" Margin="6,0"
-                        ToolTip.Tip="Remove the open message, as KH does at the node prompt" />
-                <Button Grid.Column="3" Content="Write…"
+                <Button Grid.Column="2" Content="Write…"
                         AutomationProperties.Name="Write a new message"
                         Command="{Binding StartComposeCommand}" MinWidth="88" Margin="6,0,0,0"
                         Classes="accent" />
+                <Border Grid.Column="3" Width="1" Margin="10,2"
+                        Background="{DynamicResource BorderBrush}" />
                 <Button Grid.Column="4" Content="Housekeeping…"
                         AutomationProperties.Name="How long mail is kept"
                         Command="{Binding ToggleHousekeepingCommand}" MinWidth="110" Margin="6,0,0,0"
@@ -41,7 +39,14 @@
             </Grid>
         </Border>
 
-        <Grid ColumnDefinitions="380,4,*" Margin="8">
+        <Grid Margin="8" x:Name="MailGrid">
+            <Grid.ColumnDefinitions>
+                <!--  The list width is dragged and remembered with the rest of
+                      the layout: 380 is only the first sight of it.  -->
+                <ColumnDefinition Width="380" MinWidth="300" />
+                <ColumnDefinition Width="4" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
 
             <!-- the list: one row per message, newest first -->
             <Border Grid.Column="0" Classes="panel">
@@ -138,11 +143,35 @@
                 </DockPanel>
             </Border>
 
-            <GridSplitter Grid.Column="1" Background="Transparent" />
+            <GridSplitter Grid.Column="1" Background="Transparent"
+                          DragCompleted="OnListSplitterDragCompleted"
+                          ToolTip.Tip="Drag to change how much room the message list takes" />
 
             <!-- the reader, and the compose fields over it -->
             <Border Grid.Column="2" Classes="panel">
                 <DockPanel>
+
+                    <!--  The open message's own actions, above the body they
+                          act on. The footer keeps the actions for the window.  -->
+                    <Border DockPanel.Dock="Top"
+                            IsVisible="{Binding HasBody}"
+                            Background="{DynamicResource InsetBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="0,0,0,1"
+                            Padding="10,5">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Grid.Column="0"
+                                       Text="{Binding SelectedMessage.Subject}"
+                                       Classes="body" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextBrush}"
+                                       TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Content="Kill message…"
+                                    AutomationProperties.Name="Kill the open message"
+                                    Command="{Binding KillSelectedCommand}" MinWidth="120"
+                                    ToolTip.Tip="Remove the open message, as KH does at the node prompt" />
+                        </Grid>
+                    </Border>
 
                     <Border DockPanel.Dock="Top"
                             IsVisible="{Binding IsComposing}"

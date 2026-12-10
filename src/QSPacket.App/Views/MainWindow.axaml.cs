@@ -1082,7 +1082,12 @@ public partial class MainWindow : Window
                 await vm.SaveConfigAsync();
             }, isPeerHeld: vm.IsForwardPeerHeld, isOwed: vm.IsMessageStillOwed);
 
-            _bbs = new BbsWindow { DataContext = mailbox };
+            _bbs = new BbsWindow
+            {
+                DataContext = mailbox,
+                MailListWidth = vm.Layout.MailListWidth,
+                WidthRecorded = vm.RecordMailListWidth,
+            };
             mailbox.ConfirmAsync = request =>
                 ConfirmDialog.ShowAsync(_bbs, request.Title, request.Message, request.ConfirmLabel);
             _bbs.Closed += (_, _) => _bbs = null;
