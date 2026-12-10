@@ -237,7 +237,9 @@ public static class RmsSelfTest
         string callsign, string peer, BbsStore store, List<B2Message> delivered,
         RmsTranscript transcript, List<string> failures)
     {
-        if (!transcript.Chunks.Any(chunk => !chunk.FromPeer && LooksLikeSid(chunk.Text)))
+        if (!HasGatewaySid(transcript.Chunks
+                .Where(chunk => !chunk.FromPeer)
+                .Select(chunk => chunk.Text)))
             failures.Add("The gateway never sent a SID, so a B2F client would not know who answered.");
 
         if (!delivered.Any(message => message.Subject == WaitingSubject))
@@ -254,6 +256,17 @@ public static class RmsSelfTest
             !transcript.GatewayText.Contains(callsign, StringComparison.Ordinal))
             failures.Add($"The gateway never named {callsign} on the link.");
     }
+
+    /// <summary>
+    /// Whether the gateway sent a SID. A read is not a message: the SID and the
+    /// greeting can arrive in one read, so every line is checked rather than
+    /// every read. Checking whole reads failed on a loaded machine and told the
+    /// sysop the gateway had not identified itself when it had.
+    /// </summary>
+    internal static bool HasGatewaySid(IEnumerable<string> gatewayChunks) =>
+        gatewayChunks
+            .SelectMany(text => text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+            .Any(LooksLikeSid);
 
     /// <summary>
     /// Whether a line is a B2F SID. Parsed with the library rather than by eye,

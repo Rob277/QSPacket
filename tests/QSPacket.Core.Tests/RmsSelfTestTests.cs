@@ -61,6 +61,21 @@ public sealed class RmsSelfTestTests : IDisposable
     }
 
     /// <summary>
+    /// A SID that arrives in the same read as the greeting still counts. Two
+    /// writes can become one read on a loaded machine, and the check used to look
+    /// at whole reads, so it failed on a gateway that had identified itself. That
+    /// is the failure a sysop would have believed.
+    /// </summary>
+    [Fact]
+    public void A_Sid_Read_Together_With_The_Greeting_Still_Counts()
+    {
+        Assert.True(RmsSelfTest.HasGatewaySid(["[PDN-1.0-B2FHM$]\rde GB7TST-10>"]));
+        Assert.True(RmsSelfTest.HasGatewaySid(["[PDN-1.0-B2FHM$]\r", "de GB7TST-10>"]));
+        Assert.False(RmsSelfTest.HasGatewaySid(["de GB7TST-10>"]));
+        Assert.False(RmsSelfTest.HasGatewaySid([]));
+    }
+
+    /// <summary>
     /// The printed transcript is a corpus file, not just a log. Parsing it gives
     /// back the same session byte for byte - which is what lets a sysop's
     /// self-test transcript become a regression test.

@@ -8,7 +8,7 @@ finished is left out, and listed at the end for reference.
 
 - **Last updated:** 10 December 2026.
 - **Repository:** `Rob277/QSPacket`, branch `main`.
-- **Tests:** 1406 Core, 444 App, all passing (chunk 37); CI green at `1bb5552`.
+- **Tests:** 1407 Core, 444 App, all passing (chunk 37); CI green at `1bb5552`.
 - **Next chunk:** 38 (Setup edits a working copy), then the rest of the second pass.
 - **Skipped for now:** chunk 34 needs a radio, a second station and a real CMS login. Chunks 35 and 36 were taken instead.
 - **State:** M1-M8 and chunks 35-36 done. The second pass, chunks 37-47, is new work found by looking at the finished app; do it before chunk 34.
@@ -376,11 +376,11 @@ TNC, modem or network loss; persistence after a restart.
 - ~~The table area opened with no toolbar and no empty sentence.~~ Fixed in chunk 37: the state
   now sets its visible table in the constructor, the Sort box says "Unsorted", and a fresh
   window shows the Find box, the row buttons and the sentence. (Chunk 36, fixed 37.)
-- `RmsSelfTestTests.The_Gateway_Passes_Its_Own_Telnet_Session` failed twice in a row in full Core
-  runs (chunk 37) with "The gateway never sent a SID", and passed alone and in the next full run.
-  The transcript shows the proposal and both messages moving, so the session is real and the
-  gateway line is late under load. Watch it; fix the wait, not the assertion, if it returns.
-  (Chunk 37.)
+- ~~`RmsSelfTestTests` failed with "The gateway never sent a SID" under load.~~ Fixed after chunk
+  37. It was not a wait: the check looked at whole reads, and on a loaded machine the SID and the
+  greeting arrive in one read, so the SID line never parsed alone. The sysop's own RMS TEST would
+  have shown the same false failure. Every line of every gateway read is checked now, with a test
+  for the coalesced read. (Chunk 37.)
 - Packaging remainder: produce the `.deb` on a Linux machine, decide whether a Windows installer
   is wanted, and a macOS bundle only with a Mac, a signing identity and notarisation. The
   `package.yml` workflow has never run; push a `v*` tag to prove it. (Chunk 36.)
