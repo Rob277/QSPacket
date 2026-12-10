@@ -127,6 +127,29 @@ public sealed class BbsForwardingService
         _store.PendingForwardFor(peer)
             .Count(message => OwnMessageForPeer(message, peer, directStation));
 
+    /// <summary>
+    /// Whether forwarding still owes this message to any configured peer. It is
+    /// the same question the send queue asks, one peer at a time, so the
+    /// mailbox's expiry plan counts what will really be sent. A message already
+    /// sent to the only peer is owed to nobody; a message sent to one of two is
+    /// still owed.
+    /// <para>
+    /// With no peer list the old answer stands: until something marks the
+    /// message forwarded, it may yet be owed, so it is spared.
+    /// </para>
+    /// </summary>
+    public bool IsOwedToAnyPeer(BbsMessage message)
+    {
+        if (message.Killed) return false;
+
+        IReadOnlyList<string> peers = _neighbours?.Invoke() ?? [];
+        if (peers.Count == 0) return !message.Forwarded;
+
+        return peers.Any(peer =>
+            !string.IsNullOrWhiteSpace(peer) &&
+            OwnMessageForPeer(message, peer.Trim().ToUpperInvariant(), directStation: false));
+    }
+
     private bool OwnMessageForPeer(BbsMessage message, string peer, bool directStation)
     {
         if (message.Killed || message.HasBeenForwardedTo(peer) ||

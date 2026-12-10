@@ -35,6 +35,15 @@ public sealed partial class MainWindowViewModel
     public bool IsForwardPeerHeld(string callsign) =>
         _host?.ForwardState?.For(callsign).Held ?? false;
 
+    /// <summary>
+    /// Whether forwarding still owes this message to a peer, asked of the node's
+    /// own send queue so the mailbox's expiry plan counts what will really be
+    /// sent. With no running node the old answer stands: not marked forwarded
+    /// means still owed, which keeps mail rather than deleting it.
+    /// </summary>
+    public bool IsMessageStillOwed(BbsMessage message) =>
+        _host?.Mailbox?.Forwarding?.IsOwedToAnyPeer(message) ?? !message.Forwarded;
+
     private ForwardPeerConfig? PeerFor(string callsign) =>
         Config.ForwardPeers.FirstOrDefault(p =>
             string.Equals(p.Callsign, callsign, StringComparison.OrdinalIgnoreCase));

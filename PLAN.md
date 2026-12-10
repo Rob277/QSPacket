@@ -9,8 +9,8 @@ finished is left out, and listed at the end for reference.
 - **Last updated:** 10 December 2026.
 - **Repository:** `Rob277/QSPacket`, branch `main`.
 - **Tests:** 1428 Core, 468 App, all passing (chunk 46).
-- **Next chunk:** 46, step 2: make the housekeeping count agree with the send queue, then close
-  the chunk.
+- **Next chunk:** 46, step 2 is done; close the chunk and move to chunk 47 (the `v0.1.0` push and
+  the Windows installer decision).
 - **Skipped for now:** chunk 34 needs a radio, a second station and a real CMS login. Chunks 35 and 36 were taken instead.
 - **State:** M1-M8 and chunks 35-45 done. The second pass, chunks 37-47, is new work found by looking at the finished app; do it before chunk 34.
 
@@ -469,8 +469,8 @@ TNC, modem or network loss; persistence after a restart.
 - New directives: `MAILEXPIRY` (off by default) and `AREAEXPIRY=AREA,days|AREA,days`.
   A pipe is the separator because a semicolon starts a comment in the file. (Chunk 23.)
 - ~~The mailbox window's housekeeping plan was never seen on screen.~~ Seen in chunk 46: the
-  plan, the days boxes and the area list read correctly, but the "waiting to be forwarded"
-  count is wrong (see chunk 46). (Chunk 23.)
+  plan, the days boxes and the area list read correctly, and the "waiting to be forwarded" count
+  now agrees with the send queue. (Chunk 23.)
 
 - The FORWARD line gained parts (`FORWARD=GB7ABC,PERSONAL,2,INTERVAL=20,RETRY=7,WINDOW=22-6`).
   A LinBPQ line with extra trailing parts may now read differently. Check a real bpq32.cfg
@@ -1074,17 +1074,32 @@ once and counted.
 opened and read: **Housekeeping…** shows `Days (0 = off)` 30, `GENERAL (2)` with area days 30,
 and the plan line `Nothing would go. 2 message(s) are kept: 2 waiting to be forwarded.`
 
-**That count does not match the log.** A sent both bulletins to its only peer (`Forward to
-W4RSW-2: sent 1, received 0` twice) and both are in B's store, so nothing is waiting. The
-preview spares a message on `!message.Forwarded`, and no code path ever sets that flag: the
+**That count did not match the log.** A sent both bulletins to its only peer (`Forward to
+W4RSW-2: sent 1, received 0` twice) and both are in B's store, so nothing was waiting. The
+preview spared a message on `!message.Forwarded`, and no code path ever sets that flag: the
 store's `MarkForwardedAsync` only adds to `ForwardedTo`, which is what the send queue reads
-(`PendingForwardFor`). So the preview counts mail the queue has finished with. Two clean
-repairs, and the second is the safer one:
-1. set `Forwarded` in `MarkForwardedAsync` once no configured peer is still owed the message; or
-2. let the housekeeping plan ask the same question the queue asks (`HasBeenForwardedTo` per
-   configured peer) instead of reading the legacy flag.
-Do not simply set the flag on the first peer: with two peers, mail still owed to the second
-would become expirable.
+(`PendingForwardFor`). So the preview counted mail the queue had finished with.
+
+Fixed by the safer of two repairs: the preview now asks the queue's question instead of reading
+the legacy flag. `BbsForwardingService.IsOwedToAnyPeer` asks, peer by peer, whether the queue
+would still offer the message (`OwnMessageForPeer`, which already excludes peers that have had
+it), and `MailHousekeeping.Plan` takes that as an optional `isOwed` seam. The window passes
+`MainWindowViewModel.IsMessageStillOwed`, so the count is the queue's own answer. Setting the
+legacy flag on the first peer was rejected: with two peers, mail still owed to the second would
+become expirable. With no peer configured the old answer stands (`!Forwarded`), so mail is kept.
+
+The same mailbox, opened again after the change:
+
+```
+plan: 1 in GENERAL would go. 1 kept: 1 not old enough.
+Days a message is kept = 30        area: GENERAL (2) 30
+```
+
+That agrees with the log: the two bulletins went to the only peer, so neither is waiting; the
+51-day-old `round 1` is the one that would go, and today's `round 2` is too new. Nothing says
+"waiting to be forwarded" any more. Tests: `MailTheSendQueueIsDoneWith_IsNotCountedAsWaiting`,
+`MailOwedToASecondPeer_IsStillSpared`, `MailIsOwedOnlyUntilEveryPeerHasIt`,
+`WithNoPeersAMessageIsStillSpared`.
 
 **Still open.** A personal message addressed to a station is still not offered unless a route
 names it (the designed default: bulletins travel, personal mail needs an explicit route), so

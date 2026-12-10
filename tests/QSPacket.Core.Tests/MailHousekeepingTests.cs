@@ -137,6 +137,40 @@ public sealed class MailHousekeepingTests
         Assert.Equal(1, plan.SparedCount(SpareReason.ForwardingPending));
     }
 
+    /// <summary>
+    /// The plan asks the send queue when it can. Mail the queue has finished
+    /// with is no longer spared, even though the legacy Forwarded flag is false:
+    /// that flag is never set, so reading it counted sent mail as waiting and the
+    /// preview disagreed with the log.
+    /// </summary>
+    [Fact]
+    public void MailTheSendQueueIsDoneWith_IsNotCountedAsWaiting()
+    {
+        var plan = MailHousekeeping.Plan(
+            [Bulletin(1, "GENERAL", daysOld: 400)], Now, days: 30,
+            isOwed: _ => false);
+
+        Assert.Equal(1, plan.Expire.Count);
+        Assert.Equal(0, plan.SparedCount(SpareReason.ForwardingPending));
+        Assert.Contains("would go", plan.Summary);
+    }
+
+    /// <summary>
+    /// The other half: a message the queue still owes somebody is spared, so
+    /// fixing the count cannot make mail for a second peer expirable.
+    /// </summary>
+    [Fact]
+    public void MailOwedToASecondPeer_IsStillSpared()
+    {
+        var plan = MailHousekeeping.Plan(
+            [Bulletin(1, "GENERAL", daysOld: 400)], Now, days: 30,
+            isOwed: _ => true);
+
+        Assert.Empty(plan.Expire);
+        Assert.Equal(1, plan.SparedCount(SpareReason.ForwardingPending));
+        Assert.Contains("waiting to be forwarded", plan.Summary);
+    }
+
     [Fact]
     public void MailHeldForAPeer_IsNeverDeleted()
     {

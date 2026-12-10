@@ -1066,7 +1066,7 @@ public partial class MainWindow : Window
                     .Select(pair => new AreaExpiryConfig { Area = pair.Key, Days = pair.Value })
                     .ToList();
                 await vm.SaveConfigAsync();
-            }, isPeerHeld: vm.IsForwardPeerHeld);
+            }, isPeerHeld: vm.IsForwardPeerHeld, isOwed: vm.IsMessageStillOwed);
 
             _bbs = new BbsWindow { DataContext = mailbox };
             mailbox.ConfirmAsync = request =>

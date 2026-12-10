@@ -131,13 +131,22 @@ public static class MailHousekeeping
     /// Whether nobody can name the message's peer. Such mail is spared, because
     /// it may be waiting on a held peer and a delete cannot be undone.
     /// </param>
+    /// <param name="isOwed">
+    /// Whether forwarding still owes this message to a peer. When omitted the
+    /// legacy <see cref="BbsMessage.Forwarded"/> flag decides, which is what a
+    /// caller with no peer list must keep doing. A caller that can ask the send
+    /// queue supplies this instead: the queue's answer is the true one, because
+    /// it is per peer and a message sent to one peer can still be owed to a
+    /// second.
+    /// </param>
     public static ExpiryPlan Plan(
         IEnumerable<BbsMessage> messages,
         DateTimeOffset now,
         int days,
         Func<BbsMessage, bool>? isHeld = null,
-        Func<BbsMessage, bool>? isPeerUnknown = null) =>
-        Plan(messages, now, _ => days, isHeld, isPeerUnknown);
+        Func<BbsMessage, bool>? isPeerUnknown = null,
+        Func<BbsMessage, bool>? isOwed = null) =>
+        Plan(messages, now, _ => days, isHeld, isPeerUnknown, isOwed);
 
     /// <summary>
     /// The same plan with a different number of days per message, so a bulletin
@@ -149,7 +158,8 @@ public static class MailHousekeeping
         DateTimeOffset now,
         Func<BbsMessage, int> daysFor,
         Func<BbsMessage, bool>? isHeld = null,
-        Func<BbsMessage, bool>? isPeerUnknown = null)
+        Func<BbsMessage, bool>? isPeerUnknown = null,
+        Func<BbsMessage, bool>? isOwed = null)
     {
         var live = messages.Where(m => !m.Killed).ToList();
 
@@ -180,10 +190,10 @@ public static class MailHousekeeping
                 continue;
             }
 
-            // The legacy Forwarded flag is what the store already uses to mean
-            // "forwarding is finished with this message". Until it is set the
-            // message is still owed to somebody.
-            if (!message.Forwarded)
+            // Still owed to somebody? Ask the send queue when there is one:
+            // its answer is per peer, so mail sent to one peer and still owed
+            // to another is spared. Without a queue, the legacy flag stands in.
+            if (isOwed?.Invoke(message) ?? !message.Forwarded)
             {
                 spared.Add((message, SpareReason.ForwardingPending));
                 continue;

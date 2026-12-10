@@ -22,6 +22,7 @@ public sealed partial class BbsWindowViewModel : ObservableObject
     private readonly string _boardCall;
     private readonly Func<MailHousekeepingSettings, Task>? _saveSettings;
     private readonly Func<string, bool>? _isPeerHeld;
+    private readonly Func<BbsMessage, bool>? _isOwed;
     // Two counts, because the line above the list names both: what matches the
     // search and what the mailbox holds in total.
     private int _matched;
@@ -32,13 +33,15 @@ public sealed partial class BbsWindowViewModel : ObservableObject
         string boardCall,
         MailHousekeepingSettings? settings = null,
         Func<MailHousekeepingSettings, Task>? saveSettings = null,
-        Func<string, bool>? isPeerHeld = null)
+        Func<string, bool>? isPeerHeld = null,
+        Func<BbsMessage, bool>? isOwed = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _boardCall = boardCall.Trim().ToUpperInvariant();
         Settings = settings ?? new MailHousekeepingSettings();
         _saveSettings = saveSettings;
         _isPeerHeld = isPeerHeld;
+        _isOwed = isOwed;
 
         Refresh();
     }
@@ -353,7 +356,10 @@ public sealed partial class BbsWindowViewModel : ObservableObject
             // days, so it is only spared here when the seam is absent.
             message => _isPeerHeld is not null
                 && message.Type != B2MessageType.Bulletin
-                && PeerOf(message).Length == 0);
+                && PeerOf(message).Length == 0,
+            // The send queue's own answer, so the count above matches what will
+            // really be offered for forwarding.
+            _isOwed);
 
     /// <summary>The station this message still belongs to, or empty for a bulletin.</summary>
     private static string PeerOf(BbsMessage message) =>

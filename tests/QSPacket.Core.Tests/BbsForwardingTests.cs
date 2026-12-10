@@ -29,6 +29,49 @@ public sealed class BbsForwardingTests : IDisposable
         Assert.True(answerer.IsComplete, $"answerer: {answerer.Phase} {string.Join(", ", answerer.Events)}");
     }
 
+    /// <summary>
+    /// The question the expiry preview asks, per peer: mail sent to the only
+    /// peer is owed to nobody, and mail sent to the first of two is still owed
+    /// to the second. The second half is what keeps a fixed count safe.
+    /// </summary>
+    [Fact]
+    public async Task MailIsOwedOnlyUntilEveryPeerHasIt()
+    {
+        var a = Store("N0AAA");
+        var message = await a.StoreAsync(new BbsMessage
+        {
+            Type = B2MessageType.Bulletin, From = "N0AAA", To = ["GENERAL"],
+            Subject = "News", Body = "Hello\r",
+        });
+
+        var onePeer = new BbsForwardingService(a, "N0AAA", neighbours: () => ["N0BBB"]);
+        var twoPeers = new BbsForwardingService(a, "N0AAA", neighbours: () => ["N0BBB", "N0CCC"]);
+
+        Assert.True(onePeer.IsOwedToAnyPeer(message));
+
+        await a.MarkForwardedAsync(message.Number, "N0BBB");
+
+        Assert.False(onePeer.IsOwedToAnyPeer(message));
+        Assert.True(twoPeers.IsOwedToAnyPeer(message));
+    }
+
+    /// <summary>
+    /// With no peer configured there is nothing to compare against, so the old
+    /// answer stands and the mail is spared rather than quietly expirable.
+    /// </summary>
+    [Fact]
+    public async Task WithNoPeersAMessageIsStillSpared()
+    {
+        var a = Store("N0AAA");
+        var message = await a.StoreAsync(new BbsMessage
+        {
+            Type = B2MessageType.Bulletin, From = "N0AAA", To = ["GENERAL"],
+            Subject = "News", Body = "Hello\r",
+        });
+
+        Assert.True(new BbsForwardingService(a, "N0AAA", neighbours: () => []).IsOwedToAnyPeer(message));
+    }
+
     [Fact]
     public async Task Bulletin_TransfersAndSurvivesReloadWithoutEcho()
     {
