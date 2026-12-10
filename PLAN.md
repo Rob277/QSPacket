@@ -8,8 +8,8 @@ finished is left out, and listed at the end for reference.
 
 - **Last updated:** 10 December 2026.
 - **Repository:** `Rob277/QSPacket`, branch `main`.
-- **Tests:** 1421 Core, 465 App, all passing (chunk 45).
-- **Next chunk:** 46 (a real file and a real peer). It needs a real `bpq32.cfg` and a second node.
+- **Tests:** 1428 Core, 465 App, all passing (chunk 46, step 1).
+- **Next chunk:** 46, step 2: one forward and one housekeeping preview against a peer. Step 1 (real files) is done.
 - **Skipped for now:** chunk 34 needs a radio, a second station and a real CMS login. Chunks 35 and 36 were taken instead.
 - **State:** M1-M8 and chunks 35-45 done. The second pass, chunks 37-47, is new work found by looking at the finished app; do it before chunk 34.
 
@@ -958,6 +958,36 @@ the counts against the log.
 3. Write down what the files showed. Widen the parser only where a real file needs it.
 
 **Done when** both real files import correctly and one forward and one preview were observed.
+
+**Result so far (10 Dec).** Step 1 is done against three real LinBPQ files: the sysop's own
+`F:\BPQ32-BLUBRD\BPQ32\data\BPQ32.cfg` (9 ports, 5 applications, ROUTES, APRSDIGI, telnet
+port), and BPQ32's shipped `Examples/Small` and `Examples/Large`. All three now import and
+serialize back byte for byte; before the fixes below the working file lost every application
+address on the first save.
+
+Found by the real files, and fixed:
+
+1. **`APPLICATION` is BPQ's long form**: `n,CMD,New Command,Call,Alias,Quality[,L2Alias]`.
+   Read as QSPacket's short `n,CALL,ALIAS`, `BBS` became the callsign and `W4RSW-1 BLUBBS`
+   were dropped as unknown fields, so a save rewrote the sysop's apps as
+   `APPLICATION 1,BBS,,255`. The model now keeps the command, the expansion (`C 2 CMS`),
+   the call, the advertised alias and any extra field, and writes them back in the same form.
+   A blank call means the name is typed, not dialled, so it is never warned about.
+2. **A trailing note was read as a field.** BPQ's examples end the line
+   `...,255 ;A1ABC BPQMail on this machine`, so the quality was lost and the note became an
+   `Extra` field. The note is now kept as the sysop's own text and written back; an edited
+   line keeps its note.
+3. **A band warning for ports that are not on air.** A real file has a loopback and a telnet
+   port, and both were told to set `BAND=VhfUhf`. A loopback or telnet port is no longer asked.
+
+The rest of the real file needs nothing: unknown port directives (`CHANNEL`, `FRACK`,
+`VALIDCALLS`, `DRIVER=VARA`, `CONFIG` blocks, `USER=`), `ROUTES:`, `APRSDIGI`, `RADIO` and
+the `/* */` header all survive as text. Tests 1428 Core, 465 App.
+
+Step 2 needs a peer and is still open: no real file here holds a `FORWARD` line (BPQMail keeps
+its peers in its own folder, not in `bpq32.cfg`), so a real `FORWARD` with extra trailing parts
+was not seen. The choice is a station the sysop can reach, or two QSPacket instances linked by
+AXUDP on 127.0.0.1 with different UDPPORTs.
 
 ### Chunk 47: release
 
