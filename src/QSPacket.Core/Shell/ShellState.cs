@@ -1,5 +1,5 @@
-using System.Text.Json;
 using QSPacket.Core.Notice;
+using QSPacket.Core.Settings;
 
 namespace QSPacket.Core.Shell;
 
@@ -99,40 +99,21 @@ public static class ShellLimits
     }
 }
 
-/// <summary>The saved layout, in <c>shell.json</c> beside the configuration.</summary>
+/// <summary>
+/// The saved layout, in the <c>shell</c> section of <c>qspacket.settings.json</c>
+/// beside the configuration.
+/// </summary>
 public static class ShellStore
 {
-    public const string FileName = "shell.json";
-
-    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
-
-    public static string PathFor(string configPath) =>
-        Path.Combine(Path.GetDirectoryName(configPath) ?? ".", FileName);
+    public static string PathFor(string configPath) => AppSettings.PathFor(configPath);
 
     /// <summary>
     /// The saved layout, inside the limits. A file that cannot be read is not
     /// allowed to stop the window opening: the shipped layout is always usable.
     /// </summary>
-    public static ShellState Load(string path)
-    {
-        try
-        {
-            if (!File.Exists(path)) return new ShellState();
+    public static ShellState Load(string path) =>
+        ShellLimits.Normalise(AppSettings.Read<ShellState>(path, AppSettings.ShellSection));
 
-            return ShellLimits.Normalise(
-                JsonSerializer.Deserialize<ShellState>(File.ReadAllText(path)));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
-            return new ShellState();
-        }
-    }
-
-    public static void Save(string path, ShellState state)
-    {
-        string? folder = Path.GetDirectoryName(path);
-        if (folder is not null) Directory.CreateDirectory(folder);
-
-        File.WriteAllText(path, JsonSerializer.Serialize(ShellLimits.Normalise(state), Json));
-    }
+    public static void Save(string path, ShellState state) =>
+        AppSettings.Write(path, AppSettings.ShellSection, ShellLimits.Normalise(state));
 }

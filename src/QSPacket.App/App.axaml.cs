@@ -4,6 +4,7 @@ using Avalonia.Markup.Xaml;
 using QSPacket.App.Services;
 using QSPacket.App.ViewModels;
 using QSPacket.App.Views;
+using QSPacket.Core.Settings;
 
 namespace QSPacket.App;
 
@@ -27,11 +28,15 @@ public partial class App : Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            string configPath = MainWindowViewModel.DefaultConfigPath();
+
+            // The settings that used to live in three files are moved into one
+            // on the first start of this version, before anything reads them.
+            AppSettings.MigrateLegacy(configPath);
+
             // The sysop's palette, if one was saved. Applied before the window
             // exists, so it opens already in the right colours.
-            AppTheme.Apply(
-                this,
-                AppTheme.Load(AppTheme.PathFor(MainWindowViewModel.DefaultConfigPath())));
+            AppTheme.Apply(this, AppTheme.Load(AppTheme.PathFor(configPath)));
 
             var viewModel = new MainWindowViewModel();
             var window = new MainWindow { DataContext = viewModel };

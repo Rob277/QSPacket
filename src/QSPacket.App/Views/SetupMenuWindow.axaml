@@ -894,7 +894,7 @@
             <TabItem Header="Theme">
                 <ScrollViewer Padding="16">
                     <StackPanel Spacing="12" MaxWidth="580" HorizontalAlignment="Left">
-                        <TextBlock Text="The window's colours. A change is previewed as soon as you make it; Apply saves the palette in theme.json beside the configuration, and Cancel puts the saved one back."
+                        <TextBlock Text="The window's colours. A change is previewed as soon as you make it; Apply saves the palette in qspacket.settings.json beside the configuration, and Cancel puts the saved one back."
                                    Foreground="{DynamicResource MutedBrush}" FontSize="12"
                                    TextWrapping="Wrap" />
 

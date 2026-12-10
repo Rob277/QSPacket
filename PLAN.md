@@ -8,10 +8,10 @@ finished is left out, and listed at the end for reference.
 
 - **Last updated:** 10 December 2026.
 - **Repository:** `Rob277/QSPacket`, branch `main`.
-- **Tests:** 1414 Core, 460 App, all passing (chunk 40); CI green at `1bb5552`.
-- **Next chunk:** 41 (one settings file beside the config), then the rest of the second pass.
+- **Tests:** 1419 Core, 460 App, all passing (chunk 41).
+- **Next chunk:** 42 (one restart path for a port), then the rest of the second pass.
 - **Skipped for now:** chunk 34 needs a radio, a second station and a real CMS login. Chunks 35 and 36 were taken instead.
-- **State:** M1-M8 and chunks 35-36 done. The second pass, chunks 37-47, is new work found by looking at the finished app; do it before chunk 34.
+- **State:** M1-M8 and chunks 35-41 done. The second pass, chunks 37-47, is new work found by looking at the finished app; do it before chunk 34.
 
 To resume in a new session:
 
@@ -500,9 +500,9 @@ TNC, modem or network loss; persistence after a restart.
   `LayoutTransformControl`, so spacing and tiles grow with the text. A true text-only
   scale would mean a size resource per style. Say what it does in the README, and revisit
   if a sysop wants bigger text with the same layout. (Chunk 19.)
-- The shell layout lives in `shell.json` beside the config, next to `theme.json` and
-  `qspacket.notes.json`. Three small files beside one config is tolerable; fold them into
-  one settings file if a fourth appears. (Chunk 19.)
+- The shell layout lives in the `shell` section of `qspacket.settings.json` beside the
+  config, next to `theme` and `notes`. The chunk 19 note asked for this fold; chunk 41 did it.
+  `themes.json` is still its own file. (Chunk 19, closed by chunk 41.)
 
 - The console right-click menu lists the tokens of the line but is not anchored to the
   word under the pointer. A token-precise click needs the text-layout hit test. (Chunk 17.)
@@ -723,6 +723,29 @@ bad file does not stop the node.
 
 **Done when** the node starts on a folder with the old files and keeps its theme and layout,
 and the gate is green.
+
+**Result.** One `qspacket.settings.json` beside the config, with a `shell`, a `theme` and a
+`notes` section. `AppSettings` (`QSPacket.Core/Settings`) owns the file: `Read` takes one
+section and returns null for a missing or bad one, `Write` reads the file, replaces one section
+and writes it back through a temp file and a move, and one lock serialises the writers, so a
+panel width saved during a theme Apply cannot drop the other section. The shell, theme and
+notes stores keep their own entry points and now point at a section, so no caller changed shape;
+`QSPacket.Core` still holds no Avalonia.
+
+Migration runs on start, before anything reads the file: in `App` for the palette (loaded before
+the window exists) and in `LoadShell` for the layout and the notes. A section already in the new
+file wins, so a restore cannot bring an old palette back; an old file is deleted only after the
+new file is written; a file that cannot be read is left in place. A settings file that cannot be
+parsed is never overwritten, and a dismissed note cannot be saved then: the note appears again,
+which is better than losing three settings. `themes.json` (the sysop's saved theme shelf) stays
+on its own, because it is a list the sysop builds, not a screen setting.
+
+Tests (5, in `SettingsFileTests`): no file and no old files gives the shipped layout and no
+notes, with no file created; the three old files are moved in and deleted; a section already in
+the new file beats an old file; writing one section keeps the others; a bad file reads as the
+defaults, refuses the write and leaves the old files. `ShellTests` now writes its hand-edited
+file in the `shell` section. README's View paragraph names the file and the move; the Theme
+tab hint names it too.
 
 ### Chunk 42: one restart path for a port
 

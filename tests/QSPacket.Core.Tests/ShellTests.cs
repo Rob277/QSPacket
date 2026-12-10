@@ -74,7 +74,7 @@ public sealed class ShellStateTests
 
         try
         {
-            File.WriteAllText(path, "{ \"LeftWidth\": 4000, \"RightWidth\": 1 }");
+            File.WriteAllText(path, "{ \"shell\": { \"LeftWidth\": 4000, \"RightWidth\": 1 } }");
 
             ShellState state = ShellStore.Load(path);
 

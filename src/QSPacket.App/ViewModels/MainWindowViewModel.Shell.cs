@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using QSPacket.Core.Settings;
 using QSPacket.Core.Shell;
 using ShellLayout = QSPacket.Core.Shell.ShellState;
 
@@ -121,6 +122,10 @@ public sealed partial class MainWindowViewModel
     /// <summary>Reads the saved layout and applies it. Called once, when the window opens.</summary>
     public void LoadShell()
     {
+        // A copy of an older install brings its three settings files along;
+        // this is the start that moves them in, before anything reads them.
+        AppSettings.MigrateLegacy(ConfigPath);
+
         _shellPath = ShellStore.PathFor(ConfigPath);
         _shell = ShellStore.Load(_shellPath);
 

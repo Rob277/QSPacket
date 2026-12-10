@@ -1,6 +1,6 @@
-using System.Text.Json;
 using Avalonia;
 using Avalonia.Media;
+using QSPacket.Core.Settings;
 
 namespace QSPacket.App.Services;
 
@@ -170,45 +170,24 @@ public sealed class ThemePalette
 }
 
 /// <summary>
-/// Reads, writes and applies the window palette. It lives in
-/// <c>theme.json</c>, beside the configuration.
+/// Reads, writes and applies the window palette. It lives in the
+/// <c>theme</c> section of <c>qspacket.settings.json</c> beside the
+/// configuration.
 /// </summary>
 public static class AppTheme
 {
-    public const string FileName = "theme.json";
-
-    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
-
-    public static string PathFor(string configPath) =>
-        Path.Combine(Path.GetDirectoryName(configPath) ?? ".", FileName);
+    public static string PathFor(string configPath) => AppSettings.PathFor(configPath);
 
     /// <summary>
     /// The saved palette, or the defaults when there is none. A file that cannot
     /// be read is not allowed to stop the application starting: the defaults are
     /// always usable.
     /// </summary>
-    public static ThemePalette Load(string path)
-    {
-        try
-        {
-            if (!File.Exists(path)) return ThemePalette.Default;
+    public static ThemePalette Load(string path) =>
+        AppSettings.Read<ThemePalette>(path, AppSettings.ThemeSection) ?? ThemePalette.Default;
 
-            return JsonSerializer.Deserialize<ThemePalette>(File.ReadAllText(path))
-                   ?? ThemePalette.Default;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
-            return ThemePalette.Default;
-        }
-    }
-
-    public static void Save(string path, ThemePalette palette)
-    {
-        string? folder = Path.GetDirectoryName(path);
-        if (folder is not null) Directory.CreateDirectory(folder);
-
-        File.WriteAllText(path, JsonSerializer.Serialize(palette, Json));
-    }
+    public static void Save(string path, ThemePalette palette) =>
+        AppSettings.Write(path, AppSettings.ThemeSection, palette);
 
     /// <summary>
     /// Puts the palette in the application's own resources. Every window reads

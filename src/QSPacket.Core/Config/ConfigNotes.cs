@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using QSPacket.Core.Node;
+using QSPacket.Core.Settings;
 
 namespace QSPacket.Core.Config;
 
@@ -25,7 +26,8 @@ public enum NoteSeverity
 public sealed record ConfigNote(string Id, NoteSeverity Severity, string Text);
 
 /// <summary>
-/// Remembers which notes have been dismissed, beside the configuration.
+/// Remembers which notes have been dismissed, in the <c>notes</c> section of
+/// <c>qspacket.settings.json</c> beside the configuration.
 /// <para>
 /// A note that is dismissed and then becomes true again stays dismissed: the
 /// sysop has read it. A note with a new id is not covered by an old dismissal,
@@ -34,9 +36,6 @@ public sealed record ConfigNote(string Id, NoteSeverity Severity, string Text);
 /// </summary>
 public sealed class ConfigNoteStore
 {
-    /// <summary>The file that holds the dismissed ids.</summary>
-    public const string FileName = "qspacket.notes.json";
-
     private readonly string _directory;
 
     public ConfigNoteStore(string directory) => _directory = directory;
@@ -44,26 +43,18 @@ public sealed class ConfigNoteStore
     /// <summary>Where the dismissals are kept. Null directory means nowhere.</summary>
     public string Path => string.IsNullOrWhiteSpace(_directory)
         ? ""
-        : System.IO.Path.Combine(_directory, FileName);
+        : AppSettings.PathIn(_directory);
 
     /// <summary>The ids dismissed so far. A missing or broken file means none.</summary>
     public IReadOnlySet<string> Dismissed()
     {
         if (Path.Length == 0) return new HashSet<string>();
 
-        try
-        {
-            if (!File.Exists(Path)) return new HashSet<string>();
+        // A file that cannot be read is treated as empty: the sysop sees a
+        // note twice, which is better than never seeing it.
+        var ids = AppSettings.Read<List<string>>(Path, AppSettings.NotesSection);
 
-            var ids = JsonSerializer.Deserialize<List<string>>(File.ReadAllText(Path));
-            return (ids ?? []).Where(id => id.Length > 0).ToHashSet(StringComparer.Ordinal);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
-            // A file that cannot be read is treated as empty: the sysop sees a
-            // note twice, which is better than never seeing it.
-            return new HashSet<string>();
-        }
+        return (ids ?? []).Where(id => id.Length > 0).ToHashSet(StringComparer.Ordinal);
     }
 
     /// <summary>Records that a note has been read. A failure here is not fatal.</summary>
@@ -78,11 +69,11 @@ public sealed class ConfigNoteStore
 
         try
         {
-            Directory.CreateDirectory(_directory);
-            File.WriteAllText(Path, JsonSerializer.Serialize(ids));
+            AppSettings.Write(Path, AppSettings.NotesSection, ids);
             return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (
+            ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
             return false;
         }
