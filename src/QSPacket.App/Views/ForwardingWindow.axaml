@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:QSPacket.App.ViewModels"
         xmlns:bbs="using:QSPacket.Core.Bbs"
+        xmlns:conv="using:QSPacket.App.Converters"
         x:Class="QSPacket.App.Views.ForwardingWindow"
         x:DataType="vm:ForwardingWindowViewModel"
         Title="QSPacket — Forwarding queue"
@@ -9,6 +10,10 @@
         MinWidth="680" MinHeight="420"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource SurfaceBrush}">
+
+    <Window.Resources>
+        <conv:PaletteBrushConverter x:Key="PaletteBrush" />
+    </Window.Resources>
 
     <DockPanel LastChildFill="True">
 
@@ -40,61 +45,65 @@
             </Grid>
         </Border>
 
-        <!--  The controls act on one peer at a time. Nothing here sends: every button changes what the next cycle will do.  -->
+        <!--  The schedule of the peer chosen here. Every card carries its own
+              actions, and nothing here sends: a button changes what the next
+              cycle will do.  -->
         <Border DockPanel.Dock="Bottom"
                 Background="{DynamicResource PanelBrush}"
                 BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="0,1,0,0"
                 Padding="12,8">
             <StackPanel Spacing="6">
-                <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
-                    <TextBlock Grid.Column="0" Text="Peer" Classes="body"
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                    <TextBlock Grid.Column="0" Text="Schedule for" Classes="body"
                                VerticalAlignment="Center"
                                Foreground="{DynamicResource MutedBrush}" />
                     <ComboBox Grid.Column="1" ItemsSource="{Binding Peers}"
                               SelectedItem="{Binding Selected}"
                               HorizontalAlignment="Stretch"
                               MaxWidth="240"
-                              AutomationProperties.Name="Choose a peer to act on">
+                              AutomationProperties.Name="Choose a peer whose schedule to change">
                         <ComboBox.ItemTemplate>
                             <DataTemplate x:DataType="bbs:ForwardingPeer">
                                 <TextBlock Text="{Binding Callsign}" Classes="body" />
                             </DataTemplate>
                         </ComboBox.ItemTemplate>
                     </ComboBox>
-                    <Button Grid.Column="2" Content="Forward now"
-                            Command="{Binding ForwardNowCommand}"
-                            IsEnabled="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}"
-                            ToolTip.Tip="Try this peer at the next cycle, without waiting for its interval or backoff" />
-                    <Button Grid.Column="3" Content="Retry"
-                            Command="{Binding RetryCommand}"
-                            IsEnabled="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}"
-                            ToolTip.Tip="Clear the failures and the hold so the peer is tried again" />
-                    <Button Grid.Column="4" Content="Hold"
-                            Command="{Binding HoldCommand}"
-                            IsEnabled="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}"
-                            ToolTip.Tip="Stop trying this peer until it is released" />
-                    <Button Grid.Column="5" Content="Release"
-                            Command="{Binding ReleaseCommand}"
-                            IsEnabled="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}"
-                            ToolTip.Tip="Let the node try this peer again" />
+                    <TextBlock Grid.Column="2" Classes="caption" VerticalAlignment="Center"
+                               Text="{Binding Selected.NextAttempt}"
+                               Foreground="{DynamicResource AccentBrush}" />
                 </Grid>
 
-                <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,*" ColumnSpacing="6">
+                <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,*" ColumnSpacing="8">
                     <TextBlock Grid.Column="0" Text="Every (min)" Classes="caption" VerticalAlignment="Center"
                                Foreground="{DynamicResource MutedBrush}" />
-                    <TextBox Grid.Column="1" Text="{Binding EditInterval}" Width="64"
-                             AutomationProperties.Name="Forward interval in minutes" />
-                    <TextBlock Grid.Column="2" Text="Window" Classes="caption" VerticalAlignment="Center"
+                    <NumericUpDown Grid.Column="1" Width="96" FormatString="0"
+                                   Minimum="0" Maximum="1440" Increment="5"
+                                   Value="{Binding EditIntervalMinutes, Mode=TwoWay}"
+                                   AutomationProperties.Name="Forward interval in minutes" />
+                    <TextBlock Grid.Column="2" Text="Tries" Classes="caption" VerticalAlignment="Center"
                                Foreground="{DynamicResource MutedBrush}" />
-                    <TextBox Grid.Column="3" Text="{Binding EditWindowStart}" Width="48"
-                             AutomationProperties.Name="Forward window start hour" />
-                    <TextBox Grid.Column="4" Text="{Binding EditWindowEnd}" Width="48"
-                             AutomationProperties.Name="Forward window end hour" />
-                    <TextBlock Grid.Column="5" Text="Tries" Classes="caption" VerticalAlignment="Center"
+                    <NumericUpDown Grid.Column="3" Width="80" FormatString="0"
+                                   Minimum="1" Maximum="20"
+                                   Value="{Binding EditRetryLimit, Mode=TwoWay}"
+                                   AutomationProperties.Name="Retry limit" />
+                    <TextBlock Grid.Column="4" Text="Window" Classes="caption" VerticalAlignment="Center"
                                Foreground="{DynamicResource MutedBrush}" />
-                    <TextBox Grid.Column="6" Text="{Binding EditRetryLimit}" Width="48"
-                             AutomationProperties.Name="Retry limit" />
+                    <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4">
+                        <NumericUpDown Width="72" FormatString="00"
+                                       Minimum="0" Maximum="23"
+                                       Value="{Binding EditWindowStartHour, Mode=TwoWay}"
+                                       AutomationProperties.Name="Forward window start hour" />
+                        <TextBlock Text="→" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource MutedBrush}" />
+                        <NumericUpDown Width="72" FormatString="00"
+                                       Minimum="0" Maximum="23"
+                                       Value="{Binding EditWindowEndHour, Mode=TwoWay}"
+                                       AutomationProperties.Name="Forward window end hour" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="6" Text="{Binding WindowLabel}" Classes="caption"
+                               VerticalAlignment="Center"
+                               Foreground="{DynamicResource MutedBrush}" />
                     <Button Grid.Column="7" Content="Save schedule"
                             HorizontalAlignment="Left" Margin="8,0,0,0"
                             Command="{Binding SaveScheduleCommand}"
@@ -115,7 +124,7 @@
                         <Border Classes="panel" Padding="12,10" Margin="0,0,0,10">
                             <StackPanel Spacing="6">
 
-                                <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
+                                <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="8">
                                     <TextBlock Grid.Column="0" Text="{Binding Callsign}"
                                                Classes="subhead" FontWeight="SemiBold"
                                                Foreground="{DynamicResource TextBrush}" />
@@ -128,10 +137,36 @@
                                     <TextBlock Grid.Column="3" Text="{Binding CountsText}"
                                                Classes="caption" VerticalAlignment="Bottom"
                                                Foreground="{DynamicResource MutedBrush}" />
+                                    <!-- The word is the state; the colour only
+                                         backs it up. -->
+                                    <Border Grid.Column="4" Padding="6,1" CornerRadius="3"
+                                            VerticalAlignment="Center"
+                                            Background="{DynamicResource InsetBrush}"
+                                            BorderBrush="{DynamicResource BorderBrush}"
+                                            BorderThickness="1">
+                                        <TextBlock Text="{Binding StateBadge}" Classes="caption"
+                                                   Foreground="{Binding StateBrush, Converter={StaticResource PaletteBrush}}" />
+                                    </Border>
                                 </Grid>
 
                                 <TextBlock Text="{Binding WaitReason}" Classes="body" TextWrapping="Wrap"
                                            Foreground="{DynamicResource WarnBrush}" />
+
+                                <!-- One card's buttons act on that card's peer. -->
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Button Content="Forward now"
+                                            Command="{Binding $parent[Window].((vm:ForwardingWindowViewModel)DataContext).ForwardPeerNowCommand}"
+                                            CommandParameter="{Binding}"
+                                            ToolTip.Tip="Try this peer at the next cycle, without waiting for its interval or backoff" />
+                                    <Button Content="Retry"
+                                            Command="{Binding $parent[Window].((vm:ForwardingWindowViewModel)DataContext).RetryPeerCommand}"
+                                            CommandParameter="{Binding}"
+                                            ToolTip.Tip="Clear the failures and the hold so this peer is tried again" />
+                                    <Button Content="{Binding HoldLabel}"
+                                            Command="{Binding $parent[Window].((vm:ForwardingWindowViewModel)DataContext).ToggleHoldPeerCommand}"
+                                            CommandParameter="{Binding}"
+                                            ToolTip.Tip="Stop trying this peer, or let it be tried again" />
+                                </StackPanel>
 
                                 <ItemsControl ItemsSource="{Binding Messages}">
                                     <ItemsControl.ItemTemplate>

@@ -25,7 +25,9 @@ public sealed record ForwardPeerSnapshot(
     int PortNum,
     IReadOnlyList<ForwardMessageSnapshot> Messages,
     bool SessionOpen,
-    bool RetryLimitReached = false);
+    bool RetryLimitReached = false,
+    bool Held = false,
+    bool OutsideWindow = false);
 
 /// <summary>
 /// One forwarding attempt, taken from the node's runtime events.
@@ -49,7 +51,15 @@ public sealed record ForwardingPeer(
     string CountsText,
     string TranscriptEmpty,
     IReadOnlyList<RuntimeEvent> Transcript,
-    bool Stuck);
+    bool Stuck,
+    bool Held = false,
+    string StateBadge = "",
+    string StateBrush = "",
+    bool OutsideWindow = false)
+{
+    /// <summary>What the one hold button says for this peer.</summary>
+    public string HoldLabel => Held ? "Release" : "Hold";
+}
 
 /// <summary>One message line.</summary>
 public sealed record ForwardMessageRow(int Number, string Text);
@@ -131,11 +141,34 @@ public static class ForwardingView
                 $"log: {mine.Sum(a => a.Sent)} sent, {mine.Sum(a => a.Received)} received",
                 LogEmpty,
                 transcript,
-                peer.RetryLimitReached));
+                peer.RetryLimitReached,
+                peer.Held,
+                Badge(peer, lastFailure),
+                BadgeBrush(peer, lastFailure),
+                peer.OutsideWindow));
         }
 
         return new ForwardingReport(Summary(blocks, peers, due, interval), blocks);
     }
+
+    /// <summary>
+    /// The one-word state of a peer, in the order that matters: a hold is a
+    /// decision, a spent retry limit is a stop, a failure is a set-back.
+    /// </summary>
+    public static string Badge(ForwardPeerSnapshot peer, ForwardAttempt? lastFailure) =>
+        peer.Held ? "Held"
+        : peer.RetryLimitReached ? "Out of tries"
+        : lastFailure is { Error: { Length: > 0 } } ? "Backing off"
+        : peer.OutsideWindow ? "Outside window"
+        : "Waiting";
+
+    /// <summary>The colour key for the badge. The word is the first signal.</summary>
+    public static string BadgeBrush(ForwardPeerSnapshot peer, ForwardAttempt? lastFailure) =>
+        peer.Held ? "WarnBrush"
+        : peer.RetryLimitReached ? "DownBrush"
+        : lastFailure is { Error: { Length: > 0 } } ? "WarnBrush"
+        : peer.OutsideWindow ? "MutedBrush"
+        : "UpBrush";
 
     private static string MessageLine(ForwardMessageSnapshot message, DateTimeOffset now) =>
         $"#{message.Number} {message.From} to {message.To}, {Size(message.Size)}, {Age(now - message.StoredAt)}" +

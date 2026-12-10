@@ -6,7 +6,7 @@ namespace QSPacket.App.Tests;
 
 /// <summary>
 /// The forwarding window's controls: what it sends to the node, and what it
-/// refuses to send when the text in a box is not usable.
+/// refuses to send when the schedule in the box is not usable.
 /// </summary>
 public sealed class ForwardingControlTests
 {
@@ -52,6 +52,10 @@ public sealed class ForwardingControlTests
                 c, 1, "port 1", [], "due now", "Waiting for the next cycle.", "1 attempt",
                 "log: 1 sent, 0 received", "none", [], false)).ToArray());
 
+    private static ForwardingPeer Held(string call) =>
+        new(call, 1, "port 1", [], "due now", "Held by the sysop.", "1 attempt",
+            "log: 1 sent, 0 received", "none", [], false, true, "Held", "WarnBrush");
+
     private static ForwardingWindowViewModel Window(Recorder recorder, params string[] calls)
     {
         var vm = new ForwardingWindowViewModel(() => Report(calls), recorder);
@@ -64,10 +68,11 @@ public sealed class ForwardingControlTests
     {
         var vm = Window(new Recorder(), "GB7ABC");
 
-        Assert.Equal("15", vm.EditInterval);
-        Assert.Equal("22", vm.EditWindowStart);
-        Assert.Equal("6", vm.EditWindowEnd);
-        Assert.Equal("5", vm.EditRetryLimit);
+        Assert.Equal(15, vm.EditIntervalMinutes);
+        Assert.Equal(22, vm.EditWindowStartHour);
+        Assert.Equal(6, vm.EditWindowEndHour);
+        Assert.Equal(5, vm.EditRetryLimit);
+        Assert.Equal("Window 22 → 06 UTC", vm.WindowLabel);
     }
 
     [Fact]
@@ -75,7 +80,7 @@ public sealed class ForwardingControlTests
     {
         var recorder = new Recorder();
         var vm = Window(recorder, "GB7ABC");
-        vm.EditWindowStart = "24";
+        vm.EditWindowStartHour = 24;
 
         vm.SaveScheduleCommand.Execute(null);
 
@@ -114,23 +119,42 @@ public sealed class ForwardingControlTests
         var recorder = new Recorder();
         var vm = Window(recorder, "GB7ABC");
 
-        vm.ForwardNowCommand.Execute(null);
+        vm.ForwardPeerNowCommand.Execute(vm.Peers[0]);
 
         Assert.Contains("now GB7ABC", recorder.Calls);
         Assert.Contains("next cycle", vm.Status);
     }
 
+    /// <summary>
+    /// Each card's buttons carry their own peer, so two cards side by side
+    /// cannot act on the wrong one, whatever is chosen in the schedule box.
+    /// </summary>
     [Fact]
-    public void RetryAndTheHoldButtonsNameTheirPeer()
+    public void ACardActsOnItsOwnPeerNotOnTheChosenOne()
     {
         var recorder = new Recorder();
-        var vm = Window(recorder, "GB7ABC");
+        var vm = Window(recorder, "GB7ABC", "GB7XYZ");
 
-        vm.RetryCommand.Execute(null);
-        vm.HoldCommand.Execute(null);
-        vm.ReleaseCommand.Execute(null);
+        // The schedule box holds the first peer; the second card is pressed.
+        vm.Selected = vm.Peers[0];
+        vm.ForwardPeerNowCommand.Execute(vm.Peers[1]);
 
-        Assert.Equal(["retry GB7ABC", "hold GB7ABC True", "hold GB7ABC False"], recorder.Calls);
+        Assert.Equal(["now GB7XYZ"], recorder.Calls);
+    }
+
+    [Fact]
+    public void TheHoldButtonNamesItsPeerAndFollowsItsState()
+    {
+        var recorder = new Recorder();
+        var vm = new ForwardingWindowViewModel(
+            () => new ForwardingReport(
+                new ForwardingSummary("one peer", "", 1, 1, 0),
+                [Held("GB7ABC")]),
+            recorder);
+
+        vm.ToggleHoldPeerCommand.Execute(vm.Peers[0]);
+
+        Assert.Equal(["hold GB7ABC False"], recorder.Calls);
     }
 
     [Fact]
@@ -139,10 +163,9 @@ public sealed class ForwardingControlTests
         var recorder = new Recorder();
         var vm = new ForwardingWindowViewModel(() => Report(), recorder);
 
-        vm.ForwardNowCommand.Execute(null);
-        vm.RetryCommand.Execute(null);
-        vm.HoldCommand.Execute(null);
-        vm.ReleaseCommand.Execute(null);
+        vm.ForwardPeerNowCommand.Execute(null);
+        vm.RetryPeerCommand.Execute(null);
+        vm.ToggleHoldPeerCommand.Execute(null);
         vm.SaveScheduleCommand.Execute(null);
 
         Assert.Empty(recorder.Calls);
@@ -167,7 +190,7 @@ public sealed class ForwardingControlTests
         var vm = new ForwardingWindowViewModel(() => Report("GB7ABC"));
         vm.Selected = vm.Peers[0];
 
-        vm.ForwardNowCommand.Execute(null);
+        vm.ForwardPeerNowCommand.Execute(vm.Peers[0]);
 
         Assert.Contains("Nothing is connected", vm.Status);
     }

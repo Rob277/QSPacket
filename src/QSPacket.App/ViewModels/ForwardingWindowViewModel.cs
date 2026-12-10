@@ -31,13 +31,20 @@ public sealed partial class ForwardingWindowViewModel : ObservableObject
     /// <summary>The peer whose schedule is being edited, chosen from the list.</summary>
     [ObservableProperty] private ForwardingPeer? _selected;
 
-    [ObservableProperty] private string _editInterval = "";
+    [ObservableProperty] private int _editIntervalMinutes;
 
-    [ObservableProperty] private string _editWindowStart = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WindowLabel))]
+    private int _editWindowStartHour;
 
-    [ObservableProperty] private string _editWindowEnd = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WindowLabel))]
+    private int _editWindowEndHour;
 
-    [ObservableProperty] private string _editRetryLimit = "";
+    [ObservableProperty] private int _editRetryLimit;
+
+    /// <summary>"Window 08 → 22 UTC": the two hours, as one phrase.</summary>
+    public string WindowLabel => $"Window {EditWindowStartHour:00} → {EditWindowEndHour:00} UTC";
 
     /// <summary>What is wrong with the schedule in the box, one line each.</summary>
     [ObservableProperty] private string _editProblems = "";
@@ -50,55 +57,45 @@ public sealed partial class ForwardingWindowViewModel : ObservableObject
 
         if (Selected is null)
         {
-            EditInterval = EditWindowStart = EditWindowEnd = EditRetryLimit = "";
+            EditIntervalMinutes = 0;
+            EditWindowStartHour = 0;
+            EditWindowEndHour = 0;
+            EditRetryLimit = 0;
             return;
         }
 
         ForwardPolicy policy = _controls.PolicyFor(Selected.Callsign);
-        EditInterval = policy.IntervalMinutes.ToString();
-        EditWindowStart = policy.WindowStartHour.ToString();
-        EditWindowEnd = policy.WindowEndHour.ToString();
-        EditRetryLimit = policy.RetryLimit.ToString();
+        EditIntervalMinutes = policy.IntervalMinutes;
+        EditWindowStartHour = policy.WindowStartHour;
+        EditWindowEndHour = policy.WindowEndHour;
+        EditRetryLimit = policy.RetryLimit;
     }
 
+    // ------------------------------------------------------ one peer's actions
+
     [RelayCommand]
-    private void ForwardNow()
+    private void ForwardPeerNow(ForwardingPeer? peer) =>
+        Act(peer, row => _controls.AskNow(row.Callsign));
+
+    [RelayCommand]
+    private void RetryPeer(ForwardingPeer? peer) =>
+        Act(peer, row => _controls.Retry(row.Callsign));
+
+    [RelayCommand]
+    private void ToggleHoldPeer(ForwardingPeer? peer) =>
+        Act(peer, row => _controls.SetHeld(row.Callsign, !row.Held));
+
+    /// <summary>
+    /// Runs one action on the peer whose card holds the button, never on the
+    /// peer chosen for the schedule: a card must not act on its neighbour.
+    /// </summary>
+    private void Act(ForwardingPeer? peer, Func<ForwardingPeer, string> action)
     {
-        if (Selected is null) return;
+        if (peer is null) return;
 
         // The answer describes the action, so it is set after the refresh that
         // would otherwise replace it with the reading's own sentence.
-        string answer = _controls.AskNow(Selected.Callsign);
-        Refresh();
-        Status = answer;
-    }
-
-    [RelayCommand]
-    private void Retry()
-    {
-        if (Selected is null) return;
-
-        string answer = _controls.Retry(Selected.Callsign);
-        Refresh();
-        Status = answer;
-    }
-
-    [RelayCommand]
-    private void Hold()
-    {
-        if (Selected is null) return;
-
-        string answer = _controls.SetHeld(Selected.Callsign, true);
-        Refresh();
-        Status = answer;
-    }
-
-    [RelayCommand]
-    private void Release()
-    {
-        if (Selected is null) return;
-
-        string answer = _controls.SetHeld(Selected.Callsign, false);
+        string answer = action(peer);
         Refresh();
         Status = answer;
     }
@@ -112,14 +109,25 @@ public sealed partial class ForwardingWindowViewModel : ObservableObject
             return;
         }
 
-        var problems = ForwardPolicies.Validate(EditInterval, EditWindowStart, EditWindowEnd, EditRetryLimit).ToList();
+        var problems = new List<string>();
+
+        if (EditIntervalMinutes is < 0 or > ForwardPolicies.MaxIntervalMinutes)
+            problems.Add($"Interval: use 0 to {ForwardPolicies.MaxIntervalMinutes} minutes.");
+        if (EditWindowStartHour is < 0 or > 23)
+            problems.Add("Window start: use an hour from 0 to 23.");
+        if (EditWindowEndHour is < 0 or > 23)
+            problems.Add("Window end: use an hour from 0 to 23.");
+        if (EditRetryLimit is < 1 or > ForwardPolicies.MaxRetryLimit)
+            problems.Add($"Retry limit: use 1 to {ForwardPolicies.MaxRetryLimit} tries.");
+
         if (problems.Count > 0)
         {
             EditProblems = string.Join("\n", problems);
             return;
         }
 
-        var policy = ForwardPolicies.FromText(EditInterval, EditWindowStart, EditWindowEnd, EditRetryLimit);
+        var policy = new ForwardPolicy(
+            EditIntervalMinutes, EditWindowStartHour, EditWindowEndHour, EditRetryLimit);
         var refused = await _controls.SaveScheduleAsync(Selected.Callsign, policy);
 
         if (refused is { Count: > 0 })

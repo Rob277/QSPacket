@@ -161,10 +161,18 @@ public sealed partial class MainWindowViewModel
                 string.Equals(t.RemoteCall, peer.Callsign, StringComparison.OrdinalIgnoreCase));
 
             var state = _host?.ForwardState?.For(peer.Callsign);
-            bool stuck = state is not null &&
-                         state.Failures >= peer.Policy(config.ForwardIntervalMinutes).RetryLimit;
+            ForwardPolicy policy = peer.Policy(config.ForwardIntervalMinutes);
+            bool stuck = state is not null && state.Failures >= policy.RetryLimit;
 
-            peers.Add(new ForwardPeerSnapshot(peer.Callsign, peer.PortNum, messages, open, stuck));
+            // The window is a fact about the peer, so the view can say it
+            // without holding a clock of its own.
+            bool outside = !ForwardPolicies.IsWindowOpen(
+                policy.WindowStartHour, policy.WindowEndHour,
+                TimeOnly.FromDateTime(DateTime.Now));
+
+            peers.Add(new ForwardPeerSnapshot(
+                peer.Callsign, peer.PortNum, messages, open, stuck,
+                state?.Held ?? false, outside));
         }
 
         IReadOnlyList<QSPacket.Core.Node.RuntimeEvent> events =
