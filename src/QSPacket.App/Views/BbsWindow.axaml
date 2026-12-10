@@ -62,20 +62,19 @@
                         </Grid>
                     </Border>
 
-                    <!-- Three boxes rather than one: who, what about, and the
-                         sentence I half remember are different questions. -->
+                    <!-- One box, and the question it asks. Any is the
+                         default, because a word is often remembered without
+                         where it was. -->
                     <StackPanel DockPanel.Dock="Top" Margin="8,6,8,0" Spacing="4">
-                        <TextBox Text="{Binding SearchCall, Mode=TwoWay}"
-                                 AutomationProperties.Name="Search by callsign"
-                                 PlaceholderText="Call sign" />
-                        <TextBox Text="{Binding SearchSubject, Mode=TwoWay}"
-                                 AutomationProperties.Name="Search by subject"
-                                 PlaceholderText="Subject" />
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                            <TextBox Text="{Binding SearchText, Mode=TwoWay}"
-                                     AutomationProperties.Name="Search the message text"
-                                     PlaceholderText="Text in the message" />
-                            <Button Grid.Column="1" Content="Clear"
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                            <ComboBox Grid.Column="0" MinWidth="96"
+                                      ItemsSource="{Binding SearchFields}"
+                                      SelectedItem="{Binding SearchField, Mode=TwoWay}"
+                                      ToolTip.Tip="Which part of a message the box searches" />
+                            <TextBox Grid.Column="1" Text="{Binding Search, Mode=TwoWay}"
+                                     AutomationProperties.Name="Search the mailbox"
+                                     PlaceholderText="Find a call, subject or word" />
+                            <Button Grid.Column="2" Content="Clear"
                                     Command="{Binding ClearSearchCommand}" MinWidth="60" />
                         </Grid>
                     </StackPanel>
@@ -93,20 +92,46 @@
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="vm:BbsMessageRow">
-                                <StackPanel Spacing="1" Margin="0,2">
-                                    <TextBlock Classes="body"
-                                               Foreground="{DynamicResource TextBrush}"
-                                               TextTrimming="CharacterEllipsis"
-                                               Text="{Binding Subject}" />
-                                    <TextBlock Classes="caption"
-                                               Foreground="{DynamicResource MutedBrush}"
-                                               TextTrimming="CharacterEllipsis">
-                                        <Run Text="{Binding Number, StringFormat='#{0}'}" />
-                                        <Run Text="{Binding Type}" />
-                                        <Run Text="{Binding From}" />
-                                        <Run Text="{Binding Date}" />
-                                    </TextBlock>
-                                </StackPanel>
+                                <Grid ColumnDefinitions="Auto,*,96" ColumnSpacing="6" Margin="0,2">
+                                    <!-- The type badge, so P and B are seen before
+                                         the subject is read. -->
+                                    <Border Grid.Column="0" Width="18" Height="18"
+                                            CornerRadius="3" VerticalAlignment="Top"
+                                            Margin="0,1,0,0"
+                                            Background="{DynamicResource InsetBrush}"
+                                            BorderBrush="{DynamicResource BorderBrush}"
+                                            BorderThickness="1">
+                                        <TextBlock Text="{Binding TypeLetter}"
+                                                   Classes="caption"
+                                                   Foreground="{DynamicResource MutedBrush}"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Spacing="1">
+                                        <TextBlock Classes="body"
+                                                   FontWeight="{Binding SubjectWeight}"
+                                                   Foreground="{DynamicResource TextBrush}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   Text="{Binding Subject}" />
+                                        <TextBlock Classes="caption"
+                                                   Foreground="{DynamicResource MutedBrush}"
+                                                   TextTrimming="CharacterEllipsis">
+                                            <Run Text="{Binding Number, StringFormat='#{0}'}" />
+                                            <Run Text="{Binding From}" />
+                                        </TextBlock>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Spacing="1">
+                                        <TextBlock Classes="caption"
+                                                   Text="{Binding Date}"
+                                                   TextAlignment="Right"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   Foreground="{DynamicResource MutedBrush}" />
+                                        <TextBlock Classes="caption"
+                                                   Text="{Binding SizeText}"
+                                                   TextAlignment="Right"
+                                                   Foreground="{DynamicResource MutedBrush}" />
+                                    </StackPanel>
+                                </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>

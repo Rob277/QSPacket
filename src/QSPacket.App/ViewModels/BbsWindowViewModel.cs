@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Packet.Fbb;
@@ -73,15 +74,28 @@ public sealed partial class BbsWindowViewModel : ObservableObject
 
     // -------------------------------------------------------------- the search
 
-    [ObservableProperty] private string _searchCall = "";
-    [ObservableProperty] private string _searchSubject = "";
-    [ObservableProperty] private string _searchText = "";
+    /// <summary>The questions the one box can ask.</summary>
+    public IReadOnlyList<string> SearchFields { get; } = ["Any", "From", "Subject", "Text"];
 
-    partial void OnSearchCallChanged(string value) => Refresh();
-    partial void OnSearchSubjectChanged(string value) => Refresh();
-    partial void OnSearchTextChanged(string value) => Refresh();
+    [ObservableProperty] private string _searchField = "Any";
 
-    public MailQuery Query => new() { Call = SearchCall, Subject = SearchSubject, Text = SearchText };
+    [ObservableProperty] private string _search = "";
+
+    partial void OnSearchFieldChanged(string value) => Refresh();
+
+    partial void OnSearchChanged(string value) => Refresh();
+
+    /// <summary>
+    /// The one box, read as the chosen question. One field is filled, so the
+    /// search rules in Core still decide every match.
+    /// </summary>
+    public MailQuery Query => SearchField switch
+    {
+        "From" => new MailQuery { Call = Search },
+        "Subject" => new MailQuery { Subject = Search },
+        "Text" => new MailQuery { Text = Search },
+        _ => new MailQuery { Any = Search },
+    };
 
     /// <summary>"showing 12 of 340", so a hidden message is never a surprise.</summary>
     public string CountText => MailSearch.CountLine(_matched, _total);
@@ -91,12 +105,7 @@ public sealed partial class BbsWindowViewModel : ObservableObject
     public bool HasMessages => Messages.Count > 0;
 
     [RelayCommand]
-    public void ClearSearch()
-    {
-        SearchCall = "";
-        SearchSubject = "";
-        SearchText = "";
-    }
+    public void ClearSearch() => Search = "";
 
     // ---------------------------------------------------------- housekeeping
 
@@ -401,7 +410,7 @@ public sealed partial class BbsWindowViewModel : ObservableObject
         Messages.Clear();
 
         foreach (var message in matching)
-            Messages.Add(BbsMessageRow.Create(message));
+            Messages.Add(BbsMessageRow.Create(message, _boardCall));
 
         SelectedMessage = keep is { } number
             ? Messages.FirstOrDefault(row => row.Number == number)
@@ -520,6 +529,9 @@ public sealed class BbsMessageRow
 
     public required string Type { get; init; }
 
+    /// <summary>The one-letter badge in the list: P for personal, B for a bulletin.</summary>
+    public required string TypeLetter { get; init; }
+
     public required string From { get; init; }
 
     public required string To { get; init; }
@@ -528,17 +540,38 @@ public sealed class BbsMessageRow
 
     public required string Date { get; init; }
 
+    /// <summary>The message size, so a long one can be seen before it is opened.</summary>
+    public required string SizeText { get; init; }
+
+    /// <summary>True when nobody has read this message on this board.</summary>
+    public required bool IsUnread { get; init; }
+
+    /// <summary>An unread subject is bold, so it stands out in the list.</summary>
+    public FontWeight SubjectWeight => IsUnread ? FontWeight.Bold : FontWeight.Normal;
+
     public string Summary => $"{Number}  {From,-10} {To,-12} {Subject}";
 
-    public static BbsMessageRow Create(BbsMessage message) => new()
+    public static BbsMessageRow Create(BbsMessage message, string boardCall)
     {
-        Number = message.Number,
-        Type = message.Type == B2MessageType.Bulletin ? "Bulletin" : "Private",
-        From = message.From,
-        To = string.Join(",", message.To),
-        Subject = message.Subject,
-        Date = message.Date,
-    };
+        bool bulletin = message.Type == B2MessageType.Bulletin;
+
+        // Body and attachments are the bytes that will be forwarded.
+        int bytes = System.Text.Encoding.ASCII.GetByteCount(message.Body)
+                    + message.Attachments.Sum(attachment => attachment.Content.Length);
+
+        return new BbsMessageRow
+        {
+            Number = message.Number,
+            Type = bulletin ? "Bulletin" : "Private",
+            TypeLetter = bulletin ? "B" : "P",
+            From = message.From,
+            To = string.Join(",", message.To),
+            Subject = message.Subject,
+            Date = message.Date,
+            SizeText = bytes < 1024 ? $"{bytes} B" : $"{bytes / 1024.0:F1} kB",
+            IsUnread = !message.HasBeenReadBy(boardCall),
+        };
+    }
 }
 
 /// <summary>One bulletin area in the housekeeping list.</summary>

@@ -19,7 +19,12 @@ public sealed record MailQuery
     /// <summary>Matches the message text.</summary>
     public string Text { get; init; } = "";
 
-    public bool IsEmpty => Call.Trim().Length == 0 && Subject.Trim().Length == 0 && Text.Trim().Length == 0;
+    /// <summary>Matches the call signs, the subject or the text, whichever has it.</summary>
+    public string Any { get; init; } = "";
+
+    public bool IsEmpty =>
+        Call.Trim().Length == 0 && Subject.Trim().Length == 0 &&
+        Text.Trim().Length == 0 && Any.Trim().Length == 0;
 }
 
 /// <summary>
@@ -40,6 +45,15 @@ public static class MailSearch
 
         string text = query.Text.Trim();
         if (text.Length > 0 && !Contains(message.Body, text)) return false;
+
+        string any = query.Any.Trim();
+        if (any.Length > 0 &&
+            !message.Involves(any) &&
+            !Contains(message.Subject, any) &&
+            !Contains(message.Body, any))
+        {
+            return false;
+        }
 
         return true;
     }

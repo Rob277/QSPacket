@@ -45,25 +45,41 @@ public sealed class MailboxHousekeepingTests
         Forwarded = forwarded,
     };
 
+    /// <summary>
+    /// One box and a choice. Each choice must return the set the old box for that
+    /// field returned, and Any must find a word wherever it sits.
+    /// </summary>
     [Fact]
-    public async Task TheSearchBoxes_FilterTheListAndCountIt()
+    public async Task TheSearchBoxFiltersByTheChosenField()
     {
         var store = await StoreAsync(
-            Message(1, "M0ABC", "GB7TST", "Antenna"),
-            Message(2, "G4XYZ", "GB7TST", "Rotator"),
-            Message(3, "M0ABC", "GB7TST", "Rotator again"));
+            Message(1, "M0ABC", "GB7TST", "Antenna", "snow on the mast"),
+            Message(2, "G4XYZ", "GB7TST", "Rotator", "mast bearing"),
+            Message(3, "M0ABC", "GB7TST", "Rotator again", "snow again"));
 
         var vm = new BbsWindowViewModel(store, "GB7TST");
 
-        vm.SearchCall = "m0abc";
+        vm.SearchField = "From";
+        vm.Search = "m0abc";
 
         Assert.Equal(2, vm.Messages.Count);
         Assert.Contains("2 of 3", vm.CountText);
+        Assert.Equal([3, 1], vm.Messages.Select(row => row.Number));
 
-        vm.SearchSubject = "rotator";
+        vm.SearchField = "Subject";
+        vm.Search = "rotator";
 
-        Assert.Single(vm.Messages);
-        Assert.Equal(3, vm.Messages[0].Number);
+        Assert.Equal([3, 2], vm.Messages.Select(row => row.Number));
+
+        vm.SearchField = "Text";
+        vm.Search = "snow";
+
+        Assert.Equal([3, 1], vm.Messages.Select(row => row.Number));
+
+        vm.SearchField = "Any";
+        vm.Search = "mast";
+
+        Assert.Equal([2, 1], vm.Messages.Select(row => row.Number));
     }
 
     [Fact]
@@ -71,7 +87,8 @@ public sealed class MailboxHousekeepingTests
     {
         var vm = new BbsWindowViewModel(await StoreAsync(Message(1, "M0ABC", "GB7TST")), "GB7TST");
 
-        vm.SearchText = "snow";
+        vm.SearchField = "Text";
+        vm.Search = "snow";
 
         Assert.Empty(vm.Messages);
         Assert.False(vm.HasMessages);
