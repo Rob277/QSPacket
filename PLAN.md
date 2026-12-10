@@ -1241,6 +1241,15 @@ Seen locally, on this machine:
    `%APPDATA%\QSPacket\direwolf-1.conf` written). Nothing was configured by hand.
 5. Uninstall removed the program folder and left `%APPDATA%\QSPacket` as it was.
 
+**The tagged run (v0.1.0-rc2).** `8843392`, run
+[48585683712](https://github.com/Rob277/QSPacket/actions/runs/48585683712): green on both platforms.
+The Windows job built the installer and the payload check passed. The pre-release holds
+`qspacket-0.1.0-rc2-win-x64-setup.exe` (1096.8 MB), the `.deb` (38.9 MB) and the zip (78 MB). One
+mistake: the script had left its Dire Wolf download in `out/`, where `out/*.zip` picked it up, so
+`direwolf-1.8.1-win_x86_64.zip` (19.2 MB) was attached to the release as if it were ours. The
+download now goes to `out/cache/`, and the next tag will not carry it. The stray file stays on
+rc2, because deleting a release asset needs a token this session does not hold.
+
 Not verified, and written here so it is not forgotten: the install was tried on a machine that
 has .NET and a desktop, not on a bare Windows VM; the installer is unsigned, so Windows will show
 "unknown publisher" until the file earns reputation; and Dire Wolf 1.8.1 is the newest published

@@ -76,10 +76,16 @@ if ($SkipModel) {
 
 # 2. Dire Wolf, the soundcard modem. Our app launches direwolf.exe and, for
 #    CM108 GPIO PTT, direwolf launches cm108.exe beside it.
-$dwZip = Join-Path $out "direwolf-$DireWolfVersion-win_x86_64.zip"
+#
+#    Kept in out\cache, not out: the workflow publishes out\*.zip as our own
+#    artefacts, and the first run attached this third-party download to the
+#    release beside them.
+$cache = Join-Path $out 'cache'
+New-Item -ItemType Directory -Force -Path $cache | Out-Null
+$dwZip = Join-Path $cache "direwolf-$DireWolfVersion-win_x86_64.zip"
 Get-Checked -Url $DireWolfUrl -Path $dwZip -Sha256 $DireWolfSha -What 'Dire Wolf'
 
-$dwRoot = Join-Path $out 'direwolf-unpacked'
+$dwRoot = Join-Path $cache 'direwolf-unpacked'
 if (Test-Path $dwRoot) { Remove-Item $dwRoot -Recurse -Force }
 Expand-Archive -Path $dwZip -DestinationPath $dwRoot -Force
 $dwSource = Get-ChildItem -Path $dwRoot -Directory | Select-Object -First 1
