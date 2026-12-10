@@ -426,6 +426,29 @@ public sealed partial class BbsWindowViewModel : ObservableObject
             return;
         }
 
+        // Killing mail is the one action here that cannot be undone, and it is
+        // reached by a single click in the message reader, so it is asked first
+        // for the same reason old mail is.
+        if (ConfirmAsync is null)
+        {
+            Status = $"Nothing killed: message {row.Number} would go, and the window did not ask.";
+            return;
+        }
+
+        bool agreed = await ConfirmAsync(new ConfirmRequest
+        {
+            Title = "Kill this message?",
+            Message = $"Message {row.Number} will be deleted for good. It cannot be brought back, " +
+                      "and any station that sent it will not know it is gone.",
+            ConfirmLabel = "Kill",
+        });
+
+        if (!agreed)
+        {
+            Status = "Nothing was killed.";
+            return;
+        }
+
         bool killed = await _store.KillAsync(row.Number);
 
         Status = killed

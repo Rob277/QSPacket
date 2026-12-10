@@ -3,7 +3,7 @@
         xmlns:vm="using:QSPacket.App.ViewModels"
         x:Class="QSPacket.App.Views.LogWindow"
         x:DataType="vm:LogWindowViewModel"
-        Title="QSPacket log"
+        Title="QSPacket — Log"
         Width="900" Height="620"
         MinWidth="640" MinHeight="400"
         WindowStartupLocation="CenterOwner"
@@ -35,7 +35,7 @@
                     <ComboBox Grid.Column="1" ItemsSource="{Binding Categories}"
                               SelectedItem="{Binding SelectedCategory}" MaxWidth="200"
                               HorizontalAlignment="Left" />
-                    <TextBox Grid.Column="2" Text="{Binding Search}" Watermark="Find in the log"
+                    <TextBox Grid.Column="2" Text="{Binding Search}" PlaceholderText="Find in the log"
                              MinWidth="200" />
                     <Button Grid.Column="3" Content="Clear" Command="{Binding ClearFilterCommand}"
                             FontSize="11" />

@@ -175,7 +175,7 @@ public class ApplicationToggleTests
     }
 
     [Fact]
-    public void AHandAddedApplicationKeepsAFreeCallsignAndCanBeRemoved()
+    public async Task AHandAddedApplicationKeepsAFreeCallsignAndCanBeRemoved()
     {
         var (window, _) = Open();
         Tab(window, "BBS").IsOn = true;
@@ -187,7 +187,8 @@ public class ApplicationToggleTests
         Assert.True(added!.IsCustom);
         Assert.Equal("GB7TST-2", added.Slot.Callsign);
 
-        window.RemoveCommand.Execute(null);
+        window.ConfirmAsync = _ => Task.FromResult(true);
+        await window.RemoveCommand.ExecuteAsync(null);
         Assert.DoesNotContain(added, window.Tabs);
     }
 

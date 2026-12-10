@@ -3,7 +3,7 @@
         xmlns:vm="using:QSPacket.App.ViewModels"
         x:Class="QSPacket.App.Views.BbsWindow"
         x:DataType="vm:BbsWindowViewModel"
-        Title="QSPacket Mailbox"
+        Title="QSPacket — Mailbox"
         Width="900" Height="600"
         MinWidth="700" MinHeight="460"
         WindowStartupLocation="CenterOwner"

@@ -5,7 +5,7 @@
         xmlns:conv="using:QSPacket.App.Converters"
         x:Class="QSPacket.App.Views.MapWindow"
         x:DataType="vm:MapWindowViewModel"
-        Title="QSPacket map"
+        Title="QSPacket — Map"
         Width="1040" Height="760"
         MinWidth="760" MinHeight="520"
         WindowStartupLocation="CenterOwner"

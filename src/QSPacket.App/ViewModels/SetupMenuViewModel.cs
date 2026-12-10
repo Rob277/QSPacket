@@ -97,6 +97,12 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         SnmpCommunity = _working.SnmpCommunity;
         NetRomOnHf = _working.NetRomOnHfEnabled;
         Inp3 = _working.Inp3Enabled;
+        NetRomObsInit = _working.NetRomObsInit;
+        NetRomObsMin = _working.NetRomObsMin;
+        NetRomMinQuality = _working.NetRomMinQuality;
+        NetRomMaxNodes = _working.NetRomMaxNodes;
+        NetRomNodesPacLen = _working.NetRomNodesPacLen ?? 0;
+        StatsRetentionDays = _working.StatisticsRetentionDays;
 
         LlmEnabled = _working.LlmEnabled;
         LlmModelPath = _working.LlmModelPath;
@@ -111,6 +117,7 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         PropertyChanged += (_, _) =>
         {
             if (!_validating) RefreshValidation();
+            RefreshDirty();
         };
 
         Licenses = new LicenseSettingsViewModel(main);
@@ -154,6 +161,12 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         _live = main.LivePorts;
         if (_live is not null) _live.PortStateChanged += OnLivePortChanged;
         RefreshVaraStates();
+
+        // What the file would say if nothing else changed. Taken last, when
+        // every panel this window owns already exists, so opening the window is
+        // clean and can close without a question.
+        _cleanText = CurrentText();
+        IsDirty = false;
     }
 
     private readonly PortManager? _live;
@@ -321,6 +334,12 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         new("Telnet console address", "TELNETBIND", "Network"),
         new("Run NET/ROM on HF ports", "NETROMONHF", "Network"),
         new("INP3 routing", "INP3", "Network"),
+        new("Route freshness", "OBSINIT", "Network"),
+        new("When a route stops being advertised", "OBSMIN", "Network"),
+        new("Worst route quality kept", "MINQUAL", "Network"),
+        new("Routing table size", "MAXNODES", "Network"),
+        new("NODES broadcast length", "NODESPACLEN", "Network"),
+        new("Statistics retention", "STATSRETENTION", "Network"),
         new("Callsign database mode", "CALLSIGNDBMODE", "Callsigns"),
         new("Look up unknown callsigns", "CALLSIGNDBLOOKUP", "Callsigns"),
         new("Licence refresh interval", "CALLSIGNDBREFRESH", "Callsigns"),
@@ -400,6 +419,9 @@ public sealed partial class SetupMenuViewModel : ObservableObject
 
     [ObservableProperty] private int _idleTimeoutMinutes = 15;
     [ObservableProperty] private string _sysopPassword = "";
+
+    /// <summary>Shows the sysop password on purpose, for reading it back aloud.</summary>
+    [ObservableProperty] private bool _showSysopPassword;
     [ObservableProperty] private string _connectText = "";
 
     // -------------------------------------------------------------- ports
@@ -444,45 +466,45 @@ public sealed partial class SetupMenuViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Replaces one port in the saved configuration with a block file, then
-    /// reloads and rebuilds the editor. Answers one line for the window and
-    /// never throws: an import that failed must leave the node running.
+    /// Stages one port block in the working copy, replacing the port with the
+    /// same number. Nothing is written here: the normal Apply path saves it, as
+    /// it saves every other edit in this window, so an import cannot save edits
+    /// the sysop has not applied.
     /// </summary>
-    public async Task<string> ImportPortBlockAsync(string text)
+    public string ImportPortBlock(string text)
     {
         int? number = QSPacket.Core.Config.PortBlock.PortNumber(text);
 
         if (number is null)
             return "That file does not describe a port, so nothing was changed.";
 
-        if (!File.Exists(ConfigPath))
-            return "There is no configuration file yet. Save once, then import.";
+        var parser = new ConfigParser();
+        QspacketConfig staged = parser.Parse(
+            QSPacket.Core.Config.PortBlock.Replace(parser.Serialize(_working), text));
 
-        try
-        {
-            // The previous file is kept, exactly as for a save: an import that
-            // replaces the wrong port is a file to copy back.
-            QSPacket.Core.Config.ConfigBackups.CopyBeforeSave(ConfigPath);
+        PortConfig? imported = staged.Ports.FirstOrDefault(p => p.PortNum == number);
 
-            string merged = QSPacket.Core.Config.PortBlock.Replace(
-                File.ReadAllText(ConfigPath), text);
+        if (imported is null)
+            return $"The block names port {number} but could not be read, so nothing was changed.";
 
-            File.WriteAllText(ConfigPath, merged);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return $"The port could not be written: {ex.Message}";
-        }
+        int index = _working.Ports.FindIndex(p => p.PortNum == number);
+        if (index >= 0) _working.Ports[index] = imported;
+        else _working.Ports.Add(imported);
 
-        await _main.ReloadConfigAsync();
+        var row = PortEditRow.From(imported);
 
-        Ports.Clear();
-        foreach (var port in _main.Config.Ports.OrderBy(p => p.PortNum))
-            Ports.Add(PortEditRow.From(port));
+        int rowIndex = -1;
+        for (int i = 0; i < Ports.Count; i++)
+            if (Ports[i].PortNum == number) { rowIndex = i; break; }
 
-        SelectedPort = Ports.FirstOrDefault(p => p.PortNum == number) ?? Ports.FirstOrDefault();
+        if (rowIndex >= 0) Ports[rowIndex] = row;
+        else Ports.Add(row);
 
-        return $"Port {number} imported and reloaded. Other tabs show the old file until this window is reopened.";
+        SelectedPort = row;
+        RefreshValidation();
+        RefreshDirty();
+
+        return $"Port {number} is on screen. Press Apply to save it.";
     }
 
     [RelayCommand]
@@ -619,6 +641,39 @@ public sealed partial class SetupMenuViewModel : ObservableObject
     [ObservableProperty] private bool _telnet;
     [ObservableProperty] private bool _netRomOnHf;
     [ObservableProperty] private bool _inp3;
+
+    // NET/ROM routing tuning. These were file-only settings until now: OBSINIT,
+    // OBSMIN and MINQUAL decide how long a route lives and how poor a route is
+    // still kept, so a new sysop needs them in front of them, under Advanced.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NetRomTuningWarning))]
+    [NotifyPropertyChangedFor(nameof(HasNetRomTuningWarning))]
+    private int _netRomObsInit = 6;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NetRomTuningWarning))]
+    [NotifyPropertyChangedFor(nameof(HasNetRomTuningWarning))]
+    private int _netRomObsMin = 4;
+
+    [ObservableProperty] private int _netRomMinQuality;
+    [ObservableProperty] private int _netRomMaxNodes = 1024;
+
+    /// <summary>NODESPACLEN: the most octets of NODES information. Zero means the default.</summary>
+    [ObservableProperty] private int _netRomNodesPacLen;
+
+    /// <summary>How many days of statistics are kept. Zero keeps today only.</summary>
+    [ObservableProperty] private int _statsRetentionDays = QSPacket.Core.Node.StatisticsLimits.DefaultRetentionDays;
+
+    /// <summary>
+    /// Set when OBSMIN is above OBSINIT. A route refreshed by a NODES broadcast
+    /// starts at OBSINIT, so it would never reach OBSMIN and so would never be
+    /// advertised to neighbours, and the node would look silent to them.
+    /// </summary>
+    public string NetRomTuningWarning => NetRomObsMin > NetRomObsInit
+        ? "OBSMIN is above OBSINIT, so no learned route would ever be advertised. Set OBSMIN at or below OBSINIT."
+        : "";
+
+    public bool HasNetRomTuningWarning => NetRomTuningWarning.Length > 0;
 
     public string NetRomOnHfWarning => NetRomOnHf
         ? "Not generally advised on HF: NET/ROM broadcasts its NODES table regularly, which " +
@@ -1391,6 +1446,12 @@ public sealed partial class SetupMenuViewModel : ObservableObject
             SnmpCommunity = source.SnmpCommunity;
             NetRomOnHf = source.NetRomOnHfEnabled;
             Inp3 = source.Inp3Enabled;
+            NetRomObsInit = source.NetRomObsInit;
+            NetRomObsMin = source.NetRomObsMin;
+            NetRomMinQuality = source.NetRomMinQuality;
+            NetRomMaxNodes = source.NetRomMaxNodes;
+            NetRomNodesPacLen = source.NetRomNodesPacLen ?? 0;
+            StatsRetentionDays = source.StatisticsRetentionDays;
 
             LlmEnabled = source.LlmEnabled;
             LlmModelPath = source.LlmModelPath;
@@ -1804,6 +1865,37 @@ public sealed partial class SetupMenuViewModel : ObservableObject
 
     // ------------------------------------------------------------- actions
 
+    /// <summary>
+    /// The serialised settings as they were when the window opened or last
+    /// saved. Comparing text, rather than a list of fields, means a setting
+    /// added later is covered without a second list to keep in step.
+    /// </summary>
+    private string _cleanText = "";
+
+    /// <summary>True when what is on screen differs from the last saved settings.</summary>
+    [ObservableProperty] private bool _isDirty;
+
+    /// <summary>A quiet line in the footer while edits are waiting to be saved.</summary>
+    public string DirtyText => IsDirty ? "Unsaved changes" : "";
+
+    partial void OnIsDirtyChanged(bool value) => OnPropertyChanged(nameof(DirtyText));
+
+    /// <summary>
+    /// Compares what the fields would write with the last saved text. The
+    /// licence settings are applied on their own, because the normal apply also
+    /// refreshes the preview text, which would call back into this check.
+    /// </summary>
+    private string CurrentText()
+    {
+        var parser = new ConfigParser();
+        var current = CopyOf(_main.Config);
+        ApplyToConfig(current, includeLicenses: false);
+        Licenses.ApplyToConfig(current);
+        return parser.Serialize(current);
+    }
+
+    private void RefreshDirty() => IsDirty = CurrentText() != _cleanText;
+
     /// <summary>Raised when the window should close; true when it saved.</summary>
     public event EventHandler<bool>? CloseRequested;
 
@@ -1811,7 +1903,14 @@ public sealed partial class SetupMenuViewModel : ObservableObject
     public Func<ConfirmRequest, Task<bool>>? ConfirmAsync { get; set; }
 
     [RelayCommand]
-    private async Task ApplyAsync()
+    private async Task ApplyAsync() => await ApplyCoreAsync();
+
+    /// <summary>
+    /// The one save path, and the one place that says whether it happened.
+    /// False means nothing was written: a validation error, a cancelled
+    /// confirmation, or a file that could not be written.
+    /// </summary>
+    private async Task<bool> ApplyCoreAsync()
     {
         RefreshValidation();
 
@@ -1820,7 +1919,7 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         if (problems > 0)
         {
             SaveMessage = $"Nothing was saved: {problems} problem(s) listed at the top.";
-            return;
+            return false;
         }
 
         // The summary is built from a copy, so cancelling here leaves the
@@ -1839,7 +1938,7 @@ public sealed partial class SetupMenuViewModel : ObservableObject
             if (!save)
             {
                 SaveMessage = "Save cancelled. The node was not changed.";
-                return;
+                return false;
             }
         }
 
@@ -1857,12 +1956,15 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             SaveMessage = $"Nothing was saved: the file could not be written ({ex.Message})";
-            return;
+            return false;
         }
 
         await _main.ReloadConfigAsync();
         Licenses.RefreshStatus();
         SaveMessage = "";
+        _cleanText = CurrentText();
+        IsDirty = false;
+        return true;
     }
 
     /// <summary>
@@ -1877,11 +1979,41 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         return parser.Parse(parser.Serialize(config));
     }
 
+    /// <summary>
+    /// Save, then close only if the save happened. A refused validation, a
+    /// cancelled confirmation or a failed write leaves the window open with the
+    /// sysop's edits, instead of closing as though the file had been written.
+    /// </summary>
     [RelayCommand]
     private async Task OkAsync()
     {
-        await ApplyAsync();
-        CloseRequested?.Invoke(this, true);
+        // Nothing typed means nothing to save: close without rewriting the
+        // file and restarting the node.
+        if (!IsDirty)
+        {
+            CloseRequested?.Invoke(this, true);
+            return;
+        }
+
+        if (await ApplyCoreAsync()) CloseRequested?.Invoke(this, true);
+    }
+
+    /// <summary>
+    /// Asks before unsaved edits are lost. Null refuses, so a window with no
+    /// confirm seam keeps the edits rather than dropping them silently.
+    /// </summary>
+    public async Task<bool> ConfirmDiscardAsync()
+    {
+        if (!IsDirty) return true;
+
+        if (ConfirmAsync is null) return false;
+
+        return await ConfirmAsync(new ConfirmRequest
+        {
+            Title = "Discard changes?",
+            Message = "This window has changes that are not saved. Close it and lose them?",
+            ConfirmLabel = "Discard",
+        });
     }
 
     [RelayCommand]
@@ -2003,6 +2135,16 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         target.SnmpCommunity = SnmpCommunity.Trim();
         target.NetRomOnHfEnabled = NetRomOnHf;
         target.Inp3Enabled = Inp3;
+
+        // Clamped to the ranges the parser accepts, so a value typed past a
+        // limit cannot make the file a warning the node then ignores.
+        target.NetRomObsInit = Math.Clamp(NetRomObsInit, 0, 255);
+        target.NetRomObsMin = Math.Clamp(NetRomObsMin, 0, 255);
+        target.NetRomMinQuality = Math.Clamp(NetRomMinQuality, 0, 255);
+        target.NetRomMaxNodes = NetRomMaxNodes > 0 ? NetRomMaxNodes : 1024;
+        target.NetRomNodesPacLen = NetRomNodesPacLen > 0 ? NetRomNodesPacLen : null;
+        target.StatisticsRetentionDays =
+            Math.Clamp(StatsRetentionDays, 0, QSPacket.Core.Node.StatisticsLimits.MaxRetentionDays);
 
         if (includeLicenses) Licenses.ApplyToConfig(target);
 

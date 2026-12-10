@@ -110,6 +110,9 @@ public sealed partial class SetupWizardViewModel : ObservableObject
 
     [ObservableProperty] private int _idleTimeoutMinutes = 15;
     [ObservableProperty] private string _sysopPassword = "";
+
+    /// <summary>Shows the sysop password on purpose, for reading it back aloud.</summary>
+    [ObservableProperty] private bool _showSysopPassword;
     [ObservableProperty] private string _connectText = "";
 
     /// <summary>
@@ -380,6 +383,25 @@ public sealed partial class PortEditRow : ObservableObject
     [ObservableProperty] private int _txDelay = 300;
     [ObservableProperty] private int _slotTime = 100;
     [ObservableProperty] private int _persist = 63;
+
+    /// <summary>
+    /// MAXFRAME: how many frames may be outstanding on this port. Zero means
+    /// the default, and is how a port with no MAXFRAME line stays that way.
+    /// </summary>
+    [ObservableProperty] private int _maxFrame;
+
+    /// <summary>TXTAIL in ms: the hold after the last frame. Zero means the default.</summary>
+    [ObservableProperty] private int _txTail;
+
+    /// <summary>FULLDUP: the line sends and receives at the same time.</summary>
+    [ObservableProperty] private bool _fullDuplex;
+
+    /// <summary>
+    /// Directives in the saved PORT block that the editor does not model,
+    /// carried through unchanged. A save from Setup must not drop a line the
+    /// sysop typed by hand, and the parser writes these back in source order.
+    /// </summary>
+    public List<RawLine> PreservedLines { get; set; } = [];
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(BandText))]
     private PortBand _band = PortBand.VhfUhf;
@@ -663,6 +685,10 @@ public sealed partial class PortEditRow : ObservableObject
             TxDelay = config.TxDelay ?? 300,
             SlotTime = config.SlotTime ?? 100,
             Persist = config.Persist ?? 63,
+            MaxFrame = config.MaxFrame ?? 0,
+            TxTail = config.TxTail ?? 0,
+            FullDuplex = config.FullDuplex ?? false,
+            PreservedLines = config.PreservedLines,
             Band = config.Band,
             AllowRestrictedClasses = config.AllowRestrictedClasses,
             AllowCalls = string.Join(",", config.AllowCallsigns),
@@ -704,6 +730,14 @@ public sealed partial class PortEditRow : ObservableObject
             BeaconText = BeaconText,
             BeaconIntervalMinutes = BeaconIntervalMinutes,
             BeaconRadioGroup = BeaconRadioGroup,
+
+            // Port settings the editor shows in Advanced, plus the raw lines it
+            // does not model: without these a save would quietly drop a port's
+            // MAXFRAME, TXTAIL, FULLDUP and any hand-written directive.
+            MaxFrame = MaxFrame > 0 ? MaxFrame : null,
+            TxTail = TxTail > 0 ? TxTail : null,
+            FullDuplex = FullDuplex ? true : null,
+            PreservedLines = PreservedLines,
         };
 
         switch (Kind)

@@ -4,7 +4,7 @@
         xmlns:node="using:QSPacket.Core.Node"
         x:Class="QSPacket.App.Views.TopologyWindow"
         x:DataType="vm:TopologyWindowViewModel"
-        Title="QSPacket NET/ROM topology"
+        Title="QSPacket — NET/ROM topology"
         Width="980" Height="720"
         MinWidth="700" MinHeight="440"
         WindowStartupLocation="CenterOwner"
@@ -51,7 +51,7 @@
                            Margin="8,0,0,0"
                            Foreground="{DynamicResource MutedBrush}" />
                 <TextBox Grid.Column="5" Text="{Binding Search}" MinWidth="160" FontSize="11"
-                         Watermark="call or alias"
+                         PlaceholderText="call or alias"
                          AutomationProperties.Name="Search a call or alias" />
                 <TextBlock Grid.Column="6" Text="{Binding RouteCountLine}" FontSize="11"
                            VerticalAlignment="Center" Margin="10,0,0,0"

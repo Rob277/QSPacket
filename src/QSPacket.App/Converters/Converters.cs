@@ -24,18 +24,28 @@ internal static class ThemedBrushes
 }
 
 /// <summary>
-/// A port's state dot: green when up, red when down.
+/// A state lamp: green when up, grey when off, red only when a thing that was
+/// expected has failed.
 /// <para>
 /// The dot is the one thing a sysop should be able to read at a glance from
-/// across the room, so it carries real meaning rather than decoration.
+/// across the room, so it carries real meaning rather than decoration. Red is
+/// kept for faults, so a station that is simply switched off does not wear the
+/// colour reserved for trouble.
 /// </para>
 /// </summary>
-public sealed class BoolToStateBrushConverter : IValueConverter
+public sealed class StateBrushConverter : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        value is true
-            ? ThemedBrushes.Get("UpBrush", "#5FB878")
-            : ThemedBrushes.Get("DownBrush", "#D16B6B");
+        value is LampState state
+            ? StateBrush(state)
+            : ThemedBrushes.Get("MutedBrush", "#8A9199");
+
+    public static IBrush StateBrush(LampState state) => state switch
+    {
+        LampState.Up => ThemedBrushes.Get("UpBrush", "#5FB878"),
+        LampState.Fault => ThemedBrushes.Get("DownBrush", "#D16B6B"),
+        _ => ThemedBrushes.Get("MutedBrush", "#8A9199"),
+    };
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();

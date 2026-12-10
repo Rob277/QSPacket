@@ -7,9 +7,29 @@ namespace QSPacket.App.Views;
 
 public partial class SetupMenuWindow : Window
 {
+    /// <summary>True once the sysop has agreed to lose unsaved edits.</summary>
+    private bool _discardApproved;
+
     public SetupMenuWindow()
     {
         InitializeComponent();
+
+        // The title-bar X and Cancel both reach Close, so the question is asked
+        // here, once, rather than in each button.
+        Closing += OnWindowClosing;
+    }
+
+    private async void OnWindowClosing(object? sender, WindowClosingEventArgs e)
+    {
+        if (_discardApproved) return;
+        if (DataContext is not SetupMenuViewModel vm || !vm.IsDirty) return;
+
+        e.Cancel = true;
+
+        if (!await vm.ConfirmDiscardAsync()) return;
+
+        _discardApproved = true;
+        Close();
     }
 
     /// <summary>
@@ -19,8 +39,22 @@ public partial class SetupMenuWindow : Window
     /// </summary>
     public void ShowSection(string section)
     {
-        if (section.Equals("identity", StringComparison.OrdinalIgnoreCase))
-            Tabs.SelectedItem = IdentityTab;
+        // "identity" is the older name for the Station tab, kept because the
+        // Applications window still asks for it by that name.
+        string wanted = section.Equals("identity", StringComparison.OrdinalIgnoreCase)
+            ? "Station"
+            : section;
+
+        foreach (var item in Tabs.Items)
+        {
+            if (item is TabItem tab &&
+                tab.Header is string header &&
+                header.Equals(wanted, StringComparison.OrdinalIgnoreCase))
+            {
+                Tabs.SelectedItem = tab;
+                return;
+            }
+        }
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -110,8 +144,8 @@ public partial class SetupMenuWindow : Window
     }
 
     /// <summary>
-    /// Replaces one port's saved settings with a block file, keeps a copy of the
-    /// old configuration, and reloads so the change is live.
+    /// Reads a block file into the working copy. The file is written by Apply,
+    /// as every other edit in this window is.
     /// </summary>
     private async void OnImportPortClick(object? sender, RoutedEventArgs e)
     {
@@ -135,7 +169,7 @@ public partial class SetupMenuWindow : Window
             string? path = files[0].TryGetLocalPath();
             if (path is null) return;
 
-            vm.PortBlockMessage = await vm.ImportPortBlockAsync(await File.ReadAllTextAsync(path));
+            vm.PortBlockMessage = vm.ImportPortBlock(await File.ReadAllTextAsync(path));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

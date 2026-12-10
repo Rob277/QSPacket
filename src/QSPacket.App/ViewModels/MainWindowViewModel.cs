@@ -297,6 +297,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// <summary>True once the config has been read and ports have been started.</summary>
     [ObservableProperty] private bool _isRunning;
 
+    /// <summary>
+    /// The node lamp. A node that has not started is off, not broken: a fresh
+    /// install has nothing to run yet, and red is kept for a real failure.
+    /// </summary>
+    public LampState NodeLamp => IsRunning ? LampState.Up : LampState.Off;
+
+    partial void OnIsRunningChanged(bool value) => OnPropertyChanged(nameof(NodeLamp));
+
     [ObservableProperty] private bool _isFirstRun;
 
     /// <summary>The console subject, and a pass-through for its lines.</summary>
@@ -463,7 +471,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         {
             AppendLine(ConsoleLineKind.Info, "");
             AppendLine(ConsoleLineKind.Info, "This looks like a first run: no NODECALL is set.");
-            AppendLine(ConsoleLineKind.Info, "Open File → Setup Wizard to configure the node.");
+            AppendLine(ConsoleLineKind.Info, "Open Setup → Setup Wizard to configure the node.");
             StatusMessage = "First run — setup required";
             return;
         }
@@ -783,6 +791,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
     /// <summary>True when the HF gateway is answering, for the panel lamp.</summary>
     [ObservableProperty] private bool _hfIsLive;
+
+    /// <summary>
+    /// The HF bearer lamp. "Off" is a choice and stays grey; a gateway that
+    /// failed or was given up on is a fault and goes red.
+    /// </summary>
+    public LampState HfLamp =>
+        HfIsLive ? LampState.Up
+        : HfState.StartsWith("failed", StringComparison.OrdinalIgnoreCase)
+          || HfState.StartsWith("offline", StringComparison.OrdinalIgnoreCase)
+            ? LampState.Fault
+        : LampState.Off;
+
+    partial void OnHfIsLiveChanged(bool value) => OnPropertyChanged(nameof(HfLamp));
+
+    partial void OnHfStateChanged(string value) => OnPropertyChanged(nameof(HfLamp));
 
     /// <summary>What the Winlink gateway is doing, for the RMS application lamp.</summary>
     [ObservableProperty] private string _rmsStatus = "not running";
@@ -1293,6 +1316,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
     [RelayCommand]
     private void OpenSetupMenu() => WindowRequested?.Invoke(this, "setup");
+
+    /// <summary>
+    /// Opens Setup on one of its sections. The menu bar names the setting a
+    /// sysop is looking for, so nobody has to read a tab strip to find it.
+    /// </summary>
+    [RelayCommand]
+    private void OpenSetupSection(string section) => WindowRequested?.Invoke(this, "setup:" + section);
 
     [RelayCommand]
     private void OpenApplications() => WindowRequested?.Invoke(this, "applications");

@@ -891,6 +891,15 @@ public partial class MainWindow : Window
             return;
         }
 
+        // Setup on one section: the menu bar names the setting, and the window
+        // opens with that tab in front.
+        if (which.StartsWith("setup:", StringComparison.Ordinal))
+        {
+            ShowSetup(vm);
+            _setup?.ShowSection(which["setup:".Length..]);
+            return;
+        }
+
         switch (which)
         {
             case "wizard":

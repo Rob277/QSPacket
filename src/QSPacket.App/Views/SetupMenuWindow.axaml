@@ -5,7 +5,7 @@
         xmlns:conv="using:QSPacket.App.Converters"
         x:Class="QSPacket.App.Views.SetupMenuWindow"
         x:DataType="vm:SetupMenuViewModel"
-        Title="QSPacket Setup"
+        Title="QSPacket — Setup"
         Width="820" Height="680"
         MinWidth="680" MinHeight="520"
         WindowStartupLocation="CenterOwner"
@@ -32,12 +32,18 @@
                                Foreground="{DynamicResource WarnBrush}"
                                FontSize="11"
                                TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding DirtyText}"
+                               IsVisible="{Binding IsDirty}"
+                               Foreground="{DynamicResource WarnBrush}"
+                               FontSize="11" />
                 </StackPanel>
 
                 <Button Grid.Column="1" Content="Cancel"
                         Command="{Binding CancelCommand}" MinWidth="88" Margin="6,0" />
                 <Button Grid.Column="2" Content="Apply"
-                        Command="{Binding ApplyCommand}" MinWidth="88" Margin="6,0" />
+                        Command="{Binding ApplyCommand}" MinWidth="88" Margin="6,0"
+                        IsEnabled="{Binding IsDirty}"
+                        ToolTip.Tip="Nothing has changed yet, or the last change was saved" />
                 <Button Grid.Column="3" Content="OK"
                         Command="{Binding OkCommand}" MinWidth="88" Margin="6,0,0,0"
                         Classes="accent" />
@@ -141,7 +147,14 @@
                         <StackPanel Spacing="3">
                             <TextBlock Text="Sysop password" FontSize="12.5"
                                        ToolTip.Tip="Password a station sends with PASSWORD to gain sysop privilege. Empty disables elevation." />
-                            <TextBox Text="{Binding SysopPassword}" />
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <TextBox Grid.Column="0" Text="{Binding SysopPassword}"
+                                         PasswordChar="•"
+                                         RevealPassword="{Binding ShowSysopPassword}" />
+                                <CheckBox Grid.Column="1" IsChecked="{Binding ShowSysopPassword}"
+                                          Content="Show" FontSize="12" VerticalAlignment="Center"
+                                          ToolTip.Tip="Show the password while you type it, the way a sysop reading it back to a helper needs." />
+                            </Grid>
                             <TextBlock Classes="hint" Text="Stored in the clear, because it travels in the clear over RF. Treat it as a shared secret among operators." />
                         </StackPanel>
                         <StackPanel Spacing="3">
@@ -475,6 +488,34 @@
                                         <NumericUpDown Value="{Binding Persist}" Minimum="0" Maximum="255" />
                                     </StackPanel>
                                 </Grid>
+
+                                <!--  Timing that only a sysop tuning one link needs.  -->
+                                <!--  Kept out of the basic view; shown so a port's    -->
+                                <!--  saved MAXFRAME, TXTAIL and FULLDUP are visible   -->
+                                <!--  rather than silently rewritten by a save.        -->
+                                <StackPanel Spacing="4"
+                                            IsVisible="{Binding $parent[Window].((vm:SetupMenuViewModel)DataContext).ShowAdvanced}">
+                                    <Separator />
+                                    <TextBlock Text="AX.25 timing" FontSize="12" FontWeight="SemiBold" />
+                                    <TextBlock Classes="hint" TextWrapping="Wrap"
+                                               Text="Zero keeps the node's default, which is what a port with no directive uses. Change these only when the link needs it." />
+
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                        <StackPanel Grid.Column="0" Spacing="3">
+                                            <TextBlock Text="Max frame (0 = default)" FontSize="12"
+                                                       ToolTip.Tip="MAXFRAME: how many frames may be outstanding before the far end must answer. More frames is more throughput on a clean link and more repeats on a noisy one." />
+                                            <NumericUpDown Value="{Binding MaxFrame}" Minimum="0" Maximum="127" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="3">
+                                            <TextBlock Text="TX tail (ms, 0 = default)" FontSize="12"
+                                                       ToolTip.Tip="TXTAIL: how long the transmitter stays keyed after the last frame, so the far end hears the end of it." />
+                                            <NumericUpDown Value="{Binding TxTail}" Minimum="0" Maximum="1000" Increment="10" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <CheckBox IsChecked="{Binding FullDuplex}" Content="Full duplex"
+                                              ToolTip.Tip="FULLDUP: the TNC may send while it receives. Off is right for one radio on one frequency." />
+                                </StackPanel>
                             </StackPanel>
                         </ScrollViewer>
                     </Grid>
@@ -570,6 +611,49 @@
                             <CheckBox IsChecked="{Binding Inp3}" Content="Use INP3 time-based routing" />
                             <TextBlock Classes="hint" TextWrapping="Wrap" Margin="24,0,0,0"
                                        Text="Measures each neighbour with round-trip probes and prefers a route with a measured time over one known only by quality. Adds regular probe traffic, so it is off by default." />
+
+                            <Separator />
+
+                            <TextBlock Text="NET/ROM routing" FontWeight="SemiBold" FontSize="12" />
+                            <TextBlock Classes="hint" TextWrapping="Wrap"
+                                       Text="Leave these at the defaults unless the network around you says otherwise. They decide how long a learned route lives, and how poor a route is still kept." />
+
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                <StackPanel Grid.Column="0" Spacing="3">
+                                    <TextBlock Text="Route freshness (OBSINIT)" FontSize="12"
+                                               ToolTip.Tip="OBSINIT: the count a route gets when a NODES broadcast refreshes it. One is lost each broadcast interval, so this is also how many intervals a route survives unheard. 6 is the NET/ROM norm." />
+                                    <NumericUpDown Value="{Binding NetRomObsInit}" Minimum="0" Maximum="255" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Spacing="3">
+                                    <TextBlock Text="Stop advertising below (OBSMIN)" FontSize="12"
+                                               ToolTip.Tip="OBSMIN: a route that has decayed below this is still used locally but no longer told to neighbours, so a fading route is not spread network-wide. 4 is the norm, and it must not be above OBSINIT." />
+                                    <NumericUpDown Value="{Binding NetRomObsMin}" Minimum="0" Maximum="255" />
+                                </StackPanel>
+                            </Grid>
+
+                            <TextBlock Text="{Binding NetRomTuningWarning}"
+                                       IsVisible="{Binding HasNetRomTuningWarning}"
+                                       Foreground="{DynamicResource WarnBrush}" FontSize="11.5"
+                                       TextWrapping="Wrap" />
+
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                <StackPanel Grid.Column="0" Spacing="3">
+                                    <TextBlock Text="Worst route quality kept (MINQUAL)" FontSize="12"
+                                               ToolTip.Tip="MINQUAL: a learned route below this quality is dropped instead of stored. 0 keeps every route the network offers." />
+                                    <NumericUpDown Value="{Binding NetRomMinQuality}" Minimum="0" Maximum="255" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Spacing="3">
+                                    <TextBlock Text="Routing table size (MAXNODES)" FontSize="12"
+                                               ToolTip.Tip="MAXNODES: the most distinct destinations the routing table holds. 1024 is the default." />
+                                    <NumericUpDown Value="{Binding NetRomMaxNodes}" Minimum="1" Maximum="65535" Increment="64" />
+                                </StackPanel>
+                            </Grid>
+
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="NODES broadcast length (0 = default)" FontSize="12"
+                                           ToolTip.Tip="NODESPACLEN: the most octets of a NODES broadcast's information field. Smaller fits a slow or narrow link, but the table is then spread over more broadcasts." />
+                                <NumericUpDown Value="{Binding NetRomNodesPacLen}" Minimum="0" Maximum="255" />
+                            </StackPanel>
                         </StackPanel>
 
                         <TextBlock Classes="sectionHeading" Text="APRS" />
@@ -749,6 +833,16 @@
                                          PlaceholderText="127.0.0.1" />
                                 <TextBlock Classes="hint" TextWrapping="Wrap"
                                            Text="Loopback only unless you type another address: anyone who can reach the port can read the node's tables and use its commands." />
+                            </StackPanel>
+
+                            <Separator />
+
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="Statistics kept (days)" FontSize="12"
+                                           ToolTip.Tip="STATSRETENTION: how many daily totals the statistics window holds. 0 keeps today only. The default is 90 days." />
+                                <NumericUpDown Value="{Binding StatsRetentionDays}" Minimum="0" Maximum="3650" Increment="30" />
+                                <TextBlock Classes="hint" TextWrapping="Wrap"
+                                           Text="One total for each day: traffic counts, stations heard and the busiest hours. Older days are dropped, so a smaller number keeps the file small." />
                             </StackPanel>
 
                             <TextBlock Classes="hint" TextWrapping="Wrap"
@@ -965,7 +1059,7 @@
 
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                             <TextBox Text="{Binding Theme.NewThemeName}"
-                                     Watermark="Name for this theme" />
+                                     PlaceholderText="Name for this theme" />
                             <Button Grid.Column="1" Content="Save theme"
                                     Command="{Binding Theme.SaveThemeCommand}" />
                         </Grid>

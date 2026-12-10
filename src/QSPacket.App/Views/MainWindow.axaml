@@ -25,7 +25,7 @@
     </Window.Styles>
 
     <Window.Resources>
-        <conv:BoolToStateBrushConverter x:Key="StateBrush" />
+        <conv:StateBrushConverter x:Key="StateBrush" />
         <conv:BoolToOpacityConverter x:Key="LampOpacity" />
         <conv:IndexMatchConverter x:Key="IndexMatch" />
         <conv:SeverityBrushConverter x:Key="SeverityBrush" />
@@ -40,6 +40,7 @@
         <KeyBinding Gesture="Ctrl+Shift+Tab" Command="{Binding PreviousTabCommand}" />
         <KeyBinding Gesture="Ctrl+L" Command="{Binding Console.ClearConsoleCommand}" />
         <KeyBinding Gesture="Ctrl+K" Command="{Binding OpenPaletteCommand}" />
+        <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveConfigCommand}" />
         <KeyBinding Gesture="Alt+D1" Command="{Binding SelectSlotCommand}" CommandParameter="1" />
         <KeyBinding Gesture="Alt+D2" Command="{Binding SelectSlotCommand}" CommandParameter="2" />
         <KeyBinding Gesture="Alt+D3" Command="{Binding SelectSlotCommand}" CommandParameter="3" />
@@ -61,51 +62,99 @@
     <LayoutTransformControl LayoutTransform="{Binding UiTransform}">
     <DockPanel LastChildFill="True">
 
-        <!--   menu: File is the settings and the files the node reads, writes
-               or is set up from; View is the windows you look at and the
-               arrangement of this one. The rule is in README.md.   -->
+        <!--   menu: File is the files the node reads, writes or is set up from;
+               Node is what you do with the running node; Setup is every setting,
+               each entry opening Setup on its own section; View is the windows
+               you look at and the arrangement of this one. The rule is in
+               README.md.   -->
         <Menu DockPanel.Dock="Top" Background="{DynamicResource PanelBrush}">
             <MenuItem Header="_File">
-                <MenuItem Header="_Setup Wizard…" Command="{Binding OpenSetupWizardCommand}"
-                          ToolTip.Tip="Configure the node from scratch. Re-runnable at any time." />
-                <MenuItem Header="_Setup…" Command="{Binding OpenSetupMenuCommand}"
-                          ToolTip.Tip="Change individual settings" />
-                <MenuItem Header="Appl_ications…" Command="{Binding OpenApplicationsCommand}"
-                          ToolTip.Tip="Switch applications on or off, one tab each" />
-                <Separator />
-                <MenuItem Header="_Save Configuration" Command="{Binding SaveConfigCommand}" />
-                <MenuItem Header="Reload Configuration" Click="OnReloadClick" />
+                <MenuItem Header="_Save Configuration" Command="{Binding SaveConfigCommand}"
+                          InputGesture="Ctrl+S"
+                          ToolTip.Tip="Write the configuration. The previous file is kept beside it." />
+                <MenuItem Header="_Reload Configuration…" Click="OnReloadClick"
+                          ToolTip.Tip="Read the file again, showing what changed before anything is applied" />
                 <MenuItem Header="Save D_iagnostics…" Command="{Binding SaveDiagnosticsCommand}"
                           ToolTip.Tip="Write a support file beside the configuration: this build, this machine, the configuration with the Winlink password removed, and the last console lines" />
                 <MenuItem Header="Save Console _Log…" Click="OnSaveConsoleClick"
                           ToolTip.Tip="Write the whole console to a text file" />
                 <MenuItem Header="Back Up _Node Data…" Click="OnBackUpDataClick"
                           ToolTip.Tip="Write the configuration, the mailbox and the licence cache to one zip" />
-                <MenuItem Header="_Restore Node Data…" Click="OnRestoreDataClick"
+                <MenuItem Header="Resto_re Node Data…" Click="OnRestoreDataClick"
                           ToolTip.Tip="Put the files in a backup back, then reload the configuration" />
                 <Separator />
                 <MenuItem Header="E_xit" Click="OnExitClick" />
             </MenuItem>
 
+            <!--  What a sysop does with the node while it runs. Every entry here
+                  changes something the node is doing now; nothing here writes a
+                  settings file.  -->
+            <MenuItem Header="_Node">
+                <MenuItem Header="_Connect to a station…" Command="{Binding OpenConnectCommand}"
+                          ToolTip.Tip="Open an AX.25 session to a station" />
+                <MenuItem Header="_Disconnect" Command="{Binding DisconnectCommand}"
+                          ToolTip.Tip="End the session in the open tab" />
+                <MenuItem Header="Send a _file (YAPP)…" Command="{Binding ToggleYappCommand}"
+                          ToolTip.Tip="Send or receive a file over the open session" />
+                <Separator />
+                <MenuItem Header="Clear _Console" Command="{Binding Console.ClearConsoleCommand}"
+                          InputGesture="Ctrl+L" />
+            </MenuItem>
+
+            <!--  Every setting, named the way a sysop looks for it. Each entry
+                  opens Setup on that section, so nothing has to be found by
+                  reading a tab strip first.  -->
+            <MenuItem Header="_Setup">
+                <MenuItem Header="Setup _Wizard…" Command="{Binding OpenSetupWizardCommand}"
+                          ToolTip.Tip="Configure a new node step by step. Re-runnable at any time." />
+                <MenuItem Header="_All settings (the Setup window)…" Command="{Binding OpenSetupMenuCommand}"
+                          ToolTip.Tip="The whole configuration in one window, with a search box" />
+                <Separator />
+                <MenuItem Header="_Station and identity…"
+                          Command="{Binding OpenSetupSectionCommand}" CommandParameter="station"
+                          ToolTip.Tip="Node callsign, alias, locator and what a caller sees" />
+                <MenuItem Header="Starting p_oints…"
+                          Command="{Binding OpenSetupSectionCommand}" CommandParameter="start"
+                          ToolTip.Tip="A ready-made port and application set, or an import of an existing BPQ node" />
+                <MenuItem Header="_Ports and modems…"
+                          Command="{Binding OpenSetupSectionCommand}" CommandParameter="ports"
+                          ToolTip.Tip="Every radio path: serial KISS, TCP KISS, soundcard Dire Wolf, Mercury or Data2G, AXUDP" />
+                <MenuItem Header="Appl_ications…" Command="{Binding OpenApplicationsCommand}"
+                          ToolTip.Tip="Switch applications on or off, one tab each" />
+                <MenuItem Header="_Beacons…"
+                          Command="{Binding OpenSetupSectionCommand}" CommandParameter="beacons"
+                          ToolTip.Tip="The text each port transmits, and how often" />
+                <MenuItem Header="Network and s_ervices…"
+                          Command="{Binding OpenSetupSectionCommand}" CommandParameter="network"
+                          ToolTip.Tip="APRS, Winlink, ARDOP, the DX cluster, the status page and the telnet console" />
+                <MenuItem Header="_Callsigns and access…"
+                          Command="{Binding OpenSetupSectionCommand}" CommandParameter="callsigns"
+                          ToolTip.Tip="Who may use which port, and the licence database" />
+                <MenuItem Header="Assista_nt model…"
+                          Command="{Binding OpenSetupSectionCommand}" CommandParameter="models"
+                          ToolTip.Tip="Turn the assistant on and choose the model it runs" />
+                <MenuItem Header="T_heme and text…"
+                          Command="{Binding OpenSetupSectionCommand}" CommandParameter="theme"
+                          ToolTip.Tip="The palette's colours" />
+            </MenuItem>
+
             <!--  Read-only windows and how this window is arranged. Nothing here
                   writes a file.  -->
             <MenuItem Header="_View">
-                <MenuItem Header="Mail_box…" Command="{Binding ShowMailboxCommand}"
+                <MenuItem Header="Mail_box" Command="{Binding ShowMailboxCommand}"
                           ToolTip.Tip="Read, write and kill messages in the mailbox" />
-                <MenuItem Header="Show the _log…" Command="{Binding OpenLogCommand}"
+                <MenuItem Header="_Log" Command="{Binding OpenLogCommand}"
                           ToolTip.Tip="Read qspacket.log with a severity, category and text filter. The file is never changed." />
-                <MenuItem Header="Show the _forwarding queue…" Command="{Binding OpenForwardingCommand}"
+                <MenuItem Header="_Forwarding queue" Command="{Binding OpenForwardingCommand}"
                           ToolTip.Tip="The mail waiting for each peer, why it is waiting, and the node's own lines about it. Read-only." />
-                <MenuItem Header="Show the NET/ROM _topology…" Command="{Binding OpenTopologyCommand}"
+                <MenuItem Header="_Topology (NET/ROM)" Command="{Binding OpenTopologyCommand}"
                           ToolTip.Tip="Routes, their next hops, quality, INP3 times and how long each route has left. Read-only." />
-                <MenuItem Header="Show the _map…" Command="{Binding OpenMapCommand}"
+                <MenuItem Header="_Map" Command="{Binding OpenMapCommand}"
                           ToolTip.Tip="Stations with a known locator on a Mercator-free grid, with distance and bearing. Read-only, and no imagery is downloaded." />
-                <MenuItem Header="Show the _statistics…" Command="{Binding OpenStatisticsCommand}"
+                <MenuItem Header="_Statistics" Command="{Binding OpenStatisticsCommand}"
                           ToolTip.Tip="Frames, stations, connects, messages and uptime for each day the node keeps. Read-only; one record a day in stats.json." />
-                <MenuItem Header="Show the _user directory…" Command="{Binding OpenUserDirectoryCommand}"
+                <MenuItem Header="User _directory" Command="{Binding OpenUserDirectoryCommand}"
                           ToolTip.Tip="Who has used the mailbox: their notes, their limits, and a block that turns them away at the door." />
-                <Separator />
-                <MenuItem Header="_Clear Console" Command="{Binding Console.ClearConsoleCommand}" />
                 <Separator />
                 <!--  The menu says what the click will do, because a tick that
                       has to be read backwards is worse than a sentence.  -->
@@ -319,7 +368,7 @@
                             <StackPanel Spacing="3">
                                 <StackPanel Orientation="Horizontal" Spacing="7">
                                     <Ellipse Width="9" Height="9"
-                                             Fill="{Binding IsRunning, Converter={StaticResource StateBrush}}"
+                                             Fill="{Binding NodeLamp, Converter={StaticResource StateBrush}}"
                                              VerticalAlignment="Center" />
                                     <TextBlock Text="{Binding StatusMessage}"
                                                Foreground="{DynamicResource TextBrush}"
@@ -365,8 +414,8 @@
                                                          the state reads without telling green from red. -->
                                                     <Ellipse Grid.Column="0"
                                                              Width="8" Height="8"
-                                                             Fill="{Binding IsActive, Converter={StaticResource StateBrush}}"
-                                                             Stroke="{Binding IsActive, Converter={StaticResource StateBrush}}"
+                                                             Fill="{Binding Lamp, Converter={StaticResource StateBrush}}"
+                                                             Stroke="{Binding Lamp, Converter={StaticResource StateBrush}}"
                                                              StrokeThickness="1.5"
                                                              VerticalAlignment="Center"
                                                              Margin="0,0,7,0" />
@@ -491,8 +540,8 @@
                                                          when it is not: the shape says it too. -->
                                                     <Ellipse Grid.Column="0"
                                                              Width="8" Height="8"
-                                                             Fill="{Binding IsLive, Converter={StaticResource StateBrush}}"
-                                                             Stroke="{Binding IsLive, Converter={StaticResource StateBrush}}"
+                                                             Fill="{Binding Lamp, Converter={StaticResource StateBrush}}"
+                                                             Stroke="{Binding Lamp, Converter={StaticResource StateBrush}}"
                                                              StrokeThickness="1.5"
                                                              ToolTip.Tip="{Binding Status}"
                                                              VerticalAlignment="Center" />
@@ -506,7 +555,7 @@
                                                            FontFamily="Cascadia Mono,Consolas,monospace"
                                                            FontSize="10"
                                                            TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Text="{Binding UsersText}"
+                                                <TextBlock Text="{Binding DetailText}"
                                                            Foreground="{DynamicResource AccentBrush}"
                                                            FontSize="10" />
                                             </StackPanel>
@@ -523,8 +572,8 @@
                                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                                     <Ellipse Grid.Column="0"
                                              Width="8" Height="8"
-                                             Fill="{Binding HfIsLive, Converter={StaticResource StateBrush}}"
-                                             Stroke="{Binding HfIsLive, Converter={StaticResource StateBrush}}"
+                                             Fill="{Binding HfLamp, Converter={StaticResource StateBrush}}"
+                                             Stroke="{Binding HfLamp, Converter={StaticResource StateBrush}}"
                                              StrokeThickness="1.5"
                                              VerticalAlignment="Center" />
                                     <TextBlock Grid.Column="1"
@@ -584,10 +633,10 @@
                                     IsEnabled="{Binding !SelectedTerminal.IsConsole}"
                                     Classes="tab"
                                     ToolTip.Tip="End the session in the open tab" />
-                            <Button Grid.Column="3" Content="YAPP"
+                            <Button Grid.Column="3" Content="File transfer"
                                     Command="{Binding ToggleYappCommand}"
                                     Classes="tab"
-                                    ToolTip.Tip="Send or receive a file over this session" />
+                                    ToolTip.Tip="Send or receive a file over this session (YAPP)" />
                             <Button Grid.Column="4" Content="{Binding Console.PauseButtonText}"
                                     Command="{Binding Console.TogglePauseCommand}"
                                     Classes="tab"
@@ -920,7 +969,7 @@
                     </Border>
 
                     <Grid DockPanel.Dock="Top" Margin="8,8,8,4"
-                          ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto,Auto,Auto"
+                          ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto"
                           ColumnSpacing="6" RowSpacing="6">
                         <Button Grid.Row="0" Grid.Column="0" Classes="statTile"
                                 Classes.active="{Binding State.SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=0}"
@@ -930,7 +979,8 @@
                             <StackPanel>
                                 <TextBlock Classes="statValue" Text="{Binding State.NodeCount}" />
                                 <TextBlock Classes="statLabel" Text="Nodes" />
-                                <TextBlock Classes="statNote" Text="{Binding State.NodesLastActive}" />
+                                <TextBlock Classes="statNote" Text="{Binding State.NodesLastActive}"
+                                           IsVisible="{Binding !State.IsNodeIdle}" />
                             </StackPanel>
                         </Button>
 
@@ -941,7 +991,8 @@
                             <StackPanel>
                                 <TextBlock Classes="statValue" Text="{Binding State.RouteCount}" />
                                 <TextBlock Classes="statLabel" Text="Routes" />
-                                <TextBlock Classes="statNote" Text="{Binding State.RoutesLastActive}" />
+                                <TextBlock Classes="statNote" Text="{Binding State.RoutesLastActive}"
+                                           IsVisible="{Binding !State.IsNodeIdle}" />
                             </StackPanel>
                         </Button>
 
@@ -952,7 +1003,8 @@
                             <StackPanel>
                                 <TextBlock Classes="statValue" Text="{Binding State.LinkCount}" />
                                 <TextBlock Classes="statLabel" Text="Links" />
-                                <TextBlock Classes="statNote" Text="{Binding State.LinksLastActive}" />
+                                <TextBlock Classes="statNote" Text="{Binding State.LinksLastActive}"
+                                           IsVisible="{Binding !State.IsNodeIdle}" />
                             </StackPanel>
                         </Button>
 
@@ -963,7 +1015,8 @@
                             <StackPanel>
                                 <TextBlock Classes="statValue" Text="{Binding State.MheardCount}" />
                                 <TextBlock Classes="statLabel" Text="Heard" />
-                                <TextBlock Classes="statNote" Text="{Binding State.HeardLastActive}" />
+                                <TextBlock Classes="statNote" Text="{Binding State.HeardLastActive}"
+                                           IsVisible="{Binding !State.IsNodeIdle}" />
                             </StackPanel>
                         </Button>
 
@@ -974,7 +1027,8 @@
                             <StackPanel>
                                 <TextBlock Classes="statValue" Text="{Binding State.UserCount}" />
                                 <TextBlock Classes="statLabel" Text="Users" />
-                                <TextBlock Classes="statNote" Text="{Binding State.UsersLastActive}" />
+                                <TextBlock Classes="statNote" Text="{Binding State.UsersLastActive}"
+                                           IsVisible="{Binding !State.IsNodeIdle}" />
                             </StackPanel>
                         </Button>
 
@@ -984,9 +1038,10 @@
                                 ToolTip.Tip="Show the Warnings table">
                             <StackPanel>
                                 <TextBlock Classes="statValue" Text="{Binding State.WarningCount}"
-                                           Foreground="{DynamicResource WarnBrush}" />
+                                           Foreground="{Binding State.WarningCountBrush, Converter={StaticResource PaletteBrush}}" />
                                 <TextBlock Classes="statLabel" Text="Warnings" />
-                                <TextBlock Classes="statNote" Text="{Binding State.WarningsLastActive}" />
+                                <TextBlock Classes="statNote" Text="{Binding State.WarningsLastActive}"
+                                           IsVisible="{Binding !State.IsNodeIdle}" />
                             </StackPanel>
                         </Button>
 
@@ -1026,6 +1081,13 @@
                                            Text="{Binding Dashboard.PortsText}" />
                             </Grid>
                         </Button>
+                        <!-- One sentence for a quiet node, in place of a note
+                             on every tile. -->
+                        <TextBlock Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="3"
+                                   IsVisible="{Binding State.IsNodeIdle}"
+                                   Text="{Binding State.NodeIdleText}"
+                                   Foreground="{DynamicResource MutedBrush}"
+                                   FontSize="11" Margin="3,0,0,0" />
                     </Grid>
 
                     <!--  One toolbar above whichever table is open. The tables hold
@@ -1710,7 +1772,7 @@
             <Grid ColumnDefinitions="*,Auto">
                 <TextBox x:Name="PaletteBox"
                          AutomationProperties.Name="Search screens and commands"
-                         Watermark="A screen or a node command"
+                         PlaceholderText="A screen or a node command"
                          Text="{Binding PaletteQuery, Mode=TwoWay}"
                          KeyDown="OnPaletteKeyDown" />
                 <Button Grid.Column="1" Content="Close" Margin="6,0,0,0"

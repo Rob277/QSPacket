@@ -3,7 +3,7 @@
         xmlns:vm="using:QSPacket.App.ViewModels"
         x:Class="QSPacket.App.Views.ApplicationsWindow"
         x:DataType="vm:ApplicationsViewModel"
-        Title="QSPacket Applications"
+        Title="QSPacket — Applications"
         Width="760" Height="620"
         MinWidth="620" MinHeight="460"
         WindowStartupLocation="CenterOwner"
@@ -39,7 +39,7 @@
                 BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="0,0,0,1"
                 Padding="12,10">
-            <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
+            <Grid ColumnDefinitions="Auto,Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8">
                 <Button Grid.Column="0" Content="Add application…" Command="{Binding AddCommand}" />
                 <Button Grid.Column="1" Content="Remove" Command="{Binding RemoveCommand}"
                         IsEnabled="{Binding CanRemoveSelected}" />
@@ -47,6 +47,11 @@
                            FontSize="11.5" TextWrapping="Wrap"
                            VerticalAlignment="Center"
                            Foreground="{DynamicResource MutedBrush}" />
+                <TextBlock Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3"
+                           Text="{Binding RemoveStatus}"
+                           IsVisible="{Binding HasRemoveStatus}"
+                           FontSize="11.5" TextWrapping="Wrap" Margin="0,8,0,0"
+                           Foreground="{DynamicResource WarnBrush}" />
             </Grid>
         </Border>
 
@@ -58,9 +63,11 @@
                 BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="0,1,0,0"
                 Padding="16,8">
+            <!--  The same colour Setup gives a save message: a failed write must  -->
+            <!--  not read like a hint.                                           -->
             <TextBlock Text="{Binding SaveError}"
                        FontSize="12" TextWrapping="Wrap"
-                       Foreground="{DynamicResource MutedBrush}" />
+                       Foreground="{DynamicResource WarnBrush}" />
         </Border>
 
         <TabControl ItemsSource="{Binding Tabs}"
@@ -172,7 +179,7 @@
                                                          MaxHeight="320"
                                                          FontFamily="Cascadia Mono,Consolas,monospace"
                                                          FontSize="12"
-                                                         Watermark="Opening hours, frequencies, who to contact for help…" />
+                                                         PlaceholderText="Opening hours, frequencies, who to contact for help…" />
                                                 <TextBlock Classes="hint"
                                                            Text="Saved as info.txt beside the configuration. Clearing every line removes the page." />
                                             </StackPanel>
@@ -185,7 +192,7 @@
                                                            FontSize="12" FontWeight="SemiBold" />
                                                 <TextBox Text="{Binding ForwardInterval, Mode=TwoWay}"
                                                          MaxWidth="100" HorizontalAlignment="Left"
-                                                         Watermark="0 (off)" />
+                                                         PlaceholderText="0 (off)" />
                                                 <TextBlock Classes="hint"
                                                            Text="Minutes between automatic forwarding runs to the peers below. 0 forwards only when a sysop types FWD." />
 
@@ -236,7 +243,7 @@
                                                 <Grid ColumnDefinitions="140,Auto,180,Auto" ColumnSpacing="8">
                                                     <TextBox Grid.Column="0"
                                                              Text="{Binding NewPeerCall, Mode=TwoWay}"
-                                                             Watermark="GB7XYZ"
+                                                             PlaceholderText="GB7XYZ"
                                                              FontFamily="Cascadia Mono,Consolas,monospace" />
                                                     <CheckBox Grid.Column="1"
                                                               Content="Personal mail"
@@ -267,12 +274,12 @@
                                                     <StackPanel Grid.Column="0" Spacing="3">
                                                         <TextBlock Text="Cluster host" FontSize="12" />
                                                         <TextBox Text="{Binding Host, Mode=TwoWay}"
-                                                                 Watermark="dxc.nc7j.com" />
+                                                                 PlaceholderText="dxc.nc7j.com" />
                                                     </StackPanel>
                                                     <StackPanel Grid.Column="1" Spacing="3">
                                                         <TextBlock Text="Port" FontSize="12" />
                                                         <TextBox Text="{Binding Port, Mode=TwoWay}"
-                                                                 Watermark="7373" />
+                                                                 PlaceholderText="7373" />
                                                     </StackPanel>
                                                 </Grid>
                                                 <TextBlock Classes="hint"
@@ -297,22 +304,22 @@
                                                     <TextBox Grid.Column="1"
                                                              Text="{Binding CmsPassword, Mode=TwoWay}"
                                                              PasswordChar="•"
-                                                             Watermark="CMS password"
+                                                             PlaceholderText="CMS password"
                                                              MinWidth="200" />
                                                     <TextBox Grid.Column="2"
                                                              Text="{Binding CmsPollMinutes, Mode=TwoWay}"
-                                                             Watermark="poll min" />
+                                                             PlaceholderText="poll min" />
                                                 </Grid>
                                                 <Grid ColumnDefinitions="*,100" ColumnSpacing="8">
                                                     <StackPanel Grid.Column="0" Spacing="3">
                                                         <TextBlock Text="CMS host" FontSize="12" />
                                                         <TextBox Text="{Binding CmsHost, Mode=TwoWay}"
-                                                                 Watermark="cms.winlink.org" />
+                                                                 PlaceholderText="cms.winlink.org" />
                                                     </StackPanel>
                                                     <StackPanel Grid.Column="1" Spacing="3">
                                                         <TextBlock Text="Port" FontSize="12" />
                                                         <TextBox Text="{Binding CmsPort, Mode=TwoWay}"
-                                                                 Watermark="8772" />
+                                                                 PlaceholderText="8772" />
                                                     </StackPanel>
                                                 </Grid>
                                                 <TextBlock Classes="hint"
@@ -325,14 +332,14 @@
                                                 <Grid ColumnDefinitions="100,*,200" ColumnSpacing="8">
                                                     <TextBox Grid.Column="0"
                                                              Text="{Binding TelnetPort, Mode=TwoWay}"
-                                                             Watermark="port" />
+                                                             PlaceholderText="port" />
                                                     <TextBox Grid.Column="1"
                                                              Text="{Binding TelnetBind, Mode=TwoWay}"
-                                                             Watermark="127.0.0.1" />
+                                                             PlaceholderText="127.0.0.1" />
                                                     <TextBox Grid.Column="2"
                                                              Text="{Binding TelnetPassword, Mode=TwoWay}"
                                                              PasswordChar="•"
-                                                             Watermark="telnet password" />
+                                                             PlaceholderText="telnet password" />
                                                 </Grid>
                                                 <TextBlock Classes="hint"
                                                            Text="Leave the port empty for no telnet access." />

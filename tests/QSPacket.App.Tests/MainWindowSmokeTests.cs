@@ -34,6 +34,35 @@ public sealed class MainWindowSmokeTests
     }
 
     [Fact]
+    public Task Every_table_header_fits_its_panel_at_the_minimum_width() => RunUi(async () =>
+    {
+        var vm = new MainWindowViewModel();
+        var window = new MainWindow { DataContext = vm, Width = 960, Height = 600 };
+
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        // Tables 0 to 3 are the DataGrids: Nodes, Routes, Links and Heard.
+        for (int index = 0; index <= 3; index++)
+        {
+            vm.State.SelectTableCommand.Execute(index);
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(50);
+            Dispatcher.UIThread.RunJobs();
+
+            var grid = window.GetVisualDescendants().OfType<DataGrid>().First(g => g.IsVisible);
+            double columns = grid.Columns.Sum(c => c.ActualWidth);
+
+            Assert.True(
+                columns <= grid.Bounds.Width + 1,
+                $"table {index}: the columns take {columns:F0} px of a {grid.Bounds.Width:F0} px table");
+        }
+
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+    });
+
+    [Fact]
     public Task The_main_window_builds_shows_and_ticks() => RunUi(async () =>
     {
         var vm = new MainWindowViewModel();

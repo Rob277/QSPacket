@@ -3,7 +3,7 @@
         xmlns:vm="using:QSPacket.App.ViewModels"
         x:Class="QSPacket.App.Views.SetupWizardWindow"
         x:DataType="vm:SetupWizardViewModel"
-        Title="QSPacket Setup"
+        Title="QSPacket — First-time Setup"
         Width="760" Height="660"
         MinWidth="640" MinHeight="520"
         WindowStartupLocation="CenterOwner"
@@ -105,7 +105,13 @@
 
                     <StackPanel Spacing="4">
                         <TextBlock Text="Sysop password" Foreground="{DynamicResource TextBrush}" FontSize="12.5" />
-                        <TextBox Text="{Binding SysopPassword}" MaxWidth="260" HorizontalAlignment="Left" />
+                        <Grid ColumnDefinitions="260,Auto" ColumnSpacing="8" HorizontalAlignment="Left">
+                            <TextBox Grid.Column="0" Text="{Binding SysopPassword}"
+                                     PasswordChar="•"
+                                     RevealPassword="{Binding ShowSysopPassword}" />
+                            <CheckBox Grid.Column="1" IsChecked="{Binding ShowSysopPassword}"
+                                      Content="Show" FontSize="12" VerticalAlignment="Center" />
+                        </Grid>
                     </StackPanel>
 
                     <StackPanel Spacing="4">

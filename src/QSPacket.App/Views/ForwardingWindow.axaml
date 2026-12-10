@@ -4,7 +4,7 @@
         xmlns:bbs="using:QSPacket.Core.Bbs"
         x:Class="QSPacket.App.Views.ForwardingWindow"
         x:DataType="vm:ForwardingWindowViewModel"
-        Title="QSPacket forwarding"
+        Title="QSPacket — Forwarding queue"
         Width="960" Height="700"
         MinWidth="680" MinHeight="420"
         WindowStartupLocation="CenterOwner"

@@ -610,6 +610,29 @@ public sealed partial class NodeStateViewModel : ObservableObject
     /// <summary>True when the parsed configuration has warnings to show.</summary>
     public bool HasWarnings => WarningCount > 0;
 
+    /// <summary>
+    /// True when every table is empty. One quiet node is not six faults, so the
+    /// summary shows a single sentence instead of a note on every tile.
+    /// </summary>
+    public bool IsNodeIdle =>
+        NodeCount == 0 && RouteCount == 0 && LinkCount == 0 &&
+        MheardCount == 0 && UserCount == 0 && Warnings.Count == 0;
+
+    /// <summary>The sentence a quiet node shows in place of six empty notes.</summary>
+    public string NodeIdleText => "Node idle: waiting for the first station heard.";
+
+    /// <summary>
+    /// Palette key for the warning count. Amber means there is something to
+    /// read; a count of zero is an ordinary number, not an alarm.
+    /// </summary>
+    public string WarningCountBrush => HasWarnings ? "WarnBrush" : "TextBrush";
+
+    partial void OnWarningCountChanged(int value)
+    {
+        OnPropertyChanged(nameof(HasWarnings));
+        OnPropertyChanged(nameof(WarningCountBrush));
+    }
+
     /// <summary>True when the config lists at least one application.</summary>
     public bool HasApps => Apps.Count > 0;
 
@@ -693,6 +716,7 @@ public sealed partial class NodeStateViewModel : ObservableObject
 
         OnPropertyChanged(nameof(PortsSummary));
         OnPropertyChanged(nameof(HasWarnings));
+        OnPropertyChanged(nameof(IsNodeIdle));
     }
 
     // ---------------------------------------------------------------- port rows
@@ -807,6 +831,7 @@ public sealed partial class NodeStateViewModel : ObservableObject
 
         WarningCount = Warnings.Count;
         WarningsLastActive = Last(DateTimeOffset.Now);
+        OnPropertyChanged(nameof(IsNodeIdle));
     }
 
     /// <summary>
@@ -959,6 +984,17 @@ public sealed record PortRow(
 
     public bool IsActive => State == "UP";
 
+    /// <summary>
+    /// What the lamp says. A port that is down because it failed keeps red;
+    /// a port that was never started, or is simply inactive, is grey. The
+    /// runtime writes a reason when a start fails, so the distinction is known
+    /// here rather than guessed in the view.
+    /// </summary>
+    public LampState Lamp =>
+        IsActive ? LampState.Up
+        : StatusMessage is "" or "Inactive" or "Not started" ? LampState.Off
+        : LampState.Fault;
+
     /// <summary>True while this port is sending, for the TX lamp.</summary>
     public bool IsTransmitting { get; init; }
 
@@ -1024,7 +1060,25 @@ public sealed record AppRow(int ApplNum, string Alias, string Callsign, string S
     public bool IsLive => Status is "running" or "node command" ||
                           Status.StartsWith("answers ", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// What the lamp says. An application that was never configured is off and
+    /// grey; one that was asked for and did not come up is a fault and red.
+    /// </summary>
+    public LampState Lamp =>
+        IsLive ? LampState.Up
+        : Status.StartsWith("failed", StringComparison.OrdinalIgnoreCase)
+          || Status.StartsWith("offline", StringComparison.OrdinalIgnoreCase)
+            ? LampState.Fault
+        : LampState.Off;
+
     public string UsersText => Users == 1 ? "1 user" : $"{Users} users";
+
+    /// <summary>
+    /// The one line under the callsign. An application that is off says so
+    /// once, rather than printing "0 users" as if a running service were
+    /// standing idle.
+    /// </summary>
+    public string DetailText => IsLive ? UsersText : "off";
 }
 
 /// <summary>One runtime event as the Warnings view shows it.</summary>

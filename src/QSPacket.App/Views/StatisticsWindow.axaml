@@ -5,7 +5,7 @@
         xmlns:dg="clr-namespace:Avalonia.Controls;assembly=Avalonia.Controls.DataGrid"
         x:Class="QSPacket.App.Views.StatisticsWindow"
         x:DataType="vm:StatisticsWindowViewModel"
-        Title="QSPacket statistics"
+        Title="QSPacket — Statistics"
         Width="900" Height="680"
         MinWidth="640" MinHeight="420"
         WindowStartupLocation="CenterOwner"
@@ -88,8 +88,8 @@
                           widths together leave room for the last one.  -->
                     <dg:DataGridTextColumn Header="Day" Binding="{Binding DayLabel}" Width="150" />
                     <dg:DataGridTextColumn Header="Frames" Binding="{Binding FramesText}" Width="80" />
-                    <dg:DataGridTextColumn Header="OUT" Binding="{Binding FramesTx}" Width="70" />
-                    <dg:DataGridTextColumn Header="IN" Binding="{Binding FramesRx}" Width="70" />
+                    <dg:DataGridTextColumn Header="Out" Binding="{Binding FramesTx}" Width="70" />
+                    <dg:DataGridTextColumn Header="In" Binding="{Binding FramesRx}" Width="70" />
                     <dg:DataGridTextColumn Header="Stations" Binding="{Binding Stations}" Width="85" />
                     <dg:DataGridTextColumn Header="Connects" Binding="{Binding ConnectsText}" Width="120" />
                     <dg:DataGridTextColumn Header="Messages" Binding="{Binding Messages}" Width="110" />

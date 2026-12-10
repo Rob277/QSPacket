@@ -271,15 +271,45 @@ public sealed partial class ApplicationsViewModel : ObservableObject
         SelectedTab = tab;
     }
 
+    /// <summary>Asks the window before a tab is removed. Null refuses.</summary>
+    public Func<ConfirmRequest, Task<bool>>? ConfirmAsync { get; set; }
+
+    /// <summary>What the last removal attempt had to say, or empty.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasRemoveStatus))]
+    private string _removeStatus = "";
+
+    public bool HasRemoveStatus => RemoveStatus.Length > 0;
+
     [RelayCommand]
-    private void Remove()
+    private async Task RemoveAsync()
     {
         if (SelectedTab is not { IsCustom: true } tab) return;
+
+        if (ConfirmAsync is null)
+        {
+            RemoveStatus = $"Nothing removed: {tab.Alias} would go, and the window did not ask.";
+            return;
+        }
+
+        bool agreed = await ConfirmAsync(new ConfirmRequest
+        {
+            Title = "Remove this application?",
+            Message = $"Remove {tab.Alias}? Its settings on this tab go with it.",
+            ConfirmLabel = "Remove",
+        });
+
+        if (!agreed)
+        {
+            RemoveStatus = "Nothing removed.";
+            return;
+        }
 
         int index = Tabs.IndexOf(tab);
         Tabs.Remove(tab);
 
         SelectedTab = Tabs.Count > 0 ? Tabs[Math.Min(index, Tabs.Count - 1)] : null;
+        RemoveStatus = $"{tab.Alias} removed. Press Apply to save the change.";
     }
 
     // ------------------------------------------------------------- saving

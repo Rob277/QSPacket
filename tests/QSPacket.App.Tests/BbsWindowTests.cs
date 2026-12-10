@@ -67,13 +67,44 @@ public class BbsWindowTests : IDisposable
     public async Task KillingTheOpenMessageRemovesItFromTheListAndTheStore()
     {
         var store = await StoreAsync();
-        var window = new BbsWindowViewModel(store, "GB7TST-1");
+        var window = new BbsWindowViewModel(store, "GB7TST-1")
+        {
+            ConfirmAsync = _ => Task.FromResult(true),
+        };
 
         await window.KillSelectedAsync();
 
         Assert.Single(window.Messages);
         Assert.Null(store.Find(2) is { Killed: false } ? "still there" : null);
         Assert.True(store.Find(2)!.Killed);
+    }
+
+    [Fact]
+    public async Task KillingIsRefusedWhenTheAnswerIsNo()
+    {
+        var store = await StoreAsync();
+        var window = new BbsWindowViewModel(store, "GB7TST-1")
+        {
+            ConfirmAsync = _ => Task.FromResult(false),
+        };
+
+        await window.KillSelectedAsync();
+
+        Assert.Equal(2, window.Messages.Count);
+        Assert.False(store.Find(2)!.Killed);
+        Assert.Contains("Nothing was killed", window.Status);
+    }
+
+    [Fact]
+    public async Task KillingIsRefusedWhenTheWindowCannotAsk()
+    {
+        var store = await StoreAsync();
+        var window = new BbsWindowViewModel(store, "GB7TST-1");
+
+        await window.KillSelectedAsync();
+
+        Assert.Equal(2, window.Messages.Count);
+        Assert.False(store.Find(2)!.Killed);
     }
 
     [Fact]

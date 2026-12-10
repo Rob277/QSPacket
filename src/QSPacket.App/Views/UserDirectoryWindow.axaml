@@ -4,7 +4,7 @@
         xmlns:bbs="using:QSPacket.Core.Bbs"
         x:Class="QSPacket.App.Views.UserDirectoryWindow"
         x:DataType="vm:UserDirectoryViewModel"
-        Title="Users"
+        Title="QSPacket — User directory"
         Width="880" Height="640"
         MinWidth="720" MinHeight="480"
         WindowStartupLocation="CenterOwner"
