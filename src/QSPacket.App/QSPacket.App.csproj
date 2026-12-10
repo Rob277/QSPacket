@@ -51,7 +51,10 @@
 
   <ItemGroup>
     <ProjectReference Include="..\QSPacket.Core\QSPacket.Core.csproj" />
-    <Content Include="..\..\models\qwen2.5-1.5b-instruct-q4_k_m.gguf" Link="models\qwen2.5-1.5b-instruct-q4_k_m.gguf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('..\..\models\qwen2.5-1.5b-instruct-q4_k_m.gguf')" />
+    <!-- Any GGUF in models/ travels with the build, so a package can carry the
+         smallest model, a larger one, or a file the sysop supplied, without a
+         second place to keep the name in step. -->
+    <Content Include="..\..\models\*.gguf" Link="models\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- The notices travel with the model they describe. Each is guarded on its
          own existence, the same way the GGUF above is: a source export does
          not carry models/ (the weights are 1.1 GB), and a half-populated
@@ -67,8 +70,12 @@
     therefore the normal case, so it is reported and never fails the build.
     The weights are 1.1 GB and are not part of the repository.
   -->
-  <Target Name="ReportMissingBundledModel" BeforeTargets="Publish" Condition="!Exists('..\..\models\qwen2.5-1.5b-instruct-q4_k_m.gguf')">
-    <Message Importance="high" Text="No bundled model: this package installs without the assistant's weights. Setup -&gt; Models downloads a pinned model on request, or put a GGUF in models/ beside the executable for an offline install." />
+  <Target Name="ReportBundledModel" BeforeTargets="Publish">
+    <ItemGroup>
+      <BundledModel Include="..\..\models\*.gguf" />
+    </ItemGroup>
+    <Message Condition="'@(BundledModel)' == ''" Importance="high" Text="No bundled model: this package installs without the assistant's weights. Setup -&gt; Models downloads a pinned model on request, or put a GGUF in models/ beside the executable for an offline install." />
+    <Message Condition="'@(BundledModel)' != ''" Importance="high" Text="Bundled model: @(BundledModel-&gt;'%(Filename)%(Extension)')." />
   </Target>
 
   <!--

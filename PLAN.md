@@ -1250,6 +1250,38 @@ mistake: the script had left its Dire Wolf download in `out/`, where `out/*.zip`
 download now goes to `out/cache/`, and the next tag will not carry it. The stray file stays on
 rc2, because deleting a release asset needs a token this session does not hold.
 
+**The model page (10 Dec, after rc2).** The installer now carries only the smallest model,
+Qwen2.5 0.5B Instruct Q4_K_M (469 MB, SHA-256 `74a4da8c…`, catalogue entry
+`qwen2.5-0.5b-instruct-q4_k_m`), so `qspacket-0.1.0-rc3-win-x64-setup.exe` is 535 MB instead of
+1097 MB. A page after the tasks page asks what to do about the assistant model, and the first
+answer needs no network:
+
+1. keep the included model (the default): node and assistant work offline;
+2. fetch another recommended model (Qwen2.5 1.5B, Qwen3 1.7B, Gemma 3 1B) on the first start. The
+   installer writes one line, `%APPDATA%\QSPacket\model-to-install.txt`, and fetches nothing; the
+   program downloads that catalogue entry with its own downloader, which checks the pinned
+   SHA-256, and then names the file in `LLMMODEL`;
+3. use a `.gguf` file already on the computer. The file is copied into `models\` beside the
+   program and the note names it by full path, so it is the model used even when the folder holds
+   more than one.
+
+The note is honoured once and then deleted, unless the download failed; a note naming something
+unknown is dropped with a sentence so the program never asks twice. Work: `PendingModelInstall`
+in Core (7 tests), `MainWindowViewModel.RunInstallerModelChoiceAsync`, the two pages and
+`ShouldSkipPage` in `qspacket.iss`, the 0.5B defaults in `build-installer.ps1` and `package.yml`,
+and a wildcard `models\*.gguf` in the app's csproj so the bundled model is named in one place.
+The build script now uses `curl.exe` for its downloads: `Invoke-WebRequest` refused a direct
+connection on this machine where curl worked.
+
+Checked here: ISCC reports `Successful compile` and the setup is 534,601,196 bytes; a silent
+install (`exit=0`, `Installation process succeeded`) leaves `models\qwen2.5-0.5b-instruct-q4_k_m.gguf`
+in place. The app side was tried against the win-x64 build with `--config` in a scratch folder:
+a `file:` note named the copied model in `LLMMODEL` and the note went away without a download; a
+catalogue-id note downloaded the 469 MB file into `models\`, hash-checked it, set `LLMMODEL` and
+cleared the note. Gate: build 0 errors, 1443 Core and 468 App tests pass. Not checked: nobody has
+clicked through the new pages, because that needs a desktop run of the wizard, and no install was
+made on a machine without .NET.
+
 Not verified, and written here so it is not forgotten: the install was tried on a machine that
 has .NET and a desktop, not on a bare Windows VM; the installer is unsigned, so Windows will show
 "unknown publisher" until the file earns reputation; and Dire Wolf 1.8.1 is the newest published

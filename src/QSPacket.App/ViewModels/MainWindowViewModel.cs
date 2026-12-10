@@ -326,6 +326,51 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     public static string? ConfigPathOverride { get; set; }
 
     /// <summary>Where this run reads its configuration: the path given, or the default.</summary>
+    /// <summary>
+    /// Carries out a model choice left by the installer. The note is one line in
+    /// the settings folder; it is cleared once the model is in place, or when the
+    /// choice cannot be honoured, so the program never asks twice.
+    /// </summary>
+    private async Task RunInstallerModelChoiceAsync()
+    {
+        string settingsDir = Path.GetDirectoryName(ConfigPath) ?? DataDirectory;
+        if (PendingModelInstall.Read(settingsDir) is null) return;
+
+        string modelsDir = Path.Combine(settingsDir, ModelCatalog.FolderName);
+        AppendLine(ConsoleLineKind.Info, "The installer asked for an assistant model; fetching it now.");
+
+        var progress = new Progress<ModelDownloadProgress>(p =>
+        {
+            StatusMessage = p.TotalBytes > 0
+                ? $"{p.Message} {p.BytesReceived * 100 / p.TotalBytes}%"
+                : p.Message;
+        });
+
+        PendingModelInstall.Result result = await PendingModelInstall
+            .RunAsync(settingsDir, modelsDir, new ModelDownloader(), progress)
+            .ConfigureAwait(true);
+
+        AppendLine(
+            result.Outcome == PendingModelInstall.Outcome.Failed
+                ? ConsoleLineKind.Warning
+                : ConsoleLineKind.Info,
+            result.Message ?? "");
+
+        // The installer's choice is the sysop's choice, so the model is named in
+        // the configuration. Without that, a folder holding the bundled model
+        // and a second one would be reported as ambiguous, and the one the
+        // sysop asked for would not be the one used.
+        if (result.Path is { Length: > 0 } modelPath)
+        {
+            Config.LlmModelPath = modelPath;
+            await SaveConfigAsync();
+        }
+
+        StatusMessage = result.Outcome == PendingModelInstall.Outcome.Failed
+            ? "Model not installed"
+            : "";
+    }
+
     public static string ResolveConfigPath() =>
         string.IsNullOrWhiteSpace(ConfigPathOverride)
             ? DefaultConfigPath()
@@ -399,6 +444,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         IsFirstRun = Config.NodeCall.Length == 0;
 
         AppendLine(ConsoleLineKind.Info, $"Configuration: {ConfigPath}");
+
+        // The Windows installer cannot fetch a gigabyte through its own script,
+        // so a model chosen there is fetched here, by the downloader that checks
+        // the pinned hash. Nothing happens unless the installer asked.
+        await RunInstallerModelChoiceAsync();
 
         foreach (var diagnostic in Config.Diagnostics)
             AppendLine(SeverityToKind(diagnostic.Severity), diagnostic.ToString());

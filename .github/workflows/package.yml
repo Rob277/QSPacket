@@ -117,14 +117,15 @@ jobs:
             -DestinationPath "out/qspacket_${version}_win-x64.zip" -Force
           Get-ChildItem out
 
-      # The offline installer. Its model is 1.1 GB, so it is cached between
-      # runs by hash: a run that changes no model downloads nothing.
+      # The offline installer carries the smallest model, so the download a
+      # sysop makes stays near half a gigabyte. It is cached between runs by
+      # hash: a run that changes no model downloads nothing.
       - name: Cache the assistant model
         if: runner.os == 'Windows'
         uses: actions/cache@v4
         with:
-          path: models/qwen2.5-1.5b-instruct-q4_k_m.gguf
-          key: model-qwen2.5-1.5b-q4_k_m-6a1a2eb6d15622bf
+          path: models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+          key: model-qwen2.5-0.5b-q4_k_m-74a4da8c9fdbcd15
 
       - name: Install Inno Setup
         if: runner.os == 'Windows'
@@ -148,9 +149,9 @@ jobs:
           $setup = "out/qspacket-${version}-win-x64-setup.exe"
           if (-not (Test-Path $setup)) { throw "No installer built at $setup." }
           $mb = [math]::Round((Get-Item $setup).Length / 1MB)
-          if ($mb -lt 900) { throw "The installer is only $mb MB, so the model is missing." }
+          if ($mb -lt 380) { throw "The installer is only $mb MB, so the model is missing." }
           foreach ($p in @('QSPacket.exe', 'direwolf/direwolf.exe', 'direwolf/cm108.exe',
-                           'models/qwen2.5-1.5b-instruct-q4_k_m.gguf')) {
+                           'models/qwen2.5-0.5b-instruct-q4_k_m.gguf')) {
             if (-not (Test-Path "out/installer-payload/$p")) { throw "Payload is missing $p." }
           }
           Get-ChildItem out

@@ -27,8 +27,12 @@ param(
     [Parameter(Mandatory = $true)][string]$Version,
     [string]$Runtime = 'win-x64',
     [string]$ModelFile,
-    [string]$ModelUrl = 'https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf',
-    [string]$ModelSha = '6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e',
+    # The smallest catalogued model travels inside the installer, so the download
+    # a sysop makes stays small. The other models are offered on the installer's
+    # model page and fetched on the first start of the program.
+    [string]$ModelUrl = 'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/9217f5db79a29953eb74d5343926648285ec7e67/qwen2.5-0.5b-instruct-q4_k_m.gguf',
+    [string]$ModelSha = '74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db',
+    [string]$BaseModelName = 'Qwen2.5 0.5B Instruct',
     [string]$DireWolfUrl = 'https://github.com/wb2osz/direwolf/releases/download/1.8.1/direwolf-1.8.1-a231971_x86_64.zip',
     [string]$DireWolfSha = '5389257646882f8c86cf598c1d403fd3400fa915ca70b1843cd61cc43656a1fa',
     [string]$DireWolfVersion = '1.8.1',
@@ -50,9 +54,22 @@ function Get-Checked {
 
     if (-not (Test-Path $Path)) {
         Write-Host "Downloading $What ..."
-        # TLS 1.2 for old PowerShell hosts; harmless elsewhere.
-        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-        Invoke-WebRequest -Uri $Url -OutFile $Path -UseBasicParsing
+
+        # curl.exe first: it ships with Windows 10 and later, follows the
+        # redirects these hosts use, and does not depend on PowerShell's proxy
+        # discovery, which refused a direct connection on a machine where curl
+        # worked.
+        $curl = Join-Path $env:SystemRoot 'System32\curl.exe'
+        if (Test-Path $curl) {
+            & $curl --fail --location --retry 3 --silent --show-error --output $Path $Url
+            if ($LASTEXITCODE -ne 0) {
+                if (Test-Path $Path) { Remove-Item $Path -Force }
+                throw "Downloading $What failed with curl (exit $LASTEXITCODE)."
+            }
+        } else {
+            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+            Invoke-WebRequest -Uri $Url -OutFile $Path -UseBasicParsing
+        }
     }
 
     $actual = (Get-FileHash -Algorithm SHA256 -Path $Path).Hash.ToLowerInvariant()
@@ -69,7 +86,7 @@ if ($SkipModel) {
     Write-Host 'No assistant model: this installer downloads one from Setup -> Models.'
     $modelIncluded = '0'
 } else {
-    if (-not $ModelFile) { $ModelFile = Join-Path $models 'qwen2.5-1.5b-instruct-q4_k_m.gguf' }
+    if (-not $ModelFile) { $ModelFile = Join-Path $models 'qwen2.5-0.5b-instruct-q4_k_m.gguf' }
     Get-Checked -Url $ModelUrl -Path $ModelFile -Sha256 $ModelSha -What 'assistant model'
     $modelIncluded = '1'
 }
@@ -166,6 +183,7 @@ $fileVersion = ($parts[0..3] -join '.')
 & $iscc `
     "/DAppVersion=$Version" `
     "/DFileVersion=$fileVersion" `
+    "/DBaseModelName=$BaseModelName" `
     "/DPayloadDir=$payload" `
     "/DOutputDir=$out" `
     "/DModelIncluded=$modelIncluded" `
