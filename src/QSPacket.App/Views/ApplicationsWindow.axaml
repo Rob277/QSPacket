@@ -20,7 +20,7 @@
                 <TextBlock Grid.Column="0"
                            Text="{Binding ConfigPath}"
                            Foreground="{DynamicResource MutedBrush}"
-                           FontSize="11"
+                           Classes="caption"
                            VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis" />
 
@@ -44,13 +44,13 @@
                 <Button Grid.Column="1" Content="Remove" Command="{Binding RemoveCommand}"
                         IsEnabled="{Binding CanRemoveSelected}" />
                 <TextBlock Grid.Column="2" Text="{Binding Hint}"
-                           FontSize="11.5" TextWrapping="Wrap"
+                           Classes="body" TextWrapping="Wrap"
                            VerticalAlignment="Center"
                            Foreground="{DynamicResource MutedBrush}" />
                 <TextBlock Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3"
                            Text="{Binding RemoveStatus}"
                            IsVisible="{Binding HasRemoveStatus}"
-                           FontSize="11.5" TextWrapping="Wrap" Margin="0,8,0,0"
+                           Classes="body" TextWrapping="Wrap" Margin="0,8,0,0"
                            Foreground="{DynamicResource WarnBrush}" />
             </Grid>
         </Border>
@@ -66,7 +66,7 @@
             <!--  The same colour Setup gives a save message: a failed write must  -->
             <!--  not read like a hint.                                           -->
             <TextBlock Text="{Binding SaveError}"
-                       FontSize="12" TextWrapping="Wrap"
+                       Classes="body" TextWrapping="Wrap"
                        Foreground="{DynamicResource WarnBrush}" />
         </Border>
 
@@ -95,13 +95,13 @@
                                           IsEnabled="{Binding CanToggle}" />
                                 <TextBlock Grid.Column="1"
                                            Text="{Binding Status}"
-                                           FontSize="12" TextWrapping="Wrap"
+                                           Classes="body" TextWrapping="Wrap"
                                            VerticalAlignment="Center"
                                            Foreground="{DynamicResource MutedBrush}" />
                             </Grid>
 
                             <TextBlock Text="{Binding Description}"
-                                       FontSize="12" TextWrapping="Wrap"
+                                       Classes="body" TextWrapping="Wrap"
                                        Foreground="{DynamicResource MutedBrush}" />
 
                             <!--   The slot: what a station dials or types   -->
@@ -109,7 +109,7 @@
                                 <Separator />
 
                                 <StackPanel Spacing="3">
-                                    <TextBlock Text="Reached on" FontSize="12"
+                                    <TextBlock Text="Reached on" Classes="body"
                                                ToolTip.Tip="Command only: reachable by typing the alias at the node prompt, nothing answers on air. A suffix gives it its own callsign; the convention is -7 node, -1 BBS, -4 chat, -10 RMS." />
                                     <ComboBox ItemsSource="{Binding Modes}"
                                               SelectedItem="{Binding SelectedMode}"
@@ -118,11 +118,11 @@
                                                Text="Command only keeps the application off the air; stations type its alias at the node prompt. Choosing a suffix makes the node answer on that callsign." />
                                     <StackPanel Orientation="Horizontal" Spacing="6"
                                                 IsVisible="{Binding ShowsCallsign}">
-                                        <TextBlock Text="Callsign" FontSize="11"
+                                        <TextBlock Text="Callsign" Classes="caption"
                                                    Foreground="{DynamicResource MutedBrush}"
                                                    VerticalAlignment="Center" />
                                         <TextBlock Text="{Binding Slot.Callsign}"
-                                                   FontSize="11" TextWrapping="Wrap"
+                                                   Classes="caption" TextWrapping="Wrap"
                                                    FontFamily="Cascadia Mono,Consolas,monospace"
                                                    Foreground="{DynamicResource MutedBrush}"
                                                    VerticalAlignment="Center" />
@@ -134,7 +134,7 @@
                                           ToolTip.Tip="Whether this application appears in the app bar on the main window. It is still offered on air and at the node prompt either way." />
 
                                 <StackPanel Spacing="3">
-                                    <TextBlock Text="Alias" FontSize="12"
+                                    <TextBlock Text="Alias" Classes="body"
                                                ToolTip.Tip="Short name stations type to reach it, e.g. BBS or CHAT." />
                                     <TextBox Text="{Binding Slot.Alias}" PlaceholderText="BBS"
                                              IsReadOnly="{Binding IsCatalogue}" />
@@ -149,16 +149,16 @@
 
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <TextBlock Text="{Binding MenuTitle}"
-                                           FontWeight="SemiBold" FontSize="12.5"
+                                           FontWeight="SemiBold" Classes="body"
                                            VerticalAlignment="Center" />
                                 <TextBlock Text="{Binding Summary}"
-                                           FontSize="11.5"
+                                           Classes="body"
                                            VerticalAlignment="Center"
                                            Foreground="{DynamicResource MutedBrush}" />
                             </StackPanel>
 
                             <TextBlock Text="{Binding MenuNote}"
-                                       FontSize="12" TextWrapping="Wrap"
+                                       Classes="body" TextWrapping="Wrap"
                                        Foreground="{DynamicResource MutedBrush}"
                                        IsVisible="{Binding !IsNode}" />
 
@@ -171,7 +171,7 @@
                                         <DataTemplate x:DataType="vm:InfoPageSettings">
                                             <StackPanel Spacing="6">
                                                 <TextBlock Text="The page a station sees when it enters INFO"
-                                                           FontSize="12" FontWeight="SemiBold" />
+                                                           Classes="body" FontWeight="SemiBold" />
                                                 <TextBox Text="{Binding Text, Mode=TwoWay}"
                                                          AcceptsReturn="True"
                                                          TextWrapping="Wrap"
@@ -189,7 +189,7 @@
                                         <DataTemplate x:DataType="vm:BbsSettings">
                                             <StackPanel Spacing="10">
                                                 <TextBlock Text="Automatic forwarding"
-                                                           FontSize="12" FontWeight="SemiBold" />
+                                                           Classes="body" FontWeight="SemiBold" />
                                                 <TextBox Text="{Binding ForwardInterval, Mode=TwoWay}"
                                                          MaxWidth="100" HorizontalAlignment="Left"
                                                          PlaceholderText="0 (off)" />
@@ -199,7 +199,7 @@
                                                 <Separator />
 
                                                 <TextBlock Text="Forwarding peers"
-                                                           FontSize="12" FontWeight="SemiBold" />
+                                                           Classes="body" FontWeight="SemiBold" />
 
                                                 <StackPanel Name="Mailbox" Spacing="10">
 
@@ -217,7 +217,7 @@
                                                                           VerticalAlignment="Center" />
                                                                 <TextBlock Grid.Column="2"
                                                                            Text="{Binding PortNum, StringFormat='port {0}'}"
-                                                                           FontSize="11.5"
+                                                                           Classes="body"
                                                                            VerticalAlignment="Center"
                                                                            Foreground="{DynamicResource MutedBrush}" />
                                                                 <Button Grid.Column="3"
@@ -232,14 +232,14 @@
                                                 </ListBox>
 
                                                 <TextBlock Text="No forwarding peers. Stations still send mail here; nothing moves it onward."
-                                                           FontSize="11.5" TextWrapping="Wrap"
+                                                           Classes="body" TextWrapping="Wrap"
                                                            Foreground="{DynamicResource MutedBrush}"
                                                            IsVisible="{Binding !Peers.Count}" />
 
                                                 <Separator />
 
                                                 <TextBlock Text="Add a peer"
-                                                           FontSize="12" FontWeight="SemiBold" />
+                                                           Classes="body" FontWeight="SemiBold" />
                                                 <Grid ColumnDefinitions="140,Auto,180,Auto" ColumnSpacing="8">
                                                     <TextBox Grid.Column="0"
                                                              Text="{Binding NewPeerCall, Mode=TwoWay}"
@@ -272,12 +272,12 @@
                                                           IsChecked="{Binding Enabled, Mode=TwoWay}" />
                                                 <Grid ColumnDefinitions="*,100" ColumnSpacing="8">
                                                     <StackPanel Grid.Column="0" Spacing="3">
-                                                        <TextBlock Text="Cluster host" FontSize="12" />
+                                                        <TextBlock Text="Cluster host" Classes="body" />
                                                         <TextBox Text="{Binding Host, Mode=TwoWay}"
                                                                  PlaceholderText="dxc.nc7j.com" />
                                                     </StackPanel>
                                                     <StackPanel Grid.Column="1" Spacing="3">
-                                                        <TextBlock Text="Port" FontSize="12" />
+                                                        <TextBlock Text="Port" Classes="body" />
                                                         <TextBox Text="{Binding Port, Mode=TwoWay}"
                                                                  PlaceholderText="7373" />
                                                     </StackPanel>
@@ -294,11 +294,11 @@
                                                           IsChecked="{Binding Enabled, Mode=TwoWay}" />
 
                                                 <TextBlock Text="Winlink CMS"
-                                                           FontSize="12" FontWeight="SemiBold" />
+                                                           Classes="body" FontWeight="SemiBold" />
                                                 <Grid ColumnDefinitions="*,Auto,100" ColumnSpacing="8">
                                                     <TextBlock Grid.Column="0"
                                                                Text="The gateway account's Winlink password. The API access key is a different thing and does not sign anyone in."
-                                                               FontSize="11.5" TextWrapping="Wrap"
+                                                               Classes="body" TextWrapping="Wrap"
                                                                VerticalAlignment="Center"
                                                                Foreground="{DynamicResource MutedBrush}" />
                                                     <TextBox Grid.Column="1"
@@ -312,12 +312,12 @@
                                                 </Grid>
                                                 <Grid ColumnDefinitions="*,100" ColumnSpacing="8">
                                                     <StackPanel Grid.Column="0" Spacing="3">
-                                                        <TextBlock Text="CMS host" FontSize="12" />
+                                                        <TextBlock Text="CMS host" Classes="body" />
                                                         <TextBox Text="{Binding CmsHost, Mode=TwoWay}"
                                                                  PlaceholderText="cms.winlink.org" />
                                                     </StackPanel>
                                                     <StackPanel Grid.Column="1" Spacing="3">
-                                                        <TextBlock Text="Port" FontSize="12" />
+                                                        <TextBlock Text="Port" Classes="body" />
                                                         <TextBox Text="{Binding CmsPort, Mode=TwoWay}"
                                                                  PlaceholderText="8772" />
                                                     </StackPanel>
@@ -328,7 +328,7 @@
                                                 <Separator />
 
                                                 <TextBlock Text="RMS telnet access"
-                                                           FontSize="12" FontWeight="SemiBold" />
+                                                           Classes="body" FontWeight="SemiBold" />
                                                 <Grid ColumnDefinitions="100,*,200" ColumnSpacing="8">
                                                     <TextBox Grid.Column="0"
                                                              Text="{Binding TelnetPort, Mode=TwoWay}"
@@ -350,7 +350,7 @@
                                         <DataTemplate x:DataType="vm:WeatherSettings">
                                             <StackPanel Spacing="8">
                                                 <TextBlock Text="{Binding Note}"
-                                                           FontSize="12" TextWrapping="Wrap" />
+                                                           Classes="body" TextWrapping="Wrap" />
                                                 <Button Content="{Binding $parent[ItemsControl].((vm:ApplicationTabViewModel)DataContext).SetupLinkLabel}"
                                                         IsVisible="{Binding $parent[ItemsControl].((vm:ApplicationTabViewModel)DataContext).ShowsSetupLink}"
                                                         Command="{Binding $parent[ItemsControl].((vm:ApplicationTabViewModel)DataContext).OpenSetupCommand}"
@@ -361,12 +361,12 @@
                                         <!--   Pages with nothing to set say what they show   -->
                                         <DataTemplate x:DataType="vm:LivePageSettings">
                                             <TextBlock Text="{Binding Note}"
-                                                       FontSize="12" TextWrapping="Wrap" />
+                                                       Classes="body" TextWrapping="Wrap" />
                                         </DataTemplate>
 
                                         <DataTemplate x:DataType="vm:PropagationSettings">
                                             <TextBlock Text="Nothing to set. PROP fetches space weather from NOAA SWPC, which needs no key and no account."
-                                                       FontSize="12" TextWrapping="Wrap" />
+                                                       Classes="body" TextWrapping="Wrap" />
                                         </DataTemplate>
                                     </ContentControl.DataTemplates>
                                 </ContentControl>
