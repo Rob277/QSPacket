@@ -41,6 +41,16 @@ public sealed partial class NodeCommandServer
         if (BbsForwarding is null) return;
         string peer = context.Callsign;
 
+        // One exchange per arrived session. The connection is reported more than
+        // once, under different callsign keys (with a SSID and bare), so a guard
+        // on the station context let a second exchange start beside the first
+        // and stall on the same link. The session itself is the one key that
+        // cannot differ.
+        lock (_inboundGate)
+        {
+            if (!_inboundForwards.Add(session)) return;
+        }
+
         try
         {
             // A call is reported connected a moment before the link will carry
@@ -69,6 +79,7 @@ public sealed partial class NodeCommandServer
                 role: Packet.Fbb.FbbRole.Answerer);
             var result = await exchange.StartAsync().ConfigureAwait(false);
             _sessions.Disconnect(context.PortNum, peer, "Forwarding complete");
+            context.InboundForwardingStarted = false;
             Logged?.Invoke(this, new ServerLogEventArgs
             {
                 Callsign = peer,
@@ -87,6 +98,14 @@ public sealed partial class NodeCommandServer
                 PortNum = context.PortNum,
                 Message = $"Inbound forward error: {ex.Message}",
             });
+            context.InboundForwardingStarted = false;
+        }
+        finally
+        {
+            lock (_inboundGate)
+            {
+                _inboundForwards.Remove(session);
+            }
         }
     }
 

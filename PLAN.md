@@ -9,7 +9,7 @@ finished is left out, and listed at the end for reference.
 - **Last updated:** 10 December 2026.
 - **Repository:** `Rob277/QSPacket`, branch `main`.
 - **Tests:** 1428 Core, 468 App, all passing (chunk 46).
-- **Next chunk:** 46, step 2: one exchange per session (an extra inbound exchange starts on a repeat run), then the housekeeping preview.
+- **Next chunk:** 46, step 2: stop the replay buffer feeding a byte twice, then the housekeeping preview.
 - **Skipped for now:** chunk 34 needs a radio, a second station and a real CMS login. Chunks 35 and 36 were taken instead.
 - **State:** M1-M8 and chunks 35-45 done. The second pass, chunks 37-47, is new work found by looking at the finished app; do it before chunk 34.
 
@@ -1035,12 +1035,28 @@ console that asked has usually gone by then. Seen: `Forward to W4RSW-2: sent 1, 
 the caller and `Inbound forward: sent 0, received 1` on the answerer, and the bulletin then sits
 in the second node's store.
 
-**Still open.** On a second run against the same pair an extra inbound exchange was started for
-the bare call `W4RSW` and stalled for 20 s beside the good one: the connection is reported under
-another callsign key and the guard does not catch it. One exchange per session is the fix. A
-personal message addressed to a station is still not offered unless a route names it (the
-designed default: bulletins travel, personal mail needs an explicit route), so `sent 0` on a
-personal test is correct and the log now says the exchange ran.
+**One exchange per arrived session.** An extra inbound exchange used to start for the bare call
+`W4RSW` and stall beside the good one, because the guard was keyed on the station context and the
+connection is reported under two callsign keys (with a SSID and without). The guard is now the
+session object itself, held in `_inboundForwards` and taken under `_inboundGate` in
+`HandleInboundForwardAsync`, and removed in `finally`, so a later call from the same station is
+answered normally. Two forwards run back to back on the pair:
+
+```
+A  Forward to W4RSW-2: sent 1, received 0        (round 1)
+B  Inbound forward: sent 0, received 1
+A  Forward to W4RSW-2: sent 1, received 0        (round 2)
+B  Inbound forward: sent 0, received 1
+```
+
+No `stopped` line in either round, and both bulletins sat in the second node's store afterwards.
+
+**Still open.** In the second round the caller logged some blocks twice (`received 17 byte(s)`
+twice), so a signal reaches the exchange twice when the session's replay buffer is read as well as
+its live stream. The result is right because a repeat proposal gets `0 block(s)` back, but the
+feed should not see a byte twice. A personal message addressed to a station is still not offered
+unless a route names it (the designed default: bulletins travel, personal mail needs an explicit
+route), so `sent 0` on a personal test is correct and the log says the exchange ran.
 
 **A real forward session ran and showed a real fault.** A stored a message for W4RSW-9, and
 `FWD W4RSW-2` connected A to B over AXUDP: B logged `W4RSW-7 connected on port 1 to the BBS

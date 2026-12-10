@@ -99,6 +99,15 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
     private readonly object _gate = new();
 
     /// <summary>
+    /// Sessions that already run a forward, so a call that is reported more than
+    /// once still gets one exchange and not two fighting over the same link.
+    /// </summary>
+    private readonly HashSet<Ax25Session> _inboundForwards
+        = new(ReferenceEqualityComparer.Instance);
+
+    private readonly object _inboundGate = new();
+
+    /// <summary>
     /// Counts wrong sysop passwords per callsign. Five failures in ten minutes
     /// lock that callsign for fifteen: a telnet console can guess faster than a
     /// person types, and a sysop who mistypes twice loses nothing.
@@ -464,10 +473,6 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
         // A forwarding partner is answered with the FBB exchange and nothing
         // else. In FBB the answerer sends its SID first, so a welcome banner in
         // front of it is protocol noise: the peer rejects the session at once.
-        // One exchange per arrived call: the connection is reported more than
-        // once, and a second exchange would fight the first for the same link.
-        if (context.InboundForwardingStarted) return;
-
         if (IsForwardingPartner(callsign) &&
             _sessions.FindSession(portNum, callsign) is { } partnerSession)
         {
