@@ -108,6 +108,24 @@ public static class ConfigNotes
     /// </param>
     public static IReadOnlyList<ConfigNote> Build(
         QspacketConfig config, bool safeMode, bool modelMissing)
+        => Build(config, safeMode, modelMissing, null, DateTimeOffset.UtcNow);
+
+    /// <summary>
+    /// Builds the notes, with the licence database's own date so a stale
+    /// database can say so.
+    /// <para>
+    /// The node never refreshes the database by itself: a download is about
+    /// 193 MB and reaches the internet, so it stays a button. This note is the
+    /// reminder that the button exists, and it appears only when the sysop set
+    /// a refresh interval and the database is older than it.
+    /// </para>
+    /// </summary>
+    public static IReadOnlyList<ConfigNote> Build(
+        QspacketConfig config,
+        bool safeMode,
+        bool modelMissing,
+        DateTimeOffset? databaseAsOf,
+        DateTimeOffset now)
     {
         var notes = new List<ConfigNote>();
 
@@ -166,7 +184,22 @@ public static class ConfigNotes
             notes.Add(new ConfigNote(
                 "no-model", NoteSeverity.Warning,
                 "The assistant is on but its model file is not there, so it will not answer. " +
-                "File > Setup, Assistant tab, downloads one."));
+                "File > Setup, Models tab, downloads one."));
+        }
+
+        // The database's age is only worth a note when a sysop asked for a
+        // refresh interval; with 0 the database is a one-off import they chose.
+        if (databaseAsOf is { } asOf && config.CallsignDbRefreshIntervalDays > 0)
+        {
+            int age = (int)Math.Floor((now - asOf).TotalDays);
+            if (age >= config.CallsignDbRefreshIntervalDays)
+            {
+                notes.Add(new ConfigNote(
+                    "licence-db-old", NoteSeverity.Info,
+                    $"The licence database was built {age} day(s) ago, and the refresh interval " +
+                    $"is {config.CallsignDbRefreshIntervalDays}. File > Setup, Callsigns tab, " +
+                    "downloads the current one; the node will not do it on its own."));
+            }
         }
 
         // OrderByDescending is stable, so notes of one severity keep the order

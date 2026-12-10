@@ -146,6 +146,7 @@ mkdir -p "$DEB_DIR/DEBIAN"
 mkdir -p "$DEB_DIR/usr/share/qspacket"
 mkdir -p "$DEB_DIR/usr/share/applications"
 mkdir -p "$DEB_DIR/usr/share/icons/hicolor/256x256/apps"
+mkdir -p "$DEB_DIR/usr/bin"
 
 # Control file with correct version and architecture.
 sed "s/Version: 0.1.0/Version: $VERSION/; s/Architecture: amd64/Architecture: $ARCH/" \
@@ -163,9 +164,22 @@ chmod 755 "$DEB_DIR/DEBIAN/postinst"
 cp -r "$BUILD_DIR/app/"* "$DEB_DIR/usr/share/qspacket/"
 rm -f "$DEB_DIR/usr/share/qspacket/"*.pdb
 
-# 5. Desktop entry.
+# 5. Desktop entry and the command every document assumes exists.
+#
+#    A small launcher rather than a symlink: the apphost finds its own files
+#    through /proc/self/exe, so a symlink works, but a script states the path
+#    once and keeps working if the install directory ever moves. Arguments are
+#    passed through, so `/usr/bin/qspacket --version` answers like the binary.
 cp "$SCRIPT_DIR/debian/usr/share/applications/qspacket.desktop" \
    "$DEB_DIR/usr/share/applications/"
+
+cat > "$DEB_DIR/usr/bin/qspacket" <<'LAUNCHER'
+#!/bin/sh
+# Starts the QSPacket node. Kept tiny on purpose: the real binary lives in
+# /usr/share/qspacket so the files the apphost needs stay together.
+exec /usr/share/qspacket/QSPacket "$@"
+LAUNCHER
+chmod 755 "$DEB_DIR/usr/bin/qspacket"
 
 # 6. Build .deb.
 echo ""

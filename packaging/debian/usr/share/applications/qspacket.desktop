@@ -2,7 +2,7 @@
 Type=Application
 Name=QSPacket
 Comment=Packet radio node and BBS
-Exec=/usr/share/qspacket/QSPacket
+Exec=/usr/bin/qspacket
 Icon=qspacket
 Terminal=false
 Categories=HamRadio;Network;

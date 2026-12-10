@@ -1,0 +1,147 @@
+name: package
+
+# Packages are built from a tag and attached to a pre-release, so a sysop can
+# download something that was produced by the same workflow that tested it.
+# Nothing here runs on a normal push: a package nobody asked for is just noise.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: package-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: package (${{ matrix.rid }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            rid: linux-x64
+            arch: amd64
+          - os: windows-latest
+            rid: win-x64
+            arch: x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      # The tag says what this build is. `v0.1.0-rc1` becomes `0.1.0-rc1`, and a
+      # manual run gets a dev version so it can never pass for a release.
+      - name: Work out the version
+        shell: bash
+        id: version
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            v="${GITHUB_REF_NAME#v}"
+          else
+            v="0.1.0-dev"
+          fi
+          # Debian versions may not contain a slash or a space.
+          v="${v// /-}"
+          echo "value=$v" >> "$GITHUB_OUTPUT"
+          echo "Version: $v"
+
+      # Self-contained, because the point of a package is that it runs on a
+      # machine with no .NET installed.
+      - name: Publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet publish src/QSPacket.App/QSPacket.App.csproj \
+            -c Release -r ${{ matrix.rid }} --self-contained true \
+            -o "publish/${{ matrix.rid }}" --nologo
+          test -f "publish/${{ matrix.rid }}/QSPacket${{ runner.os == 'Windows' && '.exe' || '' }}"
+
+      # The package is assembled from the published folder with the same tree
+      # packaging/build-deb.sh produces. That script also builds and tests the
+      # solution, which CI has already done in ci.yml, so this step only does
+      # the package layout and does not repeat a ten-minute build.
+      - name: Build the .deb
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends fakeroot
+          version="${{ steps.version.outputs.value }}"
+          root="out/deb"
+          rm -rf "$root"
+          mkdir -p "$root/DEBIAN" "$root/usr/share/qspacket" \
+                   "$root/usr/share/applications" "$root/usr/bin"
+          sed "s/Version: 0.1.0/Version: $version/; s/Architecture: amd64/Architecture: ${{ matrix.arch }}/" \
+            packaging/debian/DEBIAN/control > "$root/DEBIAN/control"
+          cp packaging/debian/DEBIAN/postinst "$root/DEBIAN/postinst"
+          chmod 755 "$root/DEBIAN/postinst"
+          cp -r "publish/${{ matrix.rid }}/." "$root/usr/share/qspacket/"
+          rm -f "$root/usr/share/qspacket/"*.pdb
+          cp packaging/debian/usr/share/applications/qspacket.desktop \
+             "$root/usr/share/applications/"
+          # printf, not a heredoc: a heredoc inside an indented YAML block keeps
+          # the indentation in the file it writes.
+          {
+            printf '#!/bin/sh\n'
+            printf 'exec /usr/share/qspacket/QSPacket "$@"\n'
+          } > "$root/usr/bin/qspacket"
+          chmod 755 "$root/usr/bin/qspacket"
+          fakeroot dpkg-deb --build "$root" "out/qspacket_${version}_${{ matrix.arch }}.deb"
+          # Proof the launcher and the binary are inside the package.
+          dpkg-deb --contents "out/qspacket_${version}_${{ matrix.arch }}.deb" \
+            | grep -E 'usr/bin/qspacket|usr/share/qspacket/QSPacket$'
+          ls -lh "out/"*.deb
+
+      - name: Build the Windows zip
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.value }}"
+          # Compress-Archive does not create the parent folder, and a fresh
+          # runner has none: this failed first time in a local check.
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          Compress-Archive -Path "publish/${{ matrix.rid }}/*" `
+            -DestinationPath "out/qspacket_${version}_win-x64.zip" -Force
+          Get-ChildItem out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.rid }}
+          path: |
+            out/*.deb
+            out/*.zip
+
+  release:
+    name: pre-release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: List what will be published
+        run: ls -lh dist
+
+      # A pre-release, never a full one: this repository is not field-tested
+      # yet, and the tag that started this run says what the build is.
+      - name: Create the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "QSPacket ${GITHUB_REF_NAME}" \
+            --prerelease \
+            --generate-notes \
+            dist/*.deb dist/*.zip

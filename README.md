@@ -4,6 +4,13 @@
 
 A modern, cross-platform packet radio node and BBS with a desktop UI, for sysops who want BPQ-class capability without BPQ's learning curve.
 
+![QSPacket's main window](docs/screenshot.png)
+
+The main window, taken 9 December 2026 on Windows at 125% scaling, default
+theme, one port up and no stations connected. The left column is the node and
+its applications, the middle is the console and the command line, and the right
+column is the summary tiles that open the tables.
+
 **Status:** pre-release — functional but not yet field-tested. Every layer has been tested in isolation. The next step is a live on-air test.
 
 ## What it does
@@ -30,7 +37,7 @@ A modern, cross-platform packet radio node and BBS with a desktop UI, for sysops
 - **Native FX.25 framing** — QSPacket does not generate FX.25 itself; a `SOUNDCARD` port delegates it to Dire Wolf, which both sends and decodes it
 - **ROSE/X.25 routing** — not implemented
 - **Internet gateway (TCP/IP over AX.25)** — not implemented, and the old `INTERNETGATEWAY` directive has been removed rather than left inert: a configuration that still sets it is warned about at load time and the line is not written back. The APRS-IS gateway, node map, SNMP agent and telnet console are implemented (see below)
-- **Linux/Pi packaging** — `packaging/build-deb.sh` builds a `.deb` for `amd64` and `arm64`, both built end to end on Ubuntu 24.04 (`qspacket_0.1.0-dev_amd64.deb`, 39 MB, 266 files; `qspacket_0.1.0-dev_arm64.deb`, 36 MB, 265 files, `ARM aarch64` executables). The amd64 package installs with `apt` against the Ubuntu 24.04 archive (`Depends` resolve, direwolf 1.7 included), and the installed `/usr/share/qspacket/QSPacket` maps its main window on a virtual X display with nothing on stderr; it has not been exercised on a desktop with real audio devices or a radio attached, and the arm64 package has not been run on ARM hardware. There is no `/usr/bin` entry, so launch it from the desktop menu or by full path. Windows and macOS have no installer
+- **Linux/Pi packaging** — `packaging/build-deb.sh` builds a `.deb` for `amd64` and `arm64`, both built end to end on Ubuntu 24.04 (`qspacket_0.1.0-dev_amd64.deb`, 39 MB, 266 files; `qspacket_0.1.0-dev_arm64.deb`, 36 MB, 265 files, `ARM aarch64` executables). The amd64 package installs with `apt` against the Ubuntu 24.04 archive (`Depends` resolve, direwolf 1.7 included), and the installed `/usr/share/qspacket/QSPacket` maps its main window on a virtual X display with nothing on stderr; it has not been exercised on a desktop with real audio devices or a radio attached, and the arm64 package has not been run on ARM hardware. The package now installs `/usr/bin/qspacket`, a one-line launcher that passes its arguments through, so the command every document uses exists after an install; it is added to the package but has not been run since the change. `.github/workflows/package.yml` builds a `.deb` and a Windows zip from a `v*` tag and attaches both to a GitHub pre-release; that workflow has not been run yet. **Windows has no installer** (download the published folder or the zip from a pre-release) and **macOS has no bundle and no installer**: a `.app` needs a Mac, a signing identity and a notarisation step, none of which this project has
 - **BBS user accounts** — access is callsign-based, as on a traditional packet BBS: anyone who can connect can read any bulletin. A caller may protect their own mailbox with `PW`: the board then asks for that password on entry and closes the mailbox after three wrong answers. Only a slow PBKDF2-SHA256 hash is stored, never the password; it is never echoed or logged, and it is left out of backups. A call sign on AX.25 says which station a link came from, and no more. It is not a secret: anyone who knows a call sign can type it into a telnet console. A password is the only thing that keeps another person out of your mail.
 - **Configuration safety** — every save leaves the previous file beside it, named by the time (`qspacket.cfg.bak-YYYYMMDD-HHmmss`), and the ten newest copies are kept. File → Reload Configuration shows what changed in the file before it applies anything, and the reload can be cancelled. Setup → Ports exports one port's saved block to a file and imports it again, so a port that works can be copied to another node; an import keeps a copy of the old file and changes only that port.
 
@@ -107,7 +114,7 @@ The View menu can hide the left or the right panel, or both at once with **Focus
 **Web status page** — read-only, and off until a port is set in the file. `WEBPORT` opens it, `WEBBIND` chooses the address (loopback by default) and `WEBTOKEN` is the token a caller sends in the `X-Web-Token` header or as `?t=` in the address. A bind outside loopback is refused at startup unless a token is set, and the console, the health feed and the banner say the page is reachable. It shows the node's call, its ports and state, the stations heard lately, mail held and waiting, and today's counts; never a password, a note, a message or a sysop flag. `/status.json` returns the same numbers. There is no page to edit anything: `GET` and `HEAD` only.
 
 4. **Beacons** — the beacon text and interval per port
-5. **Callsigns** — choose database mode and optionally import the FCC database
+5. **Callsigns** — choose database mode and optionally import the FCC database. The download is about 193 MB and only happens when you press the button; the node never fetches it on its own. If you set `CALLSIGNDBREFRESH` to a number of days, the main window raises a note when the imported database is older than that, naming its age, so a stale database is a reminder rather than a surprise
 6. **Models** — optional LLM model
 7. **Theme** — Default, Midnight, Amber, Phosphor, Night (red on black) and Shack (high contrast), each checked for contrast
 

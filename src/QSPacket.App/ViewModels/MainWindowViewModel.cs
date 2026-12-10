@@ -1607,7 +1607,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// </summary>
     public void RefreshNotes()
     {
-        var notes = ConfigNotes.Build(Config, _safeMode, ModelFileMissing());
+        var notes = ConfigNotes.Build(
+            Config, _safeMode, ModelFileMissing(), Licenses?.DatabaseAsOf, DateTimeOffset.UtcNow);
         var dismissed = new ConfigNoteStore(DataDirectory).Dismissed();
 
         Notes = notes.Where(note => !dismissed.Contains(note.Id)).ToList();

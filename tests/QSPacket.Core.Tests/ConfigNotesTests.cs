@@ -153,4 +153,54 @@ public class ConfigNotesTests : IDisposable
 
         Assert.Empty(new ConfigNoteStore(_dir).Dismissed());
     }
+
+    private static readonly DateTimeOffset Now = new(2026, 12, 9, 12, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void An_old_licence_database_is_named_with_its_age()
+    {
+        var config = Healthy();
+        config.CallsignDbRefreshIntervalDays = 30;
+
+        var notes = ConfigNotes.Build(
+            config, false, false, Now.AddDays(-45), Now);
+
+        var note = Assert.Single(notes, n => n.Id == "licence-db-old");
+        Assert.Contains("45 day(s) ago", note.Text);
+        Assert.Contains("Callsigns tab", note.Text);
+        Assert.Contains("will not do it on its own", note.Text);
+    }
+
+    [Fact]
+    public void A_fresh_database_says_nothing()
+    {
+        var config = Healthy();
+        config.CallsignDbRefreshIntervalDays = 30;
+
+        Assert.DoesNotContain(
+            ConfigNotes.Build(config, false, false, Now.AddDays(-3), Now),
+            n => n.Id == "licence-db-old");
+    }
+
+    [Fact]
+    public void A_zero_interval_means_the_database_is_a_one_off_choice()
+    {
+        var config = Healthy();
+        config.CallsignDbRefreshIntervalDays = 0;
+
+        Assert.DoesNotContain(
+            ConfigNotes.Build(config, false, false, Now.AddYears(-2), Now),
+            n => n.Id == "licence-db-old");
+    }
+
+    [Fact]
+    public void No_database_date_says_nothing_about_age()
+    {
+        var config = Healthy();
+        config.CallsignDbRefreshIntervalDays = 7;
+
+        Assert.DoesNotContain(
+            ConfigNotes.Build(config, false, false, databaseAsOf: null, Now),
+            n => n.Id == "licence-db-old");
+    }
 }
