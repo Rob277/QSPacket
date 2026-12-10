@@ -18,11 +18,11 @@
                 BorderThickness="0,0,0,1"
                 Padding="12,8">
             <StackPanel Spacing="3">
-                <TextBlock Text="{Binding LocalLine}" FontSize="13.5" FontWeight="SemiBold"
+                <TextBlock Text="{Binding LocalLine}" Classes="subhead" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextBrush}" />
-                <TextBlock Text="{Binding SummaryLine}" FontSize="11.5" TextWrapping="Wrap"
+                <TextBlock Text="{Binding SummaryLine}" Classes="body" TextWrapping="Wrap"
                            Foreground="{DynamicResource MutedBrush}" />
-                <TextBlock Text="{Binding SummarySecondLine}" FontSize="11" TextWrapping="Wrap"
+                <TextBlock Text="{Binding SummarySecondLine}" Classes="caption" TextWrapping="Wrap"
                            Foreground="{DynamicResource MutedBrush}" />
             </StackPanel>
         </Border>
@@ -34,26 +34,26 @@
                 BorderThickness="0,0,0,1"
                 Padding="12,6">
             <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*,Auto" ColumnSpacing="6">
-                <TextBlock Grid.Column="0" Text="Port" FontSize="11" VerticalAlignment="Center"
+                <TextBlock Grid.Column="0" Text="Port" Classes="caption" VerticalAlignment="Center"
                            Foreground="{DynamicResource MutedBrush}" />
                 <ComboBox Grid.Column="1" ItemsSource="{Binding Ports}"
                           SelectedItem="{Binding SelectedPort}"
                           MinWidth="110" FontSize="11"
                           AutomationProperties.Name="Filter by port" />
-                <TextBlock Grid.Column="2" Text="Quality" FontSize="11" VerticalAlignment="Center"
+                <TextBlock Grid.Column="2" Text="Quality" Classes="caption" VerticalAlignment="Center"
                            Margin="8,0,0,0"
                            Foreground="{DynamicResource MutedBrush}" />
                 <ComboBox Grid.Column="3" ItemsSource="{Binding Qualities}"
                           SelectedItem="{Binding SelectedQuality}"
                           MinWidth="140" FontSize="11"
                           AutomationProperties.Name="Minimum quality" />
-                <TextBlock Grid.Column="4" Text="Search" FontSize="11" VerticalAlignment="Center"
+                <TextBlock Grid.Column="4" Text="Search" Classes="caption" VerticalAlignment="Center"
                            Margin="8,0,0,0"
                            Foreground="{DynamicResource MutedBrush}" />
                 <TextBox Grid.Column="5" Text="{Binding Search}" MinWidth="160" FontSize="11"
                          PlaceholderText="call or alias"
                          AutomationProperties.Name="Search a call or alias" />
-                <TextBlock Grid.Column="6" Text="{Binding RouteCountLine}" FontSize="11"
+                <TextBlock Grid.Column="6" Text="{Binding RouteCountLine}" Classes="caption"
                            VerticalAlignment="Center" Margin="10,0,0,0"
                            Foreground="{DynamicResource MutedBrush}" />
                 <Button Grid.Column="7" Content="Clear" FontSize="11"
@@ -68,11 +68,11 @@
                 BorderThickness="0,1,0,0"
                 Padding="12,6">
             <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Grid.Column="0" FontSize="11" TextWrapping="Wrap"
+                <TextBlock Grid.Column="0" Classes="caption" TextWrapping="Wrap"
                            Text="Read only: this window changes no route and sends no broadcast."
                            Foreground="{DynamicResource MutedBrush}" />
                 <TextBlock Grid.Column="1" Text="{Binding UpdatedAt, StringFormat='read at {0}'}"
-                           FontSize="10.5" VerticalAlignment="Center"
+                           Classes="caption" VerticalAlignment="Center"
                            Foreground="{DynamicResource MutedBrush}" />
             </Grid>
         </Border>
@@ -81,13 +81,13 @@
             <StackPanel Spacing="12">
 
                 <TextBlock Classes="sectionHeading" Text="ROUTES" />
-                <TextBlock Text="{Binding RoutesEmpty}" FontSize="11.5"
+                <TextBlock Text="{Binding RoutesEmpty}" Classes="body"
                            Foreground="{DynamicResource MutedBrush}"
                            IsVisible="{Binding !AnyRoutes}" />
                 <ItemsControl ItemsSource="{Binding Routes}" IsVisible="{Binding AnyRoutes}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="node:TopologyRouteRow">
-                            <TextBlock Text="{Binding Text}" FontSize="11.5"
+                            <TextBlock Text="{Binding Text}" Classes="body"
                                        TextWrapping="Wrap" Margin="0,1,0,1"
                                        Foreground="{DynamicResource TextBrush}" />
                         </DataTemplate>
@@ -95,13 +95,13 @@
                 </ItemsControl>
 
                 <TextBlock Classes="sectionHeading" Text="NEXT HOPS AND NEIGHBOURS" Margin="0,8,0,0" />
-                <TextBlock Text="{Binding NeighboursEmpty}" FontSize="11.5"
+                <TextBlock Text="{Binding NeighboursEmpty}" Classes="body"
                            Foreground="{DynamicResource MutedBrush}"
                            IsVisible="{Binding !AnyNeighbours}" />
                 <ItemsControl ItemsSource="{Binding Neighbours}" IsVisible="{Binding AnyNeighbours}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="node:TopologyNeighbourRow">
-                            <TextBlock Text="{Binding Text}" FontSize="11.5"
+                            <TextBlock Text="{Binding Text}" Classes="body"
                                        TextWrapping="Wrap" Margin="0,1,0,1"
                                        Foreground="{DynamicResource TextBrush}" />
                         </DataTemplate>
@@ -109,13 +109,13 @@
                 </ItemsControl>
 
                 <TextBlock Classes="sectionHeading" Text="ROUTE CHANGES, LAST HOUR" Margin="0,8,0,0" />
-                <TextBlock Text="{Binding ChangesEmpty}" FontSize="11.5"
+                <TextBlock Text="{Binding ChangesEmpty}" Classes="body"
                            Foreground="{DynamicResource MutedBrush}"
                            IsVisible="{Binding !AnyChanges}" />
                 <ItemsControl ItemsSource="{Binding Changes}" IsVisible="{Binding AnyChanges}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="node:TopologyChangeRow">
-                            <TextBlock Text="{Binding Text}" FontSize="10.5"
+                            <TextBlock Text="{Binding Text}" Classes="caption"
                                        TextWrapping="Wrap" Margin="0,1,0,1"
                                        Foreground="{DynamicResource MutedBrush}" />
                         </DataTemplate>
