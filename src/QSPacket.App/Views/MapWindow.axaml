@@ -23,12 +23,12 @@
                 BorderThickness="0,0,0,1"
                 Padding="12,8">
             <StackPanel Spacing="3">
-                <TextBlock Text="{Binding OwnLine}" FontSize="13.5" FontWeight="SemiBold"
+                <TextBlock Text="{Binding OwnLine}" Classes="subhead" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextBrush}" />
-                <TextBlock Text="{Binding SummaryLine}" FontSize="11.5" TextWrapping="Wrap"
+                <TextBlock Text="{Binding SummaryLine}" Classes="body" TextWrapping="Wrap"
                            Foreground="{DynamicResource MutedBrush}" />
                 <TextBlock Text="A plot on a grid, not a road map. No map imagery is downloaded."
-                           FontSize="11" TextWrapping="Wrap"
+                           Classes="caption" TextWrapping="Wrap"
                            Foreground="{DynamicResource MutedBrush}" />
             </StackPanel>
         </Border>
@@ -39,7 +39,7 @@
                 BorderThickness="0,0,0,1"
                 Padding="12,6">
             <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="8">
-                <TextBlock Grid.Column="0" Text="Kind" FontSize="11" VerticalAlignment="Center"
+                <TextBlock Grid.Column="0" Text="Kind" Classes="caption" VerticalAlignment="Center"
                            Foreground="{DynamicResource MutedBrush}" />
                 <ComboBox Grid.Column="1" ItemsSource="{Binding Kinds}"
                           SelectedItem="{Binding SelectedKind}"
@@ -47,7 +47,7 @@
                           AutomationProperties.Name="Filter by kind" />
                 <CheckBox Grid.Column="2" Content="List stations with no locator"
                           IsChecked="{Binding ShowWithoutLocator}" FontSize="11" />
-                <TextBlock Grid.Column="3" Text="{Binding ScaleText}" FontSize="11"
+                <TextBlock Grid.Column="3" Text="{Binding ScaleText}" Classes="caption"
                            VerticalAlignment="Center" Margin="10,0,0,0"
                            ToolTip.Tip="The length of the scale bar at the bottom of the plot"
                            Foreground="{DynamicResource MutedBrush}" />
@@ -63,9 +63,9 @@
                 BorderThickness="0,1,0,0"
                 Padding="12,6">
             <StackPanel Spacing="2">
-                <TextBlock Text="{Binding ChosenLine}" FontSize="11.5"
+                <TextBlock Text="{Binding ChosenLine}" Classes="body"
                            Foreground="{DynamicResource TextBrush}" />
-                <TextBlock Text="{Binding AprsNote}" FontSize="11" TextWrapping="Wrap"
+                <TextBlock Text="{Binding AprsNote}" Classes="caption" TextWrapping="Wrap"
                            Foreground="{DynamicResource MutedBrush}" />
             </StackPanel>
         </Border>
@@ -92,7 +92,7 @@
                             <DataTemplate x:DataType="vm:MapGridLabel">
                                 <TextBlock Text="{Binding Text}"
                                            Canvas.Left="{Binding Left}" Canvas.Top="{Binding Top}"
-                                           FontSize="10"
+                                           Classes="caption"
                                            Foreground="{DynamicResource MutedBrush}" />
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -116,7 +116,7 @@
 
                     <TextBlock Text="{Binding EmptyText}" IsVisible="{Binding EmptyText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                Canvas.Left="18" Canvas.Top="250" Width="520"
-                               TextWrapping="Wrap" FontSize="12"
+                               TextWrapping="Wrap" Classes="body"
                                Foreground="{DynamicResource WarnBrush}" />
                 </Canvas>
             </Border>
@@ -127,7 +127,7 @@
 
                 <TextBlock DockPanel.Dock="Top" Text="No station has a place on the plot yet."
                            IsVisible="{Binding !HasPoints}"
-                           FontSize="11" TextWrapping="Wrap" Margin="0,4"
+                           Classes="caption" TextWrapping="Wrap" Margin="0,4"
                            Foreground="{DynamicResource MutedBrush}" />
 
                 <ListBox DockPanel.Dock="Top" Height="360"
@@ -136,7 +136,7 @@
                          AutomationProperties.Name="Stations on the plot">
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="vm:MapDot">
-                            <TextBlock Text="{Binding ToolTip}" FontSize="11"
+                            <TextBlock Text="{Binding ToolTip}" Classes="caption"
                                        TextWrapping="Wrap"
                                        Foreground="{DynamicResource TextBrush}" />
                         </DataTemplate>
@@ -147,7 +147,7 @@
 
                 <TextBlock DockPanel.Dock="Top" Text="Every station heard had a locator."
                            IsVisible="{Binding !HasUnplotted}"
-                           FontSize="11" TextWrapping="Wrap" Margin="0,4"
+                           Classes="caption" TextWrapping="Wrap" Margin="0,4"
                            Foreground="{DynamicResource MutedBrush}" />
 
                 <ListBox ItemsSource="{Binding Unplotted}"
@@ -156,7 +156,7 @@
                          AutomationProperties.Name="Stations with no locator">
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="node:MapUnplotted">
-                            <TextBlock Text="{Binding Text}" FontSize="11"
+                            <TextBlock Text="{Binding Text}" Classes="caption"
                                        TextWrapping="Wrap"
                                        Foreground="{DynamicResource MutedBrush}" />
                         </DataTemplate>
