@@ -19,8 +19,8 @@
             <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
                 <TextBlock Grid.Column="0"
                            Text="{Binding Status}"
+                           Classes="body"
                            Foreground="{DynamicResource MutedBrush}"
-                           FontSize="11.5"
                            VerticalAlignment="Center"
                            TextWrapping="Wrap" />
                 <Button Grid.Column="1" Content="Refresh"
@@ -53,11 +53,12 @@
                             Padding="10,6">
                         <Grid ColumnDefinitions="*,Auto">
                             <TextBlock Text="{Binding BoardCall, StringFormat='Mail held at {0}'}"
+                                       Classes="body"
                                        Foreground="{DynamicResource MutedBrush}"
-                                       FontSize="11.5" FontWeight="SemiBold" />
+                                       FontWeight="SemiBold" />
                             <TextBlock Grid.Column="1" Text="{Binding CountText}"
-                                       Foreground="{DynamicResource MutedBrush}"
-                                       FontSize="11" />
+                                       Classes="caption"
+                                       Foreground="{DynamicResource MutedBrush}" />
                         </Grid>
                     </Border>
 
@@ -82,8 +83,8 @@
                     <TextBlock DockPanel.Dock="Top"
                                Text="{Binding EmptyText}"
                                IsVisible="{Binding !HasMessages}"
-                               Foreground="{DynamicResource MutedBrush}"
-                               FontSize="11.5" TextWrapping="Wrap"
+                               Classes="body"
+                               Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
                                Margin="10,8" />
 
                     <ListBox ItemsSource="{Binding Messages}"
@@ -93,11 +94,11 @@
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="vm:BbsMessageRow">
                                 <StackPanel Spacing="1" Margin="0,2">
-                                    <TextBlock FontSize="11.5"
+                                    <TextBlock Classes="body"
                                                Foreground="{DynamicResource TextBrush}"
                                                TextTrimming="CharacterEllipsis"
                                                Text="{Binding Subject}" />
-                                    <TextBlock FontSize="10.5"
+                                    <TextBlock Classes="caption"
                                                Foreground="{DynamicResource MutedBrush}"
                                                TextTrimming="CharacterEllipsis">
                                         <Run Text="{Binding Number, StringFormat='#{0}'}" />
@@ -126,12 +127,12 @@
                             Padding="10,8">
                         <StackPanel Spacing="6">
                             <TextBlock Text="Write a message"
-                                       FontSize="12" FontWeight="SemiBold"
+                                       Classes="body" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextBrush}" />
                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
                                 <TextBlock Grid.Column="0" Text="To"
                                            VerticalAlignment="Center"
-                                           Foreground="{DynamicResource MutedBrush}" FontSize="11.5" />
+                                           Foreground="{DynamicResource MutedBrush}" Classes="body" />
                                 <TextBox Grid.Column="1" Text="{Binding ComposeTo, Mode=TwoWay}"
                                          PlaceholderText="GB7XYZ"
                                          FontFamily="Cascadia Mono,Consolas,monospace" />
@@ -162,13 +163,13 @@
                             BorderThickness="0,0,0,1"
                             Padding="10,8">
                         <StackPanel Spacing="6">
-                            <TextBlock Text="How long mail is kept" FontSize="12" FontWeight="SemiBold"
+                            <TextBlock Text="How long mail is kept" Classes="body" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextBrush}" />
-                            <TextBlock Text="{Binding PlanText}" FontSize="11.5"
+                            <TextBlock Text="{Binding PlanText}" Classes="body"
                                        Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
 
                             <Grid ColumnDefinitions="Auto,60,Auto,Auto" ColumnSpacing="6">
-                                <TextBlock Text="Days (0 = off)" VerticalAlignment="Center" FontSize="11.5"
+                                <TextBlock Text="Days (0 = off)" VerticalAlignment="Center" Classes="body"
                                            Foreground="{DynamicResource MutedBrush}" />
                                 <TextBox Grid.Column="1" Text="{Binding ExpiryDaysText, Mode=TwoWay}"
                                          AutomationProperties.Name="Days a message is kept"
@@ -183,9 +184,9 @@
                             <TextBlock Text="{Binding SettingsError}"
                                        IsVisible="{Binding HasSettingsError}"
                                        Foreground="{DynamicResource WarnBrush}"
-                                       FontSize="11" TextWrapping="Wrap" />
+                                       Classes="caption" TextWrapping="Wrap" />
 
-                            <TextBlock Text="Bulletin areas" FontSize="11.5"
+                            <TextBlock Text="Bulletin areas" Classes="body"
                                        Foreground="{DynamicResource MutedBrush}" />
 
                             <ListBox ItemsSource="{Binding Areas}"
@@ -194,14 +195,14 @@
                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate x:DataType="vm:AreaExpiryRow">
-                                        <TextBlock Text="{Binding Summary}" FontSize="11.5" />
+                                        <TextBlock Text="{Binding Summary}" Classes="body" />
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
 
                             <Grid ColumnDefinitions="Auto,60,Auto,Auto,*,Auto,80,Auto"
                                   ColumnSpacing="6">
-                                <TextBlock Text="Area days" VerticalAlignment="Center" FontSize="11.5"
+                                <TextBlock Text="Area days" VerticalAlignment="Center" Classes="body"
                                            Foreground="{DynamicResource MutedBrush}" />
                                 <TextBox Grid.Column="1" Text="{Binding SelectedArea.DaysInput, Mode=TwoWay}"
                                          AutomationProperties.Name="Days for this area"
@@ -211,7 +212,7 @@
                                 <Button Grid.Column="3" Content="Remove area"
                                         Command="{Binding RemoveAreaCommand}" MinWidth="100" FontSize="11"
                                         ToolTip.Tip="Never removes a bulletin: an area with mail is refused" />
-                                <TextBlock Grid.Column="5" Text="Rename to" VerticalAlignment="Center" FontSize="11.5"
+                                <TextBlock Grid.Column="5" Text="Rename to" VerticalAlignment="Center" Classes="body"
                                            Foreground="{DynamicResource MutedBrush}" />
                                 <TextBox Grid.Column="6" Text="{Binding RenameTo, Mode=TwoWay}"
                                          AutomationProperties.Name="New area name"
@@ -221,7 +222,7 @@
                             </Grid>
 
                             <TextBlock Text="Expiry is off until a number of days is set. Unread personal mail, mail still owed to a peer, and mail under a held peer are never removed."
-                                       FontSize="10.5" TextWrapping="Wrap"
+                                       Classes="caption" TextWrapping="Wrap"
                                        Foreground="{DynamicResource MutedBrush}" />
                         </StackPanel>
                     </Border>
@@ -231,7 +232,7 @@
                     <Grid>
                         <TextBlock Text="Choose a message on the left to read it here."
                                    IsVisible="{Binding !HasBody}"
-                                   Margin="10" FontSize="11.5" TextWrapping="Wrap"
+                                   Margin="10" Classes="body" TextWrapping="Wrap"
                                    Foreground="{DynamicResource MutedBrush}" />
 
                         <ScrollViewer IsVisible="{Binding HasBody}">
