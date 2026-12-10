@@ -8,8 +8,8 @@ finished is left out, and listed at the end for reference.
 
 - **Last updated:** 10 December 2026.
 - **Repository:** `Rob277/QSPacket`, branch `main`.
-- **Tests:** 1428 Core, 465 App, all passing (chunk 46, step 1).
-- **Next chunk:** 46, step 2: one forward and one housekeeping preview against a peer. Step 1 (real files) is done.
+- **Tests:** 1428 Core, 468 App, all passing (chunk 46).
+- **Next chunk:** 46, step 2: fix the telnet console closing after the callsign, then run one forward and one housekeeping preview between the two local nodes.
 - **Skipped for now:** chunk 34 needs a radio, a second station and a real CMS login. Chunks 35 and 36 were taken instead.
 - **State:** M1-M8 and chunks 35-45 done. The second pass, chunks 37-47, is new work found by looking at the finished app; do it before chunk 34.
 
@@ -983,6 +983,21 @@ Found by the real files, and fixed:
 The rest of the real file needs nothing: unknown port directives (`CHANNEL`, `FRACK`,
 `VALIDCALLS`, `DRIVER=VARA`, `CONFIG` blocks, `USER=`), `ROUTES:`, `APRSDIGI`, `RADIO` and
 the `/* */` header all survive as text. Tests 1428 Core, 465 App.
+
+**Step 2, first attempt (10 Dec).** Two QSPacket instances were started on this machine, each with
+its own folder through the new `--config <path>` option (so their logs, mail stores and settings
+cannot mix), and linked to each other over AXUDP on 127.0.0.1. AXUDP binds one UDP port per
+node, so `IPADDR` now accepts the peer's port (`IPADDR=127.0.0.1:24111` with `UDPPORT=24110`);
+before this both ends of a local pair collided on one port. Both instances came up with both
+ports open, and the telnet console listened on each.
+
+**Blocked by a fault found on the way.** Logging in to the telnet console closes the connection
+right after the callsign is sent, with no node prompt, no echo and no log line. The same happens
+with any callsign, and with one instance running alone, so it is not the pair. The telnet
+server's own messages never reach `qspacket.log` either, so the first thing to fix is that the
+session failure is invisible: a `catch (Exception)` that names the fault has been added, and the
+next look must read it from the node's event log or console pane rather than the file. Until the
+console can be driven, a forward and a housekeeping preview have not been run.
 
 Step 2 needs a peer and is still open: no real file here holds a `FORWARD` line (BPQMail keeps
 its peers in its own folder, not in `bpq32.cfg`), so a real `FORWARD` with extra trailing parts

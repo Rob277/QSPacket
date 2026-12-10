@@ -24,6 +24,25 @@ internal static class Program
             return;
         }
 
+        // --config <path> runs this copy against another configuration, so a
+        // second node can be started on the same computer without touching the
+        // first one's files. Everything else the node writes sits beside it.
+        for (int i = 0; i < args.Length; i++)
+        {
+            string argument = args[i];
+
+            if (argument.Equals("--config", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+            {
+                ViewModels.MainWindowViewModel.ConfigPathOverride = args[++i];
+                continue;
+            }
+
+            const string prefix = "--config=";
+
+            if (argument.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                ViewModels.MainWindowViewModel.ConfigPathOverride = argument[prefix.Length..];
+        }
+
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 

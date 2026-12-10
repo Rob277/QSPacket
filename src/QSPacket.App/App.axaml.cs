@@ -28,7 +28,7 @@ public partial class App : Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            string configPath = MainWindowViewModel.DefaultConfigPath();
+            string configPath = MainWindowViewModel.ResolveConfigPath();
 
             // The settings that used to live in three files are moved into one
             // on the first start of this version, before anything reads them.

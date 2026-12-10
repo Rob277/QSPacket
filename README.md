@@ -65,6 +65,8 @@ out/win-x64/QSPacket.exe
 
 On first run the node detects no configuration and offers the Setup Wizard. Configure at least a node callsign and one port.
 
+`QSPacket.exe --config <path>` runs this copy against another configuration. Everything the node writes — the log, the mail store, the settings, the statistics — sits in that file's folder, so a second node can run on the same computer without touching the first one's files. Two nodes on one computer that link to each other over AXUDP need different UDP ports: write the peer's port into `IPADDR`, as in `IPADDR=127.0.0.1:10094` with `UDPPORT=10093`.
+
 ### Configure a port
 
 The Setup Wizard (File → Setup Wizard) or Setup Menu (File → Setup) walks through:

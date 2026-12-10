@@ -277,6 +277,14 @@ public sealed class TelnetServer : IAsyncDisposable
         {
             _log?.Invoke($"Telnet console session ended: {ex.Message}");
         }
+        catch (Exception ex)
+        {
+            // Anything else is a fault in the console rather than a caller
+            // hanging up. Closing without a word leaves the operator looking at
+            // a dead telnet prompt and the log empty, which is the one outcome
+            // nobody can act on, so it is named.
+            _log?.Invoke($"Telnet console session failed: {ex.GetType().Name}: {ex.Message}");
+        }
         finally
         {
             station?.Detach();

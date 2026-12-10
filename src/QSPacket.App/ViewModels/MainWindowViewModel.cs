@@ -79,7 +79,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         Config = new QspacketConfig();
         _commands = new CommandProcessor(_runtime, Config, null, PortNumber => Ports?.IsPortRunning(PortNumber) ?? false);
 
-        ConfigPath = DefaultConfigPath();
+        ConfigPath = ResolveConfigPath();
 
         Yapp = new YappTransferViewModel(
             (portNum, remote, frame) => Sessions?.SendBytes(portNum, remote, frame) ?? false,
@@ -316,6 +316,19 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     public event EventHandler<string>? WindowRequested;
 
     // -------------------------------------------------------------------- startup
+
+    /// <summary>
+    /// A configuration file named on the command line, with <c>--config</c>.
+    /// Null means the one in the user's data folder. It exists so a second node
+    /// can run beside the first on one computer, each with its own folder.
+    /// </summary>
+    public static string? ConfigPathOverride { get; set; }
+
+    /// <summary>Where this run reads its configuration: the path given, or the default.</summary>
+    public static string ResolveConfigPath() =>
+        string.IsNullOrWhiteSpace(ConfigPathOverride)
+            ? DefaultConfigPath()
+            : Path.GetFullPath(ConfigPathOverride);
 
     public static string DefaultConfigPath()
     {

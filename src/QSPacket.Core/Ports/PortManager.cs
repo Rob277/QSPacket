@@ -109,7 +109,23 @@ public sealed class PortManager : IAsyncDisposable
                           "AXUDP listens on and dials the same UDP port at each end; 10093 is the usual one.");
             }
 
-            return new AxudpTransport(config.IpAddr, config.UdpPort.Value);
+            // Two nodes on one computer cannot both bind the same UDP port, so
+            // IPADDR may carry the peer's port: IPADDR=127.0.0.1:10094 with
+            // UDPPORT=10093 binds our port and dials theirs. Without a port in
+            // IPADDR both ends use UDPPORT, which is what the internet wants.
+            string peerHost = config.IpAddr;
+            int peerPort = config.UdpPort.Value;
+            int colon = peerHost.LastIndexOf(':');
+
+            if (colon > 0 &&
+                int.TryParse(peerHost[(colon + 1)..], out int splitPort) &&
+                splitPort is > 0 and <= 65535)
+            {
+                peerHost = peerHost[..colon];
+                peerPort = splitPort;
+            }
+
+            return new AxudpTransport(peerHost, peerPort, config.UdpPort);
         }
 
         if (config.TcpPort is > 0)
