@@ -18,9 +18,9 @@
                 BorderThickness="0,0,0,1"
                 Padding="12,8">
             <StackPanel Spacing="3">
-                <TextBlock Text="{Binding SummaryLine}" FontSize="13.5" FontWeight="SemiBold"
+                <TextBlock Text="{Binding SummaryLine}" Classes="subhead" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextBrush}" />
-                <TextBlock Text="{Binding SummarySecondLine}" FontSize="11.5" TextWrapping="Wrap"
+                <TextBlock Text="{Binding SummarySecondLine}" Classes="body" TextWrapping="Wrap"
                            Foreground="{DynamicResource MutedBrush}" />
             </StackPanel>
         </Border>
@@ -31,11 +31,11 @@
                 BorderThickness="0,1,0,0"
                 Padding="12,6">
             <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Grid.Column="0" Text="{Binding Status}" FontSize="11"
+                <TextBlock Grid.Column="0" Text="{Binding Status}" Classes="caption"
                            TextWrapping="Wrap" VerticalAlignment="Center"
                            Foreground="{DynamicResource MutedBrush}" />
                 <TextBlock Grid.Column="1" Text="{Binding UpdatedAt, StringFormat='read at {0}'}"
-                           FontSize="10.5" VerticalAlignment="Center"
+                           Classes="caption" VerticalAlignment="Center"
                            Foreground="{DynamicResource MutedBrush}" />
             </Grid>
         </Border>
@@ -48,7 +48,7 @@
                 Padding="12,8">
             <StackPanel Spacing="6">
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
-                    <TextBlock Grid.Column="0" Text="Peer" FontSize="11.5"
+                    <TextBlock Grid.Column="0" Text="Peer" Classes="body"
                                VerticalAlignment="Center"
                                Foreground="{DynamicResource MutedBrush}" />
                     <ComboBox Grid.Column="1" ItemsSource="{Binding Peers}"
@@ -58,7 +58,7 @@
                               AutomationProperties.Name="Choose a peer to act on">
                         <ComboBox.ItemTemplate>
                             <DataTemplate x:DataType="bbs:ForwardingPeer">
-                                <TextBlock Text="{Binding Callsign}" FontSize="11.5" />
+                                <TextBlock Text="{Binding Callsign}" Classes="body" />
                             </DataTemplate>
                         </ComboBox.ItemTemplate>
                     </ComboBox>
@@ -81,17 +81,17 @@
                 </Grid>
 
                 <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,*" ColumnSpacing="6">
-                    <TextBlock Grid.Column="0" Text="Every (min)" FontSize="11" VerticalAlignment="Center"
+                    <TextBlock Grid.Column="0" Text="Every (min)" Classes="caption" VerticalAlignment="Center"
                                Foreground="{DynamicResource MutedBrush}" />
                     <TextBox Grid.Column="1" Text="{Binding EditInterval}" Width="64" FontSize="11"
                              AutomationProperties.Name="Forward interval in minutes" />
-                    <TextBlock Grid.Column="2" Text="Window" FontSize="11" VerticalAlignment="Center"
+                    <TextBlock Grid.Column="2" Text="Window" Classes="caption" VerticalAlignment="Center"
                                Foreground="{DynamicResource MutedBrush}" />
                     <TextBox Grid.Column="3" Text="{Binding EditWindowStart}" Width="48" FontSize="11"
                              AutomationProperties.Name="Forward window start hour" />
                     <TextBox Grid.Column="4" Text="{Binding EditWindowEnd}" Width="48" FontSize="11"
                              AutomationProperties.Name="Forward window end hour" />
-                    <TextBlock Grid.Column="5" Text="Tries" FontSize="11" VerticalAlignment="Center"
+                    <TextBlock Grid.Column="5" Text="Tries" Classes="caption" VerticalAlignment="Center"
                                Foreground="{DynamicResource MutedBrush}" />
                     <TextBox Grid.Column="6" Text="{Binding EditRetryLimit}" Width="48" FontSize="11"
                              AutomationProperties.Name="Retry limit" />
@@ -102,7 +102,7 @@
                             ToolTip.Tip="Write this peer's interval, window and retry limit to the config" />
                 </Grid>
 
-                <TextBlock Text="{Binding EditProblems}" FontSize="11" TextWrapping="Wrap"
+                <TextBlock Text="{Binding EditProblems}" Classes="caption" TextWrapping="Wrap"
                            IsVisible="{Binding EditProblems, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                            Foreground="{DynamicResource DownBrush}" />
             </StackPanel>
@@ -117,47 +117,47 @@
 
                                 <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
                                     <TextBlock Grid.Column="0" Text="{Binding Callsign}"
-                                               FontSize="14" FontWeight="SemiBold"
+                                               Classes="subhead" FontWeight="SemiBold"
                                                Foreground="{DynamicResource TextBrush}" />
                                     <TextBlock Grid.Column="1" Text="{Binding PortText}"
-                                               FontSize="11" VerticalAlignment="Bottom"
+                                               Classes="caption" VerticalAlignment="Bottom"
                                                Foreground="{DynamicResource MutedBrush}" />
                                     <TextBlock Grid.Column="2" Text="{Binding NextAttempt}"
-                                               FontSize="11" VerticalAlignment="Bottom"
+                                               Classes="caption" VerticalAlignment="Bottom"
                                                Foreground="{DynamicResource AccentBrush}" />
                                     <TextBlock Grid.Column="3" Text="{Binding CountsText}"
-                                               FontSize="10.5" VerticalAlignment="Bottom"
+                                               Classes="caption" VerticalAlignment="Bottom"
                                                Foreground="{DynamicResource MutedBrush}" />
                                 </Grid>
 
-                                <TextBlock Text="{Binding WaitReason}" FontSize="11.5" TextWrapping="Wrap"
+                                <TextBlock Text="{Binding WaitReason}" Classes="body" TextWrapping="Wrap"
                                            Foreground="{DynamicResource WarnBrush}" />
 
                                 <ItemsControl ItemsSource="{Binding Messages}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="bbs:ForwardMessageRow">
-                                            <TextBlock Text="{Binding Text}" FontSize="11"
+                                            <TextBlock Text="{Binding Text}" Classes="caption"
                                                        Margin="8,1,0,1"
                                                        Foreground="{DynamicResource TextBrush}" />
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
 
-                                <TextBlock Text="{Binding RetryText}" FontSize="10.5" TextWrapping="Wrap"
+                                <TextBlock Text="{Binding RetryText}" Classes="caption" TextWrapping="Wrap"
                                            Foreground="{DynamicResource MutedBrush}" />
 
-                                <TextBlock FontSize="10.5" FontWeight="SemiBold"
+                                <TextBlock Classes="caption" FontWeight="SemiBold"
                                            Text="TRANSCRIPT"
                                            Foreground="{DynamicResource MutedBrush}" />
 
-                                <TextBlock Text="{Binding TranscriptEmpty}" FontSize="10.5"
+                                <TextBlock Text="{Binding TranscriptEmpty}" Classes="caption"
                                            Foreground="{DynamicResource MutedBrush}"
                                            IsVisible="{Binding !Transcript.Count}" />
 
                                 <ItemsControl ItemsSource="{Binding Transcript}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <TextBlock FontSize="10.5"
+                                            <TextBlock Classes="caption"
                                                        Text="{Binding Message}"
                                                        TextWrapping="Wrap"
                                                        Margin="8,0,0,1"
