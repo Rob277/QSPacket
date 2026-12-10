@@ -2198,7 +2198,15 @@ public sealed partial class SetupMenuViewModel : ObservableObject
 }
 
 /// <summary>One setting found by the search: what it is called, its directive, and its tab.</summary>
-public sealed record SettingHit(string Label, string Directive, string Tab);
+public sealed record SettingHit(string Label, string Directive, string Tab)
+{
+    /// <summary>
+    /// The name of the control the window gives this setting, derived from the
+    /// directive so the search entry and the control cannot drift apart. Empty
+    /// for the Start section's actions, which are buttons rather than settings.
+    /// </summary>
+    public string Control => Directive is "action" ? "" : $"Set_{Directive}";
+}
 
 /// <summary>
 /// One problem with the settings on screen. <see cref="Severity"/> is the word

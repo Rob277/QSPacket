@@ -198,6 +198,26 @@ public class SetupSearchTests
         return dir!.FullName;
     }
 
+    /// <summary>
+    /// A search hit is only useful if it can point at something. Every setting
+    /// in the catalogue must have a control named after its directive, so the
+    /// window can find it and show it.
+    /// </summary>
+    [Fact]
+    public void Every_catalogued_setting_has_a_named_control()
+    {
+        string path = Path.Combine(
+            RepoRoot(), "src", "QSPacket.App", "Views", "SetupMenuWindow.axaml");
+        string xaml = File.ReadAllText(path);
+
+        foreach (SettingHit hit in SetupMenuViewModel.Catalogue.Where(hit => hit.Control.Length > 0))
+        {
+            Assert.True(
+                xaml.Contains($"x:Name=\"{hit.Control}\"", StringComparison.Ordinal),
+                $"The catalogue entry '{hit.Label}' names {hit.Control}, but the window has no such control.");
+        }
+    }
+
     [Fact]
     public void Setup_opens_in_basic_mode()
     {

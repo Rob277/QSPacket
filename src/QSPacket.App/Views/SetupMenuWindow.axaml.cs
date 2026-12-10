@@ -1,6 +1,8 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using QSPacket.App.ViewModels;
 
 namespace QSPacket.App.Views;
@@ -98,11 +100,69 @@ public partial class SetupMenuWindow : Window
         if (DataContext is not SetupMenuViewModel vm) return;
         if (sender is not ListBox list || list.SelectedItem is not SettingHit hit) return;
 
-        ShowSection(hit.Tab);
+        Reveal(hit);
 
         // The next search starts clean, and clearing the box drops the list.
         list.SelectedItem = null;
         vm.SearchText = "";
+    }
+
+    /// <summary>
+    /// Opens the section a search hit lives in and puts the cursor in its field.
+    /// A field kept back by Advanced is shown first, so the result never points
+    /// at nothing.
+    /// </summary>
+    internal void Reveal(SettingHit hit)
+    {
+        ShowSection(hit.Tab);
+        _ = RevealControlAsync(hit.Control);
+    }
+
+    private async Task RevealControlAsync(string name)
+    {
+        if (name.Length == 0) return;
+
+        // Let the section show and lay out before looking for the field.
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+
+        var control = this.FindControl<Control>(name);
+        if (control is null) return;
+
+        if (!control.IsEffectivelyVisible &&
+            DataContext is SetupMenuViewModel vm &&
+            HasAdvancedAncestor(control))
+        {
+            vm.ShowAdvanced = true;
+
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+            control = this.FindControl<Control>(name) ?? control;
+        }
+
+        control.BringIntoView();
+        control.Focus();
+
+        // A short flash, not an animation: the eye finds the field and the
+        // colour is gone before it becomes decoration.
+        control.Classes.Add("revealed");
+
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+
+        timer.Tick += (_, _) =>
+        {
+            control.Classes.Remove("revealed");
+            timer.Stop();
+        };
+
+        timer.Start();
+    }
+
+    /// <summary>True when the control sits inside a block kept back by Advanced.</summary>
+    private static bool HasAdvancedAncestor(Control control)
+    {
+        for (StyledElement? parent = control.Parent; parent is not null; parent = parent.Parent)
+            if (parent.Classes.Contains("advanced")) return true;
+
+        return false;
     }
 
     /// <summary>

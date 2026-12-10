@@ -64,6 +64,31 @@ public sealed class MainWindowSmokeTests
     });
 
     [Fact]
+    public Task A_search_hit_behind_advanced_shows_its_field() => RunUi(async () =>
+    {
+        var main = new MainWindowViewModel();
+        var setup = new SetupMenuViewModel(main);
+        var window = new SetupMenuWindow { DataContext = setup };
+
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.False(setup.ShowAdvanced);
+
+        var hit = SetupMenuViewModel.Catalogue.Single(hit => hit.Directive == "TELNETPORT");
+        window.Reveal(hit);
+
+        await Task.Delay(100);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal("Network", setup.SelectedSection);
+        Assert.True(setup.ShowAdvanced, "the port field is behind Advanced, so Advanced must open");
+
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+    });
+
+    [Fact]
     public Task Every_table_header_fits_its_panel_at_the_minimum_width() => RunUi(async () =>
     {
         var vm = new MainWindowViewModel();

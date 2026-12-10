@@ -16,6 +16,22 @@
         <conv:StringMatchConverter x:Key="SectionMatch" />
     </Window.Resources>
 
+    <Window.Styles>
+        <!-- A search result flashes the field it found, then the colour goes. -->
+        <Style Selector="TextBox.revealed">
+            <Setter Property="Background" Value="{DynamicResource SelectedBrush}" />
+        </Style>
+        <Style Selector="ComboBox.revealed">
+            <Setter Property="Background" Value="{DynamicResource SelectedBrush}" />
+        </Style>
+        <Style Selector="CheckBox.revealed">
+            <Setter Property="Background" Value="{DynamicResource SelectedBrush}" />
+        </Style>
+        <Style Selector="NumericUpDown.revealed">
+            <Setter Property="Background" Value="{DynamicResource SelectedBrush}" />
+        </Style>
+    </Window.Styles>
+
     <DockPanel LastChildFill="True">
 
         <Border DockPanel.Dock="Bottom"
@@ -133,25 +149,25 @@
 
                         <StackPanel Spacing="3">
                             <TextBlock Text="Node callsign" FontSize="12.5" ToolTip.Tip="The callsign the node identifies itself with on air. Required." />
-                            <TextBox Text="{Binding NodeCall}" PlaceholderText="W1ABC-7" />
+                            <TextBox x:Name="Set_NODECALL" Text="{Binding NodeCall}" PlaceholderText="W1ABC-7" />
                             <TextBlock Text="{Binding NodeCallError}" FontSize="11" TextWrapping="Wrap"
                                        Foreground="{DynamicResource DownBrush}" />
                             <TextBlock Classes="hint" Text="How the node announces itself. Usually your callsign with a -7 or -1 suffix." />
                         </StackPanel>
                         <StackPanel Spacing="3">
                             <TextBlock Text="Node alias" FontSize="12.5" ToolTip.Tip="NET/ROM alias, up to 6 characters." />
-                            <TextBox Text="{Binding NodeAlias}" MaxLength="6" PlaceholderText="W1ABC" />
+                            <TextBox x:Name="Set_NODEALIAS" Text="{Binding NodeAlias}" MaxLength="6" PlaceholderText="W1ABC" />
                             <TextBlock Classes="hint" Text="Short name other nodes use to reach this one over NET/ROM. Six characters max." />
                         </StackPanel>
                         <StackPanel Spacing="3">
                             <TextBlock Text="Locator" FontSize="12.5" ToolTip.Tip="Maidenhead grid square, e.g. FN20." />
-                            <TextBox Text="{Binding Locator}" MaxLength="8" PlaceholderText="FN20" />
+                            <TextBox x:Name="Set_LOCATOR" Text="{Binding Locator}" MaxLength="8" PlaceholderText="FN20" />
                             <TextBlock Text="{Binding LocatorError}" FontSize="11" TextWrapping="Wrap"
                                        Foreground="{DynamicResource DownBrush}" />
                         </StackPanel>
                         <StackPanel Spacing="3">
                             <TextBlock Text="Description" FontSize="12.5" ToolTip.Tip="Free text shown to connecting stations." />
-                            <TextBox Text="{Binding MapComment}" AcceptsReturn="True" Height="70"
+                            <TextBox x:Name="Set_MAPCOMMENT" Text="{Binding MapComment}" AcceptsReturn="True" Height="70"
                                      TextWrapping="Wrap" />
                         </StackPanel>
 
@@ -162,14 +178,14 @@
                         <StackPanel Spacing="3">
                             <TextBlock Text="Idle timeout (minutes)" FontSize="12.5"
                                        ToolTip.Tip="How long a connected station may sit idle before being disconnected." />
-                            <NumericUpDown Value="{Binding IdleTimeoutMinutes}" Minimum="1" Maximum="240" />
+                            <NumericUpDown x:Name="Set_IDLETIMEOUTMINUTES" Value="{Binding IdleTimeoutMinutes}" Minimum="1" Maximum="240" />
                             <TextBlock Classes="hint" Text="Idle sessions hold a circuit someone else could use. 15 is a reasonable default." />
                         </StackPanel>
                         <StackPanel Spacing="3">
                             <TextBlock Text="Sysop password" FontSize="12.5"
                                        ToolTip.Tip="Password a station sends with PASSWORD to gain sysop privilege. Empty disables elevation." />
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                <TextBox Grid.Column="0" Text="{Binding SysopPassword}"
+                                <TextBox x:Name="Set_SYSOPPASSWORD" Grid.Column="0" Text="{Binding SysopPassword}"
                                          PasswordChar="•"
                                          RevealPassword="{Binding ShowSysopPassword}" />
                                 <CheckBox Grid.Column="1" IsChecked="{Binding ShowSysopPassword}"
@@ -181,7 +197,7 @@
                         <StackPanel Spacing="3">
                             <TextBlock Text="Connect text" FontSize="12.5"
                                        ToolTip.Tip="Text shown to a station when it connects." />
-                            <TextBox Text="{Binding ConnectText}" AcceptsReturn="True" Height="70"
+                            <TextBox x:Name="Set_CONNECTTEXT" Text="{Binding ConnectText}" AcceptsReturn="True" Height="70"
                                      TextWrapping="Wrap" />
                             <TextBlock Classes="hint" Text="Blank lines are preserved." />
                         </StackPanel>
@@ -250,7 +266,7 @@
                         <TextBlock Text="Dire Wolf program" FontSize="12"
                                    ToolTip.Tip="The Dire Wolf binary every soundcard port runs. A bare name such as direwolf means the copy on PATH; a full path picks a specific installation." />
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                            <TextBox Grid.Column="0" Text="{Binding DireWolfPath}"
+                            <TextBox x:Name="Set_DIREWOLFPATH" Grid.Column="0" Text="{Binding DireWolfPath}"
                                      PlaceholderText="direwolf" />
                             <Button Grid.Column="1" Content="Browse..." MinWidth="84"
                                     Command="{Binding BrowseForDireWolfCommand}" />
@@ -304,7 +320,7 @@
                                         HorizontalAlignment="Left">
                                 <StackPanel Spacing="3">
                                     <TextBlock Text="Name" FontSize="12" ToolTip.Tip="Display name shown in PORTS and the status bar." />
-                                    <TextBox Text="{Binding Id}" />
+                                    <TextBox x:Name="Set_ID" Text="{Binding Id}" />
                                 </StackPanel>
 
                                 <!-- Proof, not promise: the buttons open the port and
@@ -346,19 +362,19 @@
 
                                 <StackPanel Spacing="3" IsVisible="{Binding UsesSerial}">
                                     <TextBlock Text="Serial port" FontSize="12" ToolTip.Tip="COM port the TNC is on. Leave blank to auto-detect." />
-                                    <ComboBox ItemsSource="{x:Static vm:PortEditRow.AvailableSerialPorts}"
+                                    <ComboBox x:Name="Set_COMPORT" ItemsSource="{x:Static vm:PortEditRow.AvailableSerialPorts}"
                                               SelectedItem="{Binding ComPort}" IsEditable="True"
                                               HorizontalAlignment="Stretch" />
                                     <TextBlock Text="Baud rate" FontSize="12" Margin="0,6,0,0" ToolTip.Tip="Serial line speed. Match the TNC's setting (commonly 9600 or 38400)." />
-                                    <NumericUpDown Value="{Binding BaudRate}" Minimum="300" Maximum="1000000"
+                                    <NumericUpDown x:Name="Set_SPEED" Value="{Binding BaudRate}" Minimum="300" Maximum="1000000"
                                                    Increment="1200" />
                                 </StackPanel>
 
                                 <StackPanel Spacing="3" IsVisible="{Binding UsesTcp}">
                                     <TextBlock Text="Modem address" FontSize="12" ToolTip.Tip="IP address of a TCP KISS TNC (e.g. Dire Wolf on 127.0.0.1)." />
-                                    <TextBox Text="{Binding IpAddress}" />
+                                    <TextBox x:Name="Set_IPADDR" Text="{Binding IpAddress}" />
                                     <TextBlock Text="Modem port" FontSize="12" Margin="0,6,0,0" ToolTip.Tip="TCP port the KISS TNC listens on (commonly 8001)." />
-                                    <NumericUpDown Value="{Binding TcpPort}" Minimum="0" Maximum="65535" />
+                                    <NumericUpDown x:Name="Set_TCPPORT" Value="{Binding TcpPort}" Minimum="0" Maximum="65535" />
                                 </StackPanel>
 
                                 <!-- Soundcard ports: the modem settings Dire Wolf needs.
@@ -367,24 +383,24 @@
                                 <StackPanel Spacing="3" IsVisible="{Binding UsesSoundCard}">
                                     <TextBlock Text="Audio device" FontSize="12"
                                                ToolTip.Tip="Dire Wolf's ADEVICE setting. 0.0.0.0 is the first soundcard." />
-                                    <TextBox Text="{Binding AudioDevice}" PlaceholderText="0.0.0.0" />
+                                    <TextBox x:Name="Set_AUDIODEVICE" Text="{Binding AudioDevice}" PlaceholderText="0.0.0.0" />
 
                                     <TextBlock Text="Modem speed" FontSize="12" Margin="0,6,0,0"
                                                ToolTip.Tip="1200 is AFSK, 9600 is FSK. Match the radio and the other end." />
-                                    <ComboBox ItemsSource="{x:Static vm:PortEditRow.ModemSpeedOptions}"
+                                    <ComboBox x:Name="Set_MODEMSPEED" ItemsSource="{x:Static vm:PortEditRow.ModemSpeedOptions}"
                                               SelectedItem="{Binding ModemSpeedText}"
                                               HorizontalAlignment="Stretch" />
 
                                     <TextBlock Text="PTT method" FontSize="12" Margin="0,6,0,0"
                                                ToolTip.Tip="How Dire Wolf keys the transmitter. CM108 and GPIO are hardware lines; VOX keys on audio; RTS and DTR use a serial handshake line." />
-                                    <ComboBox ItemsSource="{x:Static vm:PortEditRow.PttMethods}"
+                                    <ComboBox x:Name="Set_PTTMETHOD" ItemsSource="{x:Static vm:PortEditRow.PttMethods}"
                                               SelectedItem="{Binding PttMethod}"
                                               HorizontalAlignment="Stretch" />
 
                                     <StackPanel Spacing="3" IsVisible="{Binding UsesSerialPtt}">
                                         <TextBlock Text="PTT serial port" FontSize="12" Margin="0,6,0,0"
                                                    ToolTip.Tip="Serial device whose RTS or DTR line keys the radio." />
-                                        <ComboBox ItemsSource="{x:Static vm:PortEditRow.AvailableSerialPorts}"
+                                        <ComboBox x:Name="Set_PTTPORT" ItemsSource="{x:Static vm:PortEditRow.AvailableSerialPorts}"
                                                   SelectedItem="{Binding PttPort}" IsEditable="True"
                                                   HorizontalAlignment="Stretch" />
                                     </StackPanel>
@@ -392,18 +408,18 @@
                                     <StackPanel Spacing="3" IsVisible="{Binding UsesGpioPtt}">
                                         <TextBlock Text="GPIO pin" FontSize="12" Margin="0,6,0,0"
                                                    ToolTip.Tip="GPIO number Dire Wolf toggles to key the radio." />
-                                        <NumericUpDown Value="{Binding PttGpioPin}" Minimum="0" Maximum="64" />
+                                        <NumericUpDown x:Name="Set_PTTGPIO" Value="{Binding PttGpioPin}" Minimum="0" Maximum="64" />
                                     </StackPanel>
 
                                     <TextBlock Text="FX.25 transmit" FontSize="12" Margin="0,6,0,0"
                                                ToolTip.Tip="0 is off, 1 picks the parity count from the frame size, 16/32/64 set it. FX.25 reception is automatic." />
-                                    <ComboBox ItemsSource="{x:Static vm:PortEditRow.Fx25Options}"
+                                    <ComboBox x:Name="Set_FX25TX" ItemsSource="{x:Static vm:PortEditRow.Fx25Options}"
                                               SelectedItem="{Binding Fx25Tx}"
                                               HorizontalAlignment="Stretch" />
 
                                     <TextBlock Text="IL2P transmit" FontSize="12" Margin="0,6,0,0"
                                                ToolTip.Tip="Improved Layer 2 Protocol adds stronger error correction for weak signals, with less overhead than FX.25. It is not compatible with plain AX.25: only stations that use IL2P can read it." />
-                                    <ComboBox ItemsSource="{x:Static vm:PortEditRow.Il2pOptions}"
+                                    <ComboBox x:Name="Set_IL2PTX" ItemsSource="{x:Static vm:PortEditRow.Il2pOptions}"
                                               SelectedItem="{Binding Il2pText}"
                                               HorizontalAlignment="Stretch" />
                                 </StackPanel>
@@ -414,7 +430,7 @@
                                 <StackPanel Spacing="3" IsVisible="{Binding UsesVara}">
                                     <TextBlock Text="Modem program" FontSize="12"
                                                ToolTip.Tip="MERCURY or DATA2G. Any name may be typed: it is the other program, and QSPacket only connects to its TCP ports." />
-                                    <ComboBox ItemsSource="{x:Static vm:PortEditRow.VaraPrograms}"
+                                    <ComboBox x:Name="Set_VARAPROGRAM" ItemsSource="{x:Static vm:PortEditRow.VaraPrograms}"
                                               SelectedItem="{Binding VaraProgram}"
                                               IsEditable="True"
                                               HorizontalAlignment="Stretch" />
@@ -432,13 +448,13 @@
                                         <StackPanel Grid.Column="1" Spacing="3">
                                             <TextBlock Text="Data port" FontSize="12"
                                                        ToolTip.Tip="The data socket, one above the control port by default." />
-                                            <NumericUpDown Value="{Binding VaraDataPort}" Minimum="1" Maximum="65535" />
+                                            <NumericUpDown x:Name="Set_VARADATAPORT" Value="{Binding VaraDataPort}" Minimum="1" Maximum="65535" />
                                         </StackPanel>
                                     </Grid>
 
                                     <TextBlock Text="Role" FontSize="12" Margin="0,6,0,0"
                                                ToolTip.Tip="ACTIVE makes outbound calls and may forward. STANDBY only listens, so incoming stations are still answered." />
-                                    <ComboBox ItemsSource="{x:Static vm:PortEditRow.VaraRoles}"
+                                    <ComboBox x:Name="Set_VARAROLE" ItemsSource="{x:Static vm:PortEditRow.VaraRoles}"
                                               SelectedItem="{Binding VaraRole}"
                                               HorizontalAlignment="Stretch" />
 
@@ -457,7 +473,7 @@
                                     <TextBlock Text="Peer node address" FontSize="12" ToolTip.Tip="Address of the node at the other end of the AXUDP link." />
                                     <TextBox Text="{Binding IpAddress}" />
                                     <TextBlock Text="UDP port" FontSize="12" Margin="0,6,0,0" ToolTip.Tip="UDP port both ends listen on; 10093 is the packet convention." />
-                                    <NumericUpDown Value="{Binding UdpPort}" Minimum="1" Maximum="65535" />
+                                    <NumericUpDown x:Name="Set_UDPPORT" Value="{Binding UdpPort}" Minimum="1" Maximum="65535" />
                                     <TextBlock Text="AXUDP carries AX.25 frames over UDP and interoperates with LinBPQ, XRouter and ax25ipd. Only the configured peer's datagrams are accepted."
                                                Foreground="{DynamicResource MutedBrush}" FontSize="11"
                                                TextWrapping="Wrap" />
@@ -465,7 +481,7 @@
 
                                 <StackPanel Spacing="3" IsVisible="{Binding !UsesVara}">
                                     <TextBlock Text="Band" FontSize="12" ToolTip.Tip="VHF/UHF ports allow all licence classes; HF ports restrict by default. Unstated means HF." />
-                                    <ComboBox ItemsSource="{x:Static vm:PortEditRow.BandOptions}"
+                                    <ComboBox x:Name="Set_BAND" ItemsSource="{x:Static vm:PortEditRow.BandOptions}"
                                               SelectedItem="{Binding BandText, Mode=TwoWay}"
                                               HorizontalAlignment="Stretch" />
                                     <TextBlock Text="An unstated band is treated as HF, which restricts who may connect."
@@ -473,40 +489,40 @@
                                                TextWrapping="Wrap" />
                                 </StackPanel>
 
-                                <CheckBox IsChecked="{Binding AllowRestrictedClasses}"
+                                <CheckBox x:Name="Set_ALLOWRESTRICTEDCLASSES" IsChecked="{Binding AllowRestrictedClasses}"
                                           Content="Allow restricted licence classes"
                                           ToolTip.Tip="Permit Novice/Tech/etc. on this port even on HF." />
 
                                 <StackPanel Spacing="3">
                                     <TextBlock Text="Always allow" FontSize="12" ToolTip.Tip="Callsigns that may use this port regardless of the rules above." />
-                                    <TextBox Text="{Binding AllowCalls}" PlaceholderText="W1ABC, K2DEF" />
+                                    <TextBox x:Name="Set_ALLOWCALLS" Text="{Binding AllowCalls}" PlaceholderText="W1ABC, K2DEF" />
                                 </StackPanel>
 
                                 <StackPanel Spacing="3">
                                     <TextBlock Text="Always deny" FontSize="12" ToolTip.Tip="Callsigns blocked from this port." />
-                                    <TextBox Text="{Binding DenyCalls}" PlaceholderText="W3GHI" />
+                                    <TextBox x:Name="Set_DENYCALLS" Text="{Binding DenyCalls}" PlaceholderText="W3GHI" />
                                 </StackPanel>
 
                                 <Separator />
 
                                 <StackPanel Spacing="3">
                                     <TextBlock Text="NET/ROM quality (0-255)" FontSize="12" ToolTip.Tip="How attractive this port is for NET/ROM routing, 0-255. Higher is preferred." />
-                                    <NumericUpDown Value="{Binding Quality}" Minimum="0" Maximum="255" />
+                                    <NumericUpDown x:Name="Set_QUALITY" Value="{Binding Quality}" Minimum="0" Maximum="255" />
                                 </StackPanel>
 
                                 <StackPanel Spacing="3">
                                     <TextBlock Text="TX delay (ms)" FontSize="12" ToolTip.Tip="Time after PTT before sending, in ms. Too short clips the start of frames." />
-                                    <NumericUpDown Value="{Binding TxDelay}" Minimum="0" Maximum="2000" Increment="10" />
+                                    <NumericUpDown x:Name="Set_TXDELAY" Value="{Binding TxDelay}" Minimum="0" Maximum="2000" Increment="10" />
                                 </StackPanel>
 
                                 <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
                                     <StackPanel Grid.Column="0" Spacing="3">
                                         <TextBlock Text="Slot time (ms)" FontSize="12" ToolTip.Tip="Random backoff slot, in ms. Larger means less collision, slower channel." />
-                                        <NumericUpDown Value="{Binding SlotTime}" Minimum="0" Maximum="2000" Increment="10" />
+                                        <NumericUpDown x:Name="Set_SLOTTIME" Value="{Binding SlotTime}" Minimum="0" Maximum="2000" Increment="10" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Spacing="3">
                                         <TextBlock Text="Persistence" FontSize="12" ToolTip.Tip="How long a heard route stays valid before it ages out." />
-                                        <NumericUpDown Value="{Binding Persist}" Minimum="0" Maximum="255" />
+                                        <NumericUpDown x:Name="Set_PERSIST" Value="{Binding Persist}" Minimum="0" Maximum="255" />
                                     </StackPanel>
                                 </Grid>
 
@@ -514,7 +530,7 @@
                                 <!--  Kept out of the basic view; shown so a port's    -->
                                 <!--  saved MAXFRAME, TXTAIL and FULLDUP are visible   -->
                                 <!--  rather than silently rewritten by a save.        -->
-                                <StackPanel Spacing="4"
+                                <StackPanel Spacing="4" Classes="advanced"
                                             IsVisible="{Binding $parent[Window].((vm:SetupMenuViewModel)DataContext).ShowAdvanced}">
                                     <Separator />
                                     <TextBlock Text="AX.25 timing" FontSize="12" FontWeight="SemiBold" />
@@ -568,25 +584,25 @@
                         <ScrollViewer Grid.Column="1" IsVisible="{Binding HasSelectedPort}">
                             <StackPanel DataContext="{Binding SelectedPort}" Spacing="10" MaxWidth="420"
                                         HorizontalAlignment="Left">
-                                <CheckBox IsChecked="{Binding BeaconEnabled}"
+                                <CheckBox x:Name="Set_BEACON" IsChecked="{Binding BeaconEnabled}"
                                           Content="Enable beacon on this port" />
 
                                 <StackPanel Spacing="3">
                                     <TextBlock Text="Beacon text" FontSize="12" ToolTip.Tip="Text transmitted in the beacon." />
-                                    <TextBox Text="{Binding BeaconText}" AcceptsReturn="True" Height="60"
+                                    <TextBox x:Name="Set_BEACONTEXT" Text="{Binding BeaconText}" AcceptsReturn="True" Height="60"
                                              TextWrapping="Wrap" PlaceholderText="QSPacket node W1ABC-7" />
                                 </StackPanel>
 
                                 <StackPanel Spacing="3">
                                     <TextBlock Text="Interval (minutes, 0 = off)" FontSize="12"
                                                ToolTip.Tip="Minutes between beacons. 0 disables." />
-                                    <NumericUpDown Value="{Binding BeaconIntervalMinutes}" Minimum="0" Maximum="1440" />
+                                    <NumericUpDown x:Name="Set_BEACONINTERVAL" Value="{Binding BeaconIntervalMinutes}" Minimum="0" Maximum="1440" />
                                 </StackPanel>
 
                                 <StackPanel Spacing="3">
                                     <TextBlock Text="Radio group" FontSize="12"
                                                ToolTip.Tip="Ports sharing one radio (one transmitter) must use the same group so their beacons are staggered. Leave blank for a port with its own radio." />
-                                    <TextBox Text="{Binding BeaconRadioGroup}" PlaceholderText="e.g. rig1" />
+                                    <TextBox x:Name="Set_BEACONRADIO" Text="{Binding BeaconRadioGroup}" PlaceholderText="e.g. rig1" />
                                 </StackPanel>
 
                                 <TextBlock Classes="hint"
@@ -618,18 +634,18 @@
                         <TextBlock Classes="sectionHeading" Text="Radio and routing"
                                    IsVisible="{Binding ShowAdvanced}" />
 
-                        <StackPanel Spacing="8" IsVisible="{Binding ShowAdvanced}">
-                            <CheckBox IsChecked="{Binding AxipUdp}" Content="AXIP/AXUDP tunnelling" />
+                        <StackPanel Spacing="8" Classes="advanced" IsVisible="{Binding ShowAdvanced}">
+                            <CheckBox x:Name="Set_AXIPUDP" IsChecked="{Binding AxipUdp}" Content="AXIP/AXUDP tunnelling" />
                             <TextBlock Classes="hint" Margin="24,0,0,4" Text="Master switch for AXUDP ports. Add the link itself under Ports with Connection = Axudp, the peer's address and the UDP port both ends use. It is not a substitute for a radio link." />
 
                             <Separator />
 
-                            <CheckBox IsChecked="{Binding NetRomOnHf}" Content="Run NET/ROM on HF ports" />
+                            <CheckBox x:Name="Set_NETROMONHF" IsChecked="{Binding NetRomOnHf}" Content="Run NET/ROM on HF ports" />
                             <TextBlock Text="{Binding NetRomOnHfWarning}"
                                        Foreground="{DynamicResource WarnBrush}" FontSize="11.5"
                                        TextWrapping="Wrap" Margin="24,0,0,0" />
 
-                            <CheckBox IsChecked="{Binding Inp3}" Content="Use INP3 time-based routing" />
+                            <CheckBox x:Name="Set_INP3" IsChecked="{Binding Inp3}" Content="Use INP3 time-based routing" />
                             <TextBlock Classes="hint" TextWrapping="Wrap" Margin="24,0,0,0"
                                        Text="Measures each neighbour with round-trip probes and prefers a route with a measured time over one known only by quality. Adds regular probe traffic, so it is off by default." />
 
@@ -643,12 +659,12 @@
                                 <StackPanel Grid.Column="0" Spacing="3">
                                     <TextBlock Text="Route freshness (OBSINIT)" FontSize="12"
                                                ToolTip.Tip="OBSINIT: the count a route gets when a NODES broadcast refreshes it. One is lost each broadcast interval, so this is also how many intervals a route survives unheard. 6 is the NET/ROM norm." />
-                                    <NumericUpDown Value="{Binding NetRomObsInit}" Minimum="0" Maximum="255" />
+                                    <NumericUpDown x:Name="Set_OBSINIT" Value="{Binding NetRomObsInit}" Minimum="0" Maximum="255" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Spacing="3">
                                     <TextBlock Text="Stop advertising below (OBSMIN)" FontSize="12"
                                                ToolTip.Tip="OBSMIN: a route that has decayed below this is still used locally but no longer told to neighbours, so a fading route is not spread network-wide. 4 is the norm, and it must not be above OBSINIT." />
-                                    <NumericUpDown Value="{Binding NetRomObsMin}" Minimum="0" Maximum="255" />
+                                    <NumericUpDown x:Name="Set_OBSMIN" Value="{Binding NetRomObsMin}" Minimum="0" Maximum="255" />
                                 </StackPanel>
                             </Grid>
 
@@ -661,35 +677,35 @@
                                 <StackPanel Grid.Column="0" Spacing="3">
                                     <TextBlock Text="Worst route quality kept (MINQUAL)" FontSize="12"
                                                ToolTip.Tip="MINQUAL: a learned route below this quality is dropped instead of stored. 0 keeps every route the network offers." />
-                                    <NumericUpDown Value="{Binding NetRomMinQuality}" Minimum="0" Maximum="255" />
+                                    <NumericUpDown x:Name="Set_MINQUAL" Value="{Binding NetRomMinQuality}" Minimum="0" Maximum="255" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Spacing="3">
                                     <TextBlock Text="Routing table size (MAXNODES)" FontSize="12"
                                                ToolTip.Tip="MAXNODES: the most distinct destinations the routing table holds. 1024 is the default." />
-                                    <NumericUpDown Value="{Binding NetRomMaxNodes}" Minimum="1" Maximum="65535" Increment="64" />
+                                    <NumericUpDown x:Name="Set_MAXNODES" Value="{Binding NetRomMaxNodes}" Minimum="1" Maximum="65535" Increment="64" />
                                 </StackPanel>
                             </Grid>
 
                             <StackPanel Spacing="3">
                                 <TextBlock Text="NODES broadcast length (0 = default)" FontSize="12"
                                            ToolTip.Tip="NODESPACLEN: the most octets of a NODES broadcast's information field. Smaller fits a slow or narrow link, but the table is then spread over more broadcasts." />
-                                <NumericUpDown Value="{Binding NetRomNodesPacLen}" Minimum="0" Maximum="255" />
+                                <NumericUpDown x:Name="Set_NODESPACLEN" Value="{Binding NetRomNodesPacLen}" Minimum="0" Maximum="255" />
                             </StackPanel>
                         </StackPanel>
 
                         <TextBlock Classes="sectionHeading" Text="APRS" />
 
-                        <CheckBox IsChecked="{Binding AprsIsGate}" Content="APRS-IS gateway" />
+                        <CheckBox x:Name="Set_APRSISGATE" IsChecked="{Binding AprsIsGate}" Content="APRS-IS gateway" />
                         <TextBlock Classes="hint" Margin="24,0,0,4" Text="Gates APRS position and status traffic between one radio port and APRS-IS. Only frames addressed to APRS destinations are gated, and a packet is never gated straight back the way it came." />
 
                         <StackPanel Margin="24,0,0,10" Spacing="3">
-                            <TextBox Text="{Binding AprsIsHost}" MaxWidth="260" HorizontalAlignment="Left"
+                            <TextBox x:Name="Set_APRSISHOST" Text="{Binding AprsIsHost}" MaxWidth="260" HorizontalAlignment="Left"
                                      PlaceholderText="rotate.aprs2.net" />
-                            <TextBox Text="{Binding AprsIsPort}" MaxWidth="100" HorizontalAlignment="Left"
+                            <TextBox x:Name="Set_APRSISNETPORT" Text="{Binding AprsIsPort}" MaxWidth="100" HorizontalAlignment="Left"
                                      PlaceholderText="14580" />
-                            <TextBox Text="{Binding AprsIsFilter}" MaxWidth="360" HorizontalAlignment="Left"
+                            <TextBox x:Name="Set_APRSISFILTER" Text="{Binding AprsIsFilter}" MaxWidth="360" HorizontalAlignment="Left"
                                      PlaceholderText="Server filter, optional (r/51.5/-0.1/200)" />
-                            <TextBox Text="{Binding AprsRfPort}" MaxWidth="100" HorizontalAlignment="Left"
+                            <TextBox x:Name="Set_APRSISRFPORT" Text="{Binding AprsRfPort}" MaxWidth="100" HorizontalAlignment="Left"
                                      PlaceholderText="Radio port number" />
                             <TextBlock Classes="hint" TextWrapping="Wrap"
                                        Text="The login uses this node's callsign and its APRS-IS passcode. A filter keeps the feed small. With no radio port named, nothing is transmitted: the gateway says so instead of dropping packets silently." />
@@ -697,24 +713,24 @@
 
                         <TextBlock Classes="sectionHeading" Text="Winlink" />
 
-                        <CheckBox IsChecked="{Binding WinlinkRms}" Content="Winlink RMS" />
+                        <CheckBox x:Name="Set_WINLINKRMS" IsChecked="{Binding WinlinkRms}" Content="Winlink RMS" />
                                                     <TextBlock Classes="hint" Margin="24,0,0,4" Text="Switches the gateway on. Packet peer-to-peer works with Winlink Express and Pat without a password; reaching the Winlink CMS needs the account's Winlink password and Winlink's authorisation." />
 
-                        <StackPanel Margin="24,0,0,4" Spacing="3" IsVisible="{Binding ShowAdvanced}">
-                            <TextBox Text="{Binding RmsAccessKey}" MaxWidth="360" HorizontalAlignment="Left"
+                        <StackPanel Margin="24,0,0,4" Spacing="3" Classes="advanced" IsVisible="{Binding ShowAdvanced}">
+                            <TextBox x:Name="Set_RMSACCESSKEY" Text="{Binding RmsAccessKey}" MaxWidth="360" HorizontalAlignment="Left"
                                      IsEnabled="False" PlaceholderText="Winlink API access key (not used)" />
                             <TextBlock Classes="hint" TextWrapping="Wrap"
                                        Text="Reserved. Nothing reads this today: the CMS login uses the account's Winlink password below, not an API key. Packet peer-to-peer mail needs neither." />
                         </StackPanel>
 
                         <StackPanel Margin="24,0,0,4" Spacing="3">
-                            <TextBox Text="{Binding CmsPassword}" MaxWidth="360" HorizontalAlignment="Left"
+                            <TextBox x:Name="Set_CMSPASSWORD" Text="{Binding CmsPassword}" MaxWidth="360" HorizontalAlignment="Left"
                                      PasswordChar="*" PlaceholderText="Winlink account password for the CMS" />
-                            <TextBox Text="{Binding CmsHost}" MaxWidth="240" HorizontalAlignment="Left"
+                            <TextBox x:Name="Set_CMSHOST" Text="{Binding CmsHost}" MaxWidth="240" HorizontalAlignment="Left"
                                      PlaceholderText="cms.winlink.org" />
-                            <TextBox Text="{Binding CmsPort}" MaxWidth="100" HorizontalAlignment="Left"
+                            <TextBox x:Name="Set_CMSPORT" Text="{Binding CmsPort}" MaxWidth="100" HorizontalAlignment="Left"
                                      PlaceholderText="8772" />
-                            <TextBox Text="{Binding CmsPollMinutes}" MaxWidth="100" HorizontalAlignment="Left"
+                            <TextBox x:Name="Set_CMSPOLL" Text="{Binding CmsPollMinutes}" MaxWidth="100" HorizontalAlignment="Left"
                                      PlaceholderText="0 (off)" />
                             <TextBlock Classes="hint" TextWrapping="Wrap"
                                        Text="The CMS relay exchanges this gateway's mail with Winlink. It needs the account's Winlink password (the one WebMail uses), and an interval in minutes; 0 keeps the relay off. Only the relay makes an internet connection." />
@@ -733,46 +749,46 @@
                                        Foreground="{DynamicResource MutedBrush}" />
                         </StackPanel>
 
-                        <StackPanel Margin="24,0,0,4" Spacing="3" IsVisible="{Binding ShowAdvanced}">
+                        <StackPanel Margin="24,0,0,4" Spacing="3" Classes="advanced" IsVisible="{Binding ShowAdvanced}">
                             <TextBlock Classes="hint" TextWrapping="Wrap"
                                        Text="Telnet P2P port for Winlink Express and Pat (8774 is the usual one). Empty keeps it off; loopback only unless you type another address." />
-                            <TextBox Text="{Binding RmsTelnetPort}" MaxWidth="100" HorizontalAlignment="Left"
+                            <TextBox x:Name="Set_RMSTELNETPORT" Text="{Binding RmsTelnetPort}" MaxWidth="100" HorizontalAlignment="Left"
                                      PlaceholderText="off" />
-                            <TextBox Text="{Binding RmsTelnetBind}" MaxWidth="200" HorizontalAlignment="Left"
+                            <TextBox x:Name="Set_RMSTELNETBIND" Text="{Binding RmsTelnetBind}" MaxWidth="200" HorizontalAlignment="Left"
                                      PlaceholderText="127.0.0.1" />
-                            <TextBox Text="{Binding RmsTelnetPassword}" MaxWidth="200" HorizontalAlignment="Left"
+                            <TextBox x:Name="Set_RMSTELNETPASSWORD" Text="{Binding RmsTelnetPassword}" MaxWidth="200" HorizontalAlignment="Left"
                                      PlaceholderText="Password (optional)" />
                         </StackPanel>
 
-                        <StackPanel Spacing="8" IsVisible="{Binding ShowAdvanced}">
-                            <CheckBox IsChecked="{Binding Ardop}" Content="Winlink HF (ARDOP)" />
+                        <StackPanel Spacing="8" Classes="advanced" IsVisible="{Binding ShowAdvanced}">
+                            <CheckBox x:Name="Set_ARDOPENABLED" IsChecked="{Binding Ardop}" Content="Winlink HF (ARDOP)" />
                             <TextBlock Classes="hint" Margin="24,0,0,4" TextWrapping="Wrap"
                                        Text="The HF bearer: answers Winlink clients over ARDOP while packet stays the VHF/UHF bearer. The modem is either ardopcf on this PC or the built-in modem on this PC's soundcard. A sysop can also call out with HFCALL &lt;call&gt; once a BBS mailbox exists." />
 
                             <StackPanel Margin="24,0,0,10" Spacing="3">
-                                <TextBox Text="{Binding ArdopCallsign}" MaxWidth="200" HorizontalAlignment="Left"
+                                <TextBox x:Name="Set_ARDOPCALL" Text="{Binding ArdopCallsign}" MaxWidth="200" HorizontalAlignment="Left"
                                          PlaceholderText="HF gateway callsign" />
-                                <TextBox Text="{Binding ArdopModem}" MaxWidth="200" HorizontalAlignment="Left"
+                                <TextBox x:Name="Set_ARDOPMODEM" Text="{Binding ArdopModem}" MaxWidth="200" HorizontalAlignment="Left"
                                          PlaceholderText="EXTERNAL or INTERNAL" />
-                                <TextBox Text="{Binding ArdopCapture}" MaxWidth="200" HorizontalAlignment="Left"
+                                <TextBox x:Name="Set_ARDOPCAPTURE" Text="{Binding ArdopCapture}" MaxWidth="200" HorizontalAlignment="Left"
                                          PlaceholderText="Capture device (0, or part of its name)" />
-                                <TextBox Text="{Binding ArdopPlayback}" MaxWidth="200" HorizontalAlignment="Left"
+                                <TextBox x:Name="Set_ARDOPPLAYBACK" Text="{Binding ArdopPlayback}" MaxWidth="200" HorizontalAlignment="Left"
                                          PlaceholderText="Playback device number (0 is the default)" />
-                                <TextBox Text="{Binding ArdopPtt}" MaxWidth="200" HorizontalAlignment="Left"
+                                <TextBox x:Name="Set_ARDOPPTT" Text="{Binding ArdopPtt}" MaxWidth="200" HorizontalAlignment="Left"
                                          PlaceholderText="VOX, RTS or DTR" />
-                                <TextBox Text="{Binding ArdopPttPort}" MaxWidth="200" HorizontalAlignment="Left"
+                                <TextBox x:Name="Set_ARDOPPTTPORT" Text="{Binding ArdopPttPort}" MaxWidth="200" HorizontalAlignment="Left"
                                          PlaceholderText="PTT serial port (COM3)" />
-                                <TextBox Text="{Binding ArdopGrid}" MaxWidth="200" HorizontalAlignment="Left"
+                                <TextBox x:Name="Set_ARDOPGRID" Text="{Binding ArdopGrid}" MaxWidth="200" HorizontalAlignment="Left"
                                          PlaceholderText="Maidenhead locator (optional)" />
-                                <TextBox Text="{Binding ArdopHost}" MaxWidth="200" HorizontalAlignment="Left"
+                                <TextBox x:Name="Set_ARDOPHOST" Text="{Binding ArdopHost}" MaxWidth="200" HorizontalAlignment="Left"
                                          PlaceholderText="127.0.0.1" />
-                                <TextBox Text="{Binding ArdopCommandPort}" MaxWidth="100" HorizontalAlignment="Left"
+                                <TextBox x:Name="Set_ARDOPCMDPORT" Text="{Binding ArdopCommandPort}" MaxWidth="100" HorizontalAlignment="Left"
                                          PlaceholderText="8515" />
-                                <TextBox Text="{Binding ArdopDataPort}" MaxWidth="100" HorizontalAlignment="Left"
+                                <TextBox x:Name="Set_ARDOPDATAPORT" Text="{Binding ArdopDataPort}" MaxWidth="100" HorizontalAlignment="Left"
                                          PlaceholderText="8516" />
-                                <TextBox Text="{Binding ArdopBandwidth}" MaxWidth="100" HorizontalAlignment="Left"
+                                <TextBox x:Name="Set_ARDOPBW" Text="{Binding ArdopBandwidth}" MaxWidth="100" HorizontalAlignment="Left"
                                          PlaceholderText="2000" />
-                                <CheckBox IsChecked="{Binding ArdopBusyBlock}" Content="Wait while the channel is busy" />
+                                <CheckBox x:Name="Set_ARDOPBUSYBLOCK" IsChecked="{Binding ArdopBusyBlock}" Content="Wait while the channel is busy" />
                                 <TextBlock Classes="hint" TextWrapping="Wrap"
                                            Text="INTERNAL runs the modem in this program: name the 12 kHz capture and playback devices (an index or part of the name) and how it keys the radio. It needs Windows soundcard access, so on Linux and macOS use EXTERNAL. EXTERNAL hosts ardopcf over TCP at the address and command/data ports below. ARQ bandwidth is 200, 500, 1000 or 2000 Hz, and the callsign must match the one clients dial, usually the RMS call with -10." />
                             </StackPanel>
@@ -780,27 +796,27 @@
 
                         <TextBlock Classes="sectionHeading" Text="Internet services" />
 
-                        <CheckBox IsChecked="{Binding DxCluster}" Content="DX cluster" />
+                        <CheckBox x:Name="Set_DXCLUSTER" IsChecked="{Binding DxCluster}" Content="DX cluster" />
                         <TextBlock Classes="hint" Margin="24,0,0,4" Text="Connects stations to a DX cluster so they can read spots, and post one with DX POST &lt;khz&gt; &lt;call&gt; &lt;comment&gt;." />
 
                         <StackPanel Margin="24,0,0,4" Spacing="3">
-                            <TextBox Text="{Binding DxClusterHost}" MaxWidth="260" HorizontalAlignment="Left"
+                            <TextBox x:Name="Set_DXCLUSTERHOST" Text="{Binding DxClusterHost}" MaxWidth="260" HorizontalAlignment="Left"
                                      PlaceholderText="dxc.nc7j.com" />
-                            <TextBox Text="{Binding DxClusterPort}" MaxWidth="100" HorizontalAlignment="Left"
+                            <TextBox x:Name="Set_DXCLUSTERPORT" Text="{Binding DxClusterPort}" MaxWidth="100" HorizontalAlignment="Left"
                                      PlaceholderText="7373" />
                             <TextBlock Classes="hint" TextWrapping="Wrap"
                                        Text="Cluster host and telnet port. The node logs in with its own callsign and keeps the connection open." />
                         </StackPanel>
 
-                        <CheckBox IsChecked="{Binding NodeMap}" Content="Node map registration" />
+                        <CheckBox x:Name="Set_NODEMAP" IsChecked="{Binding NodeMap}" Content="Node map registration" />
                         <TextBlock Classes="hint" Margin="24,0,0,4" Text="Reports this node to the BPQ node map as an AX.25 frame over UDP, the format LinBPQ sends. It needs a locator, and it is the only thing here that contacts the internet on a timer." />
 
                         <StackPanel Margin="24,0,0,10" Spacing="3">
-                            <TextBox Text="{Binding NodeMapServer}" MaxWidth="260" HorizontalAlignment="Left"
+                            <TextBox x:Name="Set_NODEMAPSERVER" Text="{Binding NodeMapServer}" MaxWidth="260" HorizontalAlignment="Left"
                                      PlaceholderText="update.g8bpq.net" />
-                            <TextBox Text="{Binding NodeMapPort}" MaxWidth="100" HorizontalAlignment="Left"
+                            <TextBox x:Name="Set_NODEMAPPORT" Text="{Binding NodeMapPort}" MaxWidth="100" HorizontalAlignment="Left"
                                      PlaceholderText="81" />
-                            <TextBox Text="{Binding NodeMapInterval}" MaxWidth="100" HorizontalAlignment="Left"
+                            <TextBox x:Name="Set_NODEMAPINTERVAL" Text="{Binding NodeMapInterval}" MaxWidth="100" HorizontalAlignment="Left"
                                      PlaceholderText="15 (minutes)" />
                         </StackPanel>
 
@@ -810,11 +826,11 @@
                                    Text="A page for a phone on the same bench: this node's callsign, its ports, the stations heard lately, mail held and today's counts. It never shows a password, a note or a message, and there is no page that changes anything. An empty port keeps it off; an address beyond loopback needs a token, and the node will not start the page without one." />
 
                         <StackPanel Margin="24,0,0,10" Spacing="3">
-                            <TextBox Text="{Binding WebPort}" MaxWidth="120" HorizontalAlignment="Left"
+                            <TextBox x:Name="Set_WEBPORT" Text="{Binding WebPort}" MaxWidth="120" HorizontalAlignment="Left"
                                      PlaceholderText="8090 (empty keeps it off)" />
-                            <TextBox Text="{Binding WebBind}" MaxWidth="200" HorizontalAlignment="Left"
+                            <TextBox x:Name="Set_WEBBIND" Text="{Binding WebBind}" MaxWidth="200" HorizontalAlignment="Left"
                                      PlaceholderText="127.0.0.1" />
-                            <TextBox Text="{Binding WebToken}" MaxWidth="260" HorizontalAlignment="Left"
+                            <TextBox x:Name="Set_WEBTOKEN" Text="{Binding WebToken}" MaxWidth="260" HorizontalAlignment="Left"
                                      PlaceholderText="Token, needed beyond loopback" />
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Button Content="Open the page" FontSize="11"
@@ -829,28 +845,28 @@
                         <TextBlock Classes="sectionHeading" Text="Diagnostics and remote access"
                                    IsVisible="{Binding ShowAdvanced}" />
 
-                        <StackPanel Spacing="8" IsVisible="{Binding ShowAdvanced}">
-                            <CheckBox IsChecked="{Binding Snmp}" Content="SNMP counters" />
+                        <StackPanel Spacing="8" Classes="advanced" IsVisible="{Binding ShowAdvanced}">
+                            <CheckBox x:Name="Set_SNMP" IsChecked="{Binding Snmp}" Content="SNMP counters" />
                             <TextBlock Classes="hint" Margin="24,0,0,4" Text="A read-only SNMP v1 agent serving the MIB-II system and interface groups from live node and port counters. It has no write path and no private MIB." />
 
                             <StackPanel Margin="24,0,0,10" Spacing="3">
-                                <TextBox Text="{Binding SnmpPort}" MaxWidth="100" HorizontalAlignment="Left"
+                                <TextBox x:Name="Set_SNMPPORT" Text="{Binding SnmpPort}" MaxWidth="100" HorizontalAlignment="Left"
                                          PlaceholderText="161" />
-                                <TextBox Text="{Binding SnmpBind}" MaxWidth="200" HorizontalAlignment="Left"
+                                <TextBox x:Name="Set_SNMPBIND" Text="{Binding SnmpBind}" MaxWidth="200" HorizontalAlignment="Left"
                                          PlaceholderText="127.0.0.1" />
-                                <TextBox Text="{Binding SnmpCommunity}" MaxWidth="200" HorizontalAlignment="Left"
+                                <TextBox x:Name="Set_SNMPCOMMUNITY" Text="{Binding SnmpCommunity}" MaxWidth="200" HorizontalAlignment="Left"
                                          PlaceholderText="community (public)" />
                                 <TextBlock Classes="hint" TextWrapping="Wrap"
                                            Text="Port 161 needs administrator rights on most systems. An empty community is refused: an agent that answers anyone is a counters leak." />
                             </StackPanel>
 
-                            <CheckBox IsChecked="{Binding Telnet}" Content="Telnet console" />
+                            <CheckBox x:Name="Set_TELNET" IsChecked="{Binding Telnet}" Content="Telnet console" />
                             <TextBlock Classes="hint" Margin="24,0,0,4" Text="The node prompt over TCP: a caller logs in with a callsign and then types what a station on the air types. Sysop commands still need PASSWORD, so the console never grants privilege of its own. Winlink's RMSTELNETPORT listener is separate." />
 
                             <StackPanel Margin="24,0,0,10" Spacing="3">
-                                <TextBox Text="{Binding TelnetPort}" MaxWidth="100" HorizontalAlignment="Left"
+                                <TextBox x:Name="Set_TELNETPORT" Text="{Binding TelnetPort}" MaxWidth="100" HorizontalAlignment="Left"
                                          PlaceholderText="2323" />
-                                <TextBox Text="{Binding TelnetBind}" MaxWidth="200" HorizontalAlignment="Left"
+                                <TextBox x:Name="Set_TELNETBIND" Text="{Binding TelnetBind}" MaxWidth="200" HorizontalAlignment="Left"
                                          PlaceholderText="127.0.0.1" />
                                 <TextBlock Classes="hint" TextWrapping="Wrap"
                                            Text="Loopback only unless you type another address: anyone who can reach the port can read the node's tables and use its commands." />
@@ -861,7 +877,7 @@
                             <StackPanel Spacing="3">
                                 <TextBlock Text="Statistics kept (days)" FontSize="12"
                                            ToolTip.Tip="STATSRETENTION: how many daily totals the statistics window holds. 0 keeps today only. The default is 90 days." />
-                                <NumericUpDown Value="{Binding StatsRetentionDays}" Minimum="0" Maximum="3650" Increment="30" />
+                                <NumericUpDown x:Name="Set_STATSRETENTION" Value="{Binding StatsRetentionDays}" Minimum="0" Maximum="3650" Increment="30" />
                                 <TextBlock Classes="hint" TextWrapping="Wrap"
                                            Text="One total for each day: traffic counts, stations heard and the busiest hours. Older days are dropped, so a smaller number keeps the file small." />
                             </StackPanel>
@@ -885,7 +901,7 @@
 
                         <StackPanel Spacing="4">
                             <TextBlock Text="Mode" FontSize="12.5" />
-                            <ComboBox ItemsSource="{Binding Modes}" SelectedItem="{Binding Mode}"
+                            <ComboBox x:Name="Set_CALLSIGNDBMODE" ItemsSource="{Binding Modes}" SelectedItem="{Binding Mode}"
                                       HorizontalAlignment="Stretch" />
                         </StackPanel>
 
@@ -942,7 +958,7 @@
 
                         <Separator />
 
-                        <CheckBox IsChecked="{Binding OnDemandLookup}"
+                        <CheckBox x:Name="Set_CALLSIGNDBLOOKUP" IsChecked="{Binding OnDemandLookup}"
                                   IsVisible="{Binding ShowsLookupOption}"
                                   Content="Look up unknown callsigns over the network" />
 
@@ -954,7 +970,7 @@
                         <StackPanel Spacing="3">
                             <TextBlock Text="Refresh interval (days, 0 = off)" FontSize="12"
                                        ToolTip.Tip="How often to re-download the FCC licence database. 0 disables automatic refresh (the default); 7 is the traditional weekly refresh." />
-                            <NumericUpDown Value="{Binding RefreshIntervalDays}" Minimum="0" Maximum="365" />
+                            <NumericUpDown x:Name="Set_CALLSIGNDBREFRESH" Value="{Binding RefreshIntervalDays}" Minimum="0" Maximum="365" />
                             <TextBlock Classes="hint"
                                        Text="Automatic refresh only happens if on-demand lookup is also enabled; otherwise nothing reaches the network." />
                         </StackPanel>
@@ -972,7 +988,7 @@
                             <StackPanel Spacing="8">
                                 <TextBlock Text="Assistant" FontWeight="SemiBold" FontSize="13" />
 
-                                <CheckBox IsChecked="{Binding LlmEnabled}"
+                                <CheckBox x:Name="Set_LLMENABLED" IsChecked="{Binding LlmEnabled}"
                                           Content="Enable the assistant" />
 
                                 <StackPanel Spacing="4" IsVisible="{Binding LlmEnabled}">
@@ -983,7 +999,7 @@
 
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"
                                           IsVisible="{Binding ShowsModelPathField}">
-                                        <TextBox Grid.Column="0" Text="{Binding LlmModelPath}"
+                                        <TextBox x:Name="Set_LLMMODEL" Grid.Column="0" Text="{Binding LlmModelPath}"
                                                  PlaceholderText="C:\models\model.gguf or https://host/v1" />
                                         <Button Grid.Column="1" Content="Browse…" MinWidth="84"
                                                 Command="{Binding BrowseForModelCommand}" />
@@ -1072,7 +1088,7 @@
 
                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
                             <TextBlock Text="Theme" FontSize="12" VerticalAlignment="Center" />
-                            <ComboBox Grid.Column="1" ItemsSource="{Binding Theme.Themes}"
+                            <ComboBox x:Name="Set_THEME" Grid.Column="1" ItemsSource="{Binding Theme.Themes}"
                                       SelectedItem="{Binding Theme.SelectedTheme}"
                                       MinWidth="200" HorizontalAlignment="Left"
                                       ToolTip.Tip="Load a theme: the built-in ones, then the ones you have saved" />
