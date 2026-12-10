@@ -8,9 +8,9 @@ finished is left out, and listed at the end for reference.
 
 - **Last updated:** 10 December 2026.
 - **Repository:** `Rob277/QSPacket`, branch `main`.
-- **Tests:** 1428 Core, 468 App, all passing (chunk 46).
-- **Next chunk:** 46, step 2 is done; close the chunk and move to chunk 47 (the `v0.1.0` push and
-  the Windows installer decision).
+- **Tests:** 1432 Core, 468 App, all passing (chunk 46 closed).
+- **Next chunk:** 47, release. It needs a `v0.1.0` tag, a read of the packaged run, one install of
+  the `.deb` (WSL Ubuntu is available here), and the sysop's answer on the Windows installer.
 - **Skipped for now:** chunk 34 needs a radio, a second station and a real CMS login. Chunks 35 and 36 were taken instead.
 - **State:** M1-M8 and chunks 35-45 done. The second pass, chunks 37-47, is new work found by looking at the finished app; do it before chunk 34.
 
@@ -944,7 +944,7 @@ names `no time` and the folder button that appears only when the machine has a f
 `docs/commands.md` and `QSPACKET_SPEC.md` needed no change: no node command was added, and the
 spec's roadmap already points at README as the current description.
 
-### Chunk 46: a real file and a real peer
+### Chunk 46: a real file and a real peer — done
 
 **Why.** The FORWARD line gained parts, the forwarding loop and the mailbox housekeeping were
 never run against a real peer, and no real bpq32.cfg has been imported.
@@ -1120,10 +1120,40 @@ granted access`. `BAND=VhfUhf` then demanded Technician class and refused again.
 `ALLOWCALLS` let the link up. A sysop linking two nodes over the internet has no airtime to
 license, so this is worth a decision in a later chunk.
 
-Step 2 needs a peer and is still open: no real file here holds a `FORWARD` line (BPQMail keeps
-its peers in its own folder, not in `bpq32.cfg`), so a real `FORWARD` with extra trailing parts
-was not seen. The choice is a station the sysop can reach, or two QSPacket instances linked by
-AXUDP on 127.0.0.1 with different UDPPORTs.
+**Closed (10 Dec).** Both halves of step 2 were run against two real nodes and nothing is left
+open in the chunk.
+
+*The forward.* Two QSPacket instances, A `W4RSW-7` (BBS `W4RSW-1`) and B `W4RSW-9` (BBS
+`W4RSW-2`), on 127.0.0.1 over AXUDP with `UDPPORT` 24110 and 24111, each with its own folder via
+`--config`. A bulletin was written on A and `FWD W4RSW-2` was typed at A's console, twice in a
+row:
+
+```
+round 1  A  Forward to W4RSW-2: sent 1, received 0      B  Inbound forward: sent 0, received 1
+round 2  A  Forward to W4RSW-2: sent 1, received 0      B  Inbound forward: sent 0, received 1
+```
+
+Both bulletins sat in B's mail store afterwards, each block appeared once in both logs, and no
+`stopped` line appeared. The five faults that had to be fixed to get there are above: the
+NET/ROM PID on every FBB frame, the answerer running as a caller, the node greeting its own
+outbound call, a partner greeted as a user, the answerer speaking before the link was ready, and
+the leftover listener that fed a second exchange twice. Logging a forward that sends nothing was
+part of the ask and is in place: the stall line names the peer, the 20-second wait, the likely
+cause and the setting to check, and `FWD` writes its result to the log as well as the console.
+
+*The housekeeping preview.* On A, `MAILEXPIRY=30` and `AREAEXPIRY=GENERAL,30`, one bulletin
+dated back to 20 October. The mailbox window was opened and read: the plan, the days boxes and
+the area list were right, and the count of `2 waiting to be forwarded` was wrong, because the
+plan read a flag nothing sets. It now asks the send queue, per peer, and the same window reads
+`1 in GENERAL would go. 1 kept: 1 not old enough.` — which agrees with the log, because both
+bulletins were sent to the only peer and only the old one is due.
+
+Not done, and written down as such: a personal message to a station is still not offered without
+a route that names it (the designed default), and an AXUDP tunnel is still licence-gated as if it
+were HF (a decision for a later chunk). No real `bpq32.cfg` holds a `FORWARD` line (BPQMail keeps
+its peers in its own folder), so a real `FORWARD` with extra trailing parts was not seen.
+
+Gate at the close: build 0 errors, 1432 Core and 468 App tests pass.
 
 ### Chunk 47: release
 
@@ -1139,6 +1169,20 @@ build one speculatively.
 4. Keep the macOS line as it is: it needs a Mac, a signing identity and notarisation.
 
 **Done when** a tagged run produced both artifacts and the `.deb` was started once.
+
+**What it needs, checked 10 Dec:**
+- No tag exists yet (`git tag` is empty), so this is the first packaged run.
+- `.github/workflows/package.yml` fires on a `v*` tag, publishes a self-contained `linux-x64`
+  and `win-x64` build, makes a `.deb` and a `.zip`, and creates a **pre-release**. A tag like
+  `v0.1.0` therefore publishes `0.1.0`; use `v0.1.0-rc1` if the first artifact should say so.
+- `ci.yml` runs both suites on push to `main`, so a tag taken from a green `main` is the safe one.
+- A Linux machine is not needed for step 2: WSL Ubuntu is installed here, so `dpkg -i` and one
+  start of `qspacket` can be done in it.
+- **The package has no icon.** `qspacket.desktop` says `Icon=qspacket`, and neither
+  `build-deb.sh` nor `package.yml` copies an icon into `usr/share/icons/hicolor/256x256/apps`;
+  there is no icon file in the repository. The entry will show a default icon until one exists.
+- The Windows installer is a decision, not work in hand: the zip is the only Windows artifact
+  the workflow makes. Say yes or no before anything is built.
 
 ### Then: chunk 34, on-air validation
 
