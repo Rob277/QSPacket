@@ -15,14 +15,14 @@
             <StackPanel Spacing="14">
                 <TextBlock Text="QSPacket" FontSize="24" FontWeight="SemiBold" />
                 <TextBlock Text="A packet radio node and BBS for the modern age."
-                           Foreground="{DynamicResource MutedBrush}" FontSize="13" />
+                           Foreground="{DynamicResource MutedBrush}" Classes="body" />
 
                 <Separator />
 
                 <StackPanel Spacing="6">
                     <TextBlock Text="Free software under the AGPL-3.0-or-later."
-                               FontSize="12" TextWrapping="Wrap" />
-                    <TextBlock FontSize="12" TextWrapping="Wrap"
+                               Classes="body" TextWrapping="Wrap" />
+                    <TextBlock Classes="body" TextWrapping="Wrap"
                                Foreground="{DynamicResource MutedBrush}"
                                Text="If you run a modified QSPacket as a network service, the AGPL requires you to offer its source to the people using it. That is the intent: a node's operator shares their improvements with the network." />
                 </StackPanel>
@@ -30,16 +30,16 @@
                 <Separator />
 
                 <StackPanel Spacing="6">
-                    <TextBlock Text="Built on" FontWeight="SemiBold" FontSize="13" />
-                    <TextBlock FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"
+                    <TextBlock Text="Built on" FontWeight="SemiBold" Classes="body" />
+                    <TextBlock Classes="body" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"
                                Text="The Packet.NET engine (AX.25, KISS, NET/ROM, FBB forwarding) and the M0LTE radio libraries (IL2P, DSP, FEC). Both are tested against LinBPQ, XRouter, Dire Wolf and NinoTNC hardware." />
-                    <TextBlock FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"
+                    <TextBlock Classes="body" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"
                                Text="Avalonia for the interface. Licence data from the FCC Universal Licensing System." />
                 </StackPanel>
 
                 <Separator />
 
-                <TextBlock FontSize="11.5" TextWrapping="Wrap"
+                <TextBlock Classes="body" TextWrapping="Wrap"
                            Foreground="{DynamicResource MutedBrush}"
                            Text="This node reports only what is real. A port with no hardware behind it says so. A signal level that was not measured is shown as a dash, not a number." />
             </StackPanel>
