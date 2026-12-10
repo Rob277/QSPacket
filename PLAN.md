@@ -374,9 +374,13 @@ TNC, modem or network loss; persistence after a restart.
 
 - Seen in the chunk 36 screenshot (the first full-window, DPI-aware picture): the table area
   shows only the grid column headers, with no table toolbar (search, count, row actions) and no
-  empty-state sentence, while the grid is empty. Chunk 16 says both exist and its tests pass on
-  the view model, so this is a layout or visibility fault in the window, not in the tables. Look
-  at it before calling the table area done. (Chunk 36.)
+  empty-state sentence, while the grid is empty. **Cause found (chunk 37 review):**
+  `NodeStateViewModel.VisibleTable` starts null, and only `OnSelectedTableIndexChanged` fills it.
+  `SelectedTableIndex` also starts at 0, so on first load no change event fires and the table is
+  never set. The toolbar's `IsVisible` is `State.HasVisibleTable`, and the empty sentence binds to
+  `State.VisibleTable.EmptyText`, so both vanish; every toolbar command is a no-op until a tile is
+  clicked. The Node grid still shows its headers, which is what the screenshot shows. One-line
+  fix: set the table once after the state is built (or in the constructor). (Chunk 36.)
 - Packaging remainder: produce the `.deb` on a Linux machine, decide whether a Windows installer
   is wanted, and a macOS bundle only with a Mac, a signing identity and notarisation. The
   `package.yml` workflow has never run; push a `v*` tag to prove it. (Chunk 36.)
