@@ -935,6 +935,13 @@ the View menu holds only the windows and the arrangement, which is the rule from
 Small fixes in this chunk: the statistics column widths, the map header word and the two map
 sentences, the mailbox reader sentence, and the console history's empty sentence.
 
+README was read again against the app. Six menu paths still said File for windows that moved
+to View in chunk 44 (map, statistics, topology, user directory), and they are corrected; the
+map paragraph now names the four-character grid square in the header, and the log paragraph
+names `no time` and the folder button that appears only when the machine has a file manager.
+`docs/commands.md` and `QSPACKET_SPEC.md` needed no change: no node command was added, and the
+spec's roadmap already points at README as the current description.
+
 ### Chunk 46: a real file and a real peer
 
 **Why.** The FORWARD line gained parts, the forwarding loop and the mailbox housekeeping were
