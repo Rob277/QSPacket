@@ -681,6 +681,7 @@ public sealed partial class ConfigParser
         if (port.TxTail.HasValue) sb.Append($"TXTAIL={port.TxTail.Value}").Append(nl);
         if (port.FullDuplex.HasValue) sb.Append($"FULLDUP={Bool(port.FullDuplex.Value)}").Append(nl);
         if (port.Fx25Tx > 0) sb.Append($"FX25TX={port.Fx25Tx}").Append(nl);
+        if (port.Il2pTx > 0) sb.Append($"IL2PTX={port.Il2pTx}").Append(nl);
         if (port.AudioDevice.Length > 0) sb.Append($"AUDIODEVICE={port.AudioDevice}").Append(nl);
         if (port.ModemSpeed != 1200) sb.Append($"MODEMSPEED={port.ModemSpeed}").Append(nl);
         if (port.PttMethod.Length > 0) sb.Append($"PTTMETHOD={port.PttMethod}").Append(nl);
@@ -1036,7 +1037,7 @@ public sealed partial class ConfigParser
     private static readonly string[] OptionalPortDirectives =
     [
         "TCPPORT", "SPEED", "QUALITY", "MAXFRAME", "TXDELAY", "SLOTTIME", "PERSIST",
-        "TXTAIL", "FULLDUP", "FX25TX", "AUDIODEVICE", "MODEMSPEED", "PTTMETHOD",
+        "TXTAIL", "FULLDUP", "FX25TX", "IL2PTX", "AUDIODEVICE", "MODEMSPEED", "PTTMETHOD",
         "PTTGPIO", "PTTPORT", "BAND", "ALLOWRESTRICTEDCLASSES", "ALLOWCALLS",
         "DENYCALLS", "BEACON", "BEACONTEXT", "BEACONINTERVAL", "BEACONRADIO",
     ];
@@ -1104,6 +1105,7 @@ public sealed partial class ConfigParser
         "TXTAIL" => p.TxTail?.ToString(CultureInfo.InvariantCulture),
         "FULLDUP" => p.FullDuplex.HasValue ? Bool(p.FullDuplex.Value) : null,
         "FX25TX" => p.Fx25Tx > 0 ? p.Fx25Tx.ToString(CultureInfo.InvariantCulture) : null,
+        "IL2PTX" => p.Il2pTx > 0 ? p.Il2pTx.ToString(CultureInfo.InvariantCulture) : null,
         "AUDIODEVICE" => p.AudioDevice.Length > 0 ? p.AudioDevice : null,
         "MODEMSPEED" => p.ModemSpeed != 1200 ? p.ModemSpeed.ToString(CultureInfo.InvariantCulture) : null,
         "PTTMETHOD" => p.PttMethod.Length > 0 ? p.PttMethod : null,
@@ -1596,6 +1598,38 @@ public sealed partial class ConfigParser
                 DiagnosticSeverity.Error,
                 $"Port {port.PortNum} ({port.Id}) has FX25TX={port.Fx25Tx}, but Dire Wolf " +
                 "accepts only 0 (off), 1 (size-based), 16, 32 or 64 (parity bytes).",
+                0, null));
+        }
+
+        foreach (var port in config.Ports.Where(p => p.Il2pTx is not (0 or 1 or 2)))
+        {
+            port.Diagnostics.Add(new ConfigDiagnostic(
+                DiagnosticSeverity.Error,
+                $"Port {port.PortNum} ({port.Id}) has IL2PTX={port.Il2pTx}, but this program " +
+                "accepts only 0 (off), 1 (recommended FEC) or 2 (weaker, older FEC).",
+                0, null));
+        }
+
+        // Dire Wolf sends IL2P in preference to FX.25, so a port with both set
+        // transmits IL2P and the FX.25 setting does nothing. Say so instead of
+        // leaving a sysop to wonder why one of the two is ignored.
+        foreach (var port in config.Ports.Where(p => p.Il2pTx > 0 && p.Fx25Tx > 0))
+        {
+            port.Diagnostics.Add(new ConfigDiagnostic(
+                DiagnosticSeverity.Warning,
+                $"Port {port.PortNum} ({port.Id}) sets both IL2PTX and FX25TX. IL2P is sent and " +
+                "FX.25 is ignored; turn one of them off.",
+                0, null));
+        }
+
+        // A 300 baud port is the HF weak-signal modem. It is legal on VHF too,
+        // but pointless there, and usually a mistyped 1200.
+        foreach (var port in config.Ports.Where(p => p.ModemSpeed is not (300 or 1200 or 9600)))
+        {
+            port.Diagnostics.Add(new ConfigDiagnostic(
+                DiagnosticSeverity.Error,
+                $"Port {port.PortNum} ({port.Id}) has MODEMSPEED={port.ModemSpeed}, but only " +
+                "300 (HF packet), 1200 (AFSK) or 9600 (FSK/G3RUH) are supported.",
                 0, null));
         }
 

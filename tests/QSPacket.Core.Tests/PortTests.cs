@@ -662,8 +662,63 @@ public class DireWolfConfigTests
         Assert.DoesNotContain("FX25TX", text);
     }
 
-    private static string ManagedA(int fx25Tx = 0) =>
-        DireWolfProcess.GenerateConfig("1.2.3.4", 9600, 8002, "RTS", 0, "COM4", fx25Tx);
+    /// <summary>
+    /// 300 baud is the HF packet modem. Dire Wolf needs the tones and the long
+    /// bit recovery spelled out, or it uses the VHF defaults and copies an HF
+    /// signal badly.
+    /// </summary>
+    [Fact]
+    public void GenerateConfig_At300Baud_WritesTheHfPacketModem()
+    {
+        string text = DireWolfProcess.GenerateConfig("0.0.0.0", 300, 8001);
+
+        Assert.Contains("MODEM 300 1600:1800 7@30 /4 D", text);
+    }
+
+    [Theory]
+    [InlineData(1, "IL2PTX 1")]
+    [InlineData(2, "IL2PTX 0")]
+    public void GenerateConfig_WritesIl2pInDireWolfsForm(int il2pTx, string expected)
+    {
+        string text = DireWolfProcess.GenerateConfig("0.0.0.0", 1200, 8001, il2pTx: il2pTx);
+
+        Assert.Contains(expected, text);
+    }
+
+    [Fact]
+    public void GenerateConfig_OmitsIl2pWhenOff()
+    {
+        Assert.DoesNotContain("IL2PTX", DireWolfProcess.GenerateConfig("0.0.0.0", 1200, 8001));
+    }
+
+    /// <summary>Dire Wolf sends IL2P before FX.25, so the file reads in that order.</summary>
+    [Fact]
+    public void GenerateConfig_WritesIl2pAfterFx25()
+    {
+        string text = DireWolfProcess.GenerateConfig(
+            "0.0.0.0", 1200, 8001, fx25Tx: 16, il2pTx: 1);
+
+        Assert.True(text.IndexOf("FX25TX 16", StringComparison.Ordinal) <
+                    text.IndexOf("IL2PTX 1", StringComparison.Ordinal));
+    }
+
+    /// <summary>Turning IL2P back off must remove the line on the next write.</summary>
+    [Fact]
+    public void MergeConfig_RemovesIl2pWhenItIsTurnedOff()
+    {
+        // A managed block whose IL2PTX line has the "off" form differs from one
+        // without the line; replacing the block wholesale is what matters.
+        string first = ManagedA(il2pTx: 1);
+        string second = ManagedA();
+
+        string merged = DireWolfProcess.MergeConfig(first, second);
+
+        Assert.DoesNotContain("IL2PTX", merged);
+        Assert.Equal(1, CountOccurrences(merged, DireWolfProcess.ManagedBlockStart));
+    }
+
+    private static string ManagedA(int fx25Tx = 0, int il2pTx = 0) =>
+        DireWolfProcess.GenerateConfig("1.2.3.4", 9600, 8002, "RTS", 0, "COM4", fx25Tx, il2pTx);
 
     private static int CountOccurrences(string text, string value)
     {

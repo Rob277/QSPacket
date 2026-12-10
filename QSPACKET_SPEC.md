@@ -113,6 +113,14 @@ order inverts:
   Dire Wolf with `FX25TX` (0 off, 1 size-based, 16/32/64 parity bytes); Dire Wolf
   decodes FX.25 received without any setting. This is Dire Wolf's implementation,
   not ours, and applies only to soundcard ports.
+- **IL2P framing.** Same arrangement: `IL2PTX` on a soundcard port asks Dire Wolf
+  to send IL2P (1 = recommended FEC, 2 = the older, weaker one), and reception
+  is automatic. IL2P is not compatible with plain AX.25, so both ends of the link
+  must use it. QSPacket does not frame IL2P itself, although `M0LTE.Il2p` could:
+  a KISS port's layer 2 belongs to the TNC it talks to.
+- **Weak-signal modems.** 300 baud HF packet is a per-port modem choice
+  (`MODEMSPEED=300`), written as Dire Wolf's `MODEM 300 1600:1800 7@30 /4 D`. For
+  an HF link with ARQ, ARDOP is the modem QSPacket runs itself, at 200-2000 Hz.
 - **ROSE/X.25.** No library. Rarely deployed; low priority.
 - **Internet gateway (TCP/IP over AX.25).** Not implemented, and there is no
   switch for it: `INTERNETGATEWAY` was removed rather than left inert. A

@@ -1302,6 +1302,38 @@ binary is published.
 - The Windows installer is a decision, not work in hand: the zip is the only Windows artifact
   the workflow makes. Say yes or no before anything is built.
 
+### Chunk 48: weak-signal modems (10 Dec, done)
+
+The ask was to put in weak-signal modems. Two parts of that were already in place and
+were checked before adding anything: FX.25 transmit (`FX25TX`, Dire Wolf does the framing) and
+ARDOP with 200-2000 Hz ARQ, both external and embedded. Two gaps remained on a soundcard port,
+and both are closed:
+
+1. **300 baud HF packet.** `MODEMSPEED` used only 1200 or 9600, so a port could not run the
+   packet modem an HF link needs. `MODEMSPEED=300` now writes Dire Wolf's HF line
+   `MODEM 300 1600:1800 7@30 /4 D` (narrow tones, long bit recovery). Any other speed is a
+   config error at load, because a typo there starts a modem nobody meant.
+2. **IL2P transmit.** New per-port `IL2PTX`: 0 off, 1 the recommended FEC, 2 the older weaker
+   one, written as `IL2PTX 1` or `IL2PTX 0` in the managed Dire Wolf block and placed after
+   `FX25TX` because Dire Wolf sends IL2P in preference. A port that sets both gets a warning
+   saying FX.25 is ignored. IL2P is read only by stations that also use it, so the editor says
+   that next to the choice.
+
+The port editor's modem box became a named list (1200 AFSK VHF/UHF, 9600 G3RUH, 300 HF packet)
+and gained an IL2P box, in both the setup wizard and Setup -> Ports. The word-to-number mapping
+lives in `PortEditRow.ModemSpeedText` and `Il2pText` and is covered by tests, so a combo box
+cannot drift from the config.
+
+Checked: build 0 errors; 1458 Core and 477 App tests pass (15 new: the generated block, the
+300 baud line, the IL2P forms and order, the both-set warning, the speed validation, the editor
+mapping). The generated block was also given to the bundled Dire Wolf 1.8.1, which answered
+`Channel 0: 300 baud, AFSK 1600 & 1800 Hz, D, 44100 sample rate / 4, Tx IL2P.` That proves the
+modem line and `IL2PTX` are accepted, and that IL2P wins over the `FX25TX 16` line in the same
+file. Not checked: no contact over a radio; IL2P inverted polarity (Dire Wolf's `-i`, a command
+line flag) is not offered; FT8/WSPR are deliberately absent because they carry no link and
+cannot move mail; and QSPacket still does not frame IL2P itself, because a KISS port's layer 2
+belongs to the TNC it talks to.
+
 ### Then: chunk 34, on-air validation
 
 Do it when a radio, a serial PTT line, a second station and a CMS login exist. It uses the

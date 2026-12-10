@@ -178,6 +178,7 @@ public sealed class StartPreset
         AudioDevice = port.AudioDevice,
         ModemSpeed = port.ModemSpeed,
         Fx25Tx = port.Fx25Tx,
+        Il2pTx = port.Il2pTx,
         PttMethod = port.PttMethod,
         PttGpioPin = port.PttGpioPin,
         PttPort = port.PttPort,

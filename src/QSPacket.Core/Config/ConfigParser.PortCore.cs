@@ -42,6 +42,7 @@ public sealed partial class ConfigParser
             ["TXTAIL"] = (p, v, line) => SetInt(v, line, n => p.TxTail = n, p, "TXTAIL"),
             ["FULLDUP"] = (p, v, _) => p.FullDuplex = ParseBool(v),
             ["FX25TX"] = (p, v, line) => SetInt(v, line, n => p.Fx25Tx = n, p, "FX25TX"),
+            ["IL2PTX"] = (p, v, line) => SetInt(v, line, n => p.Il2pTx = n, p, "IL2PTX"),
             // Soundcard port settings. Without these the editor's choices never
             // survived a save, so the generated Dire Wolf file could never carry
             // the device, PTT or FX.25 the sysop had set.

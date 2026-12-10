@@ -177,6 +177,92 @@ public class ConfigParserTests
     }
 
     /// <summary>
+    /// IL2P is the weak-signal layer 2. The value is kept as QSPacket's own
+    /// three-way choice (off, recommended FEC, older FEC) and written back.
+    /// </summary>
+    [Fact]
+    public void Il2pTransmitSetting_RoundTrips()
+    {
+        var config = _parser.Parse("""
+            NODECALL=GB7TST-7
+            PORT
+            PORTNUM=1
+            TYPE=SOUNDCARD
+            BAND=Hf
+            IL2PTX=1
+            ENDPORT
+            """);
+
+        Assert.Equal(1, Assert.Single(config.Ports).Il2pTx);
+        Assert.Contains("IL2PTX=1", _parser.Serialize(config));
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(-1)]
+    public void Il2pTransmit_RejectsAValueItDoesNotKnow(int value)
+    {
+        var config = _parser.Parse($"""
+            NODECALL=GB7TST-7
+            PORT
+            PORTNUM=1
+            TYPE=SOUNDCARD
+            BAND=Hf
+            IL2PTX={value}
+            ENDPORT
+            """);
+
+        Assert.Contains(Assert.Single(config.Ports).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error && d.Message.Contains("IL2PTX"));
+    }
+
+    /// <summary>
+    /// Dire Wolf sends IL2P and ignores FX.25 on the same channel, so a port with
+    /// both set is told so rather than silently doing one of them.
+    /// </summary>
+    [Fact]
+    public void Il2pWithFx25_WarnsThatOneIsIgnored()
+    {
+        var config = _parser.Parse("""
+            NODECALL=GB7TST-7
+            PORT
+            PORTNUM=1
+            TYPE=SOUNDCARD
+            BAND=Hf
+            FX25TX=16
+            IL2PTX=1
+            ENDPORT
+            """);
+
+        Assert.Contains(Assert.Single(config.Ports).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Warning && d.Message.Contains("FX.25"));
+    }
+
+    /// <summary>The HF packet modem is 300 baud; anything else is a typo.</summary>
+    [Theory]
+    [InlineData(300, true)]
+    [InlineData(1200, true)]
+    [InlineData(9600, true)]
+    [InlineData(2400, false)]
+    [InlineData(75, false)]
+    public void ModemSpeed_AcceptsOnlyTheThreeModems(int speed, bool accepted)
+    {
+        var config = _parser.Parse($"""
+            NODECALL=GB7TST-7
+            PORT
+            PORTNUM=1
+            TYPE=SOUNDCARD
+            BAND=Hf
+            MODEMSPEED={speed}
+            ENDPORT
+            """);
+
+        bool hasError = Assert.Single(config.Ports).Diagnostics
+            .Any(d => d.Severity == DiagnosticSeverity.Error && d.Message.Contains("MODEMSPEED"));
+        Assert.Equal(!accepted, hasError);
+    }
+
+    /// <summary>
     /// Soundcard settings must survive a save. They used to be collected by the
     /// editor and then never written, so a restart silently lost the device,
     /// modem speed, PTT and FX.25 choice.

@@ -87,7 +87,7 @@ public sealed class PortManager : IAsyncDisposable
 
             return new DireWolfProcess(binaryPath, configFile, kissPort, parameters,
                 config.AudioDevice, config.ModemSpeed,
-                config.PttMethod, config.PttGpioPin, config.PttPort, config.Fx25Tx);
+                config.PttMethod, config.PttGpioPin, config.PttPort, config.Fx25Tx, config.Il2pTx);
         }
 
         if (string.Equals(config.Type, "INTERNAL", StringComparison.OrdinalIgnoreCase))

@@ -112,7 +112,11 @@ public sealed class PortConfig
     /// </summary>
     public string AudioDevice { get; set; } = "";
 
-    /// <summary>Dire Wolf modem speed: 1200 (AFSK) or 9600 (FSK/G3RUH).</summary>
+    /// <summary>
+    /// Dire Wolf modem: 1200 (AFSK, VHF/UHF), 9600 (FSK/G3RUH) or 300 (HF
+    /// packet). 300 is the weak-signal packet modem: narrow shift, long bit
+    /// recovery, which is what an HF link can carry at poor signal-to-noise.
+    /// </summary>
     public int ModemSpeed { get; set; } = 1200;
 
     /// <summary>
@@ -125,6 +129,19 @@ public sealed class PortConfig
     /// </para>
     /// </summary>
     public int Fx25Tx { get; set; }
+
+    /// <summary>
+    /// IL2P (Improved Layer 2 Protocol) transmission on a soundcard port:
+    /// 0 is off, 1 is Dire Wolf's recommended FEC, 2 is the weaker legacy FEC.
+    /// <para>
+    /// IL2P exists for weak signals: it adds Reed-Solomon FEC with less overhead
+    /// than FX.25. It is <em>not</em> compatible with plain AX.25, so a station
+    /// that does not speak IL2P hears nothing from a port that transmits it.
+    /// Like <see cref="Fx25Tx"/> this is Dire Wolf's implementation and applies
+    /// only to TYPE=SOUNDCARD ports. Reception is automatic there.
+    /// </para>
+    /// </summary>
+    public int Il2pTx { get; set; }
 
     /// <summary>PTT method for Dire Wolf: empty/"none", "CM108", "GPIO", "RTS", "DTR".</summary>
     public string PttMethod { get; set; } = "";

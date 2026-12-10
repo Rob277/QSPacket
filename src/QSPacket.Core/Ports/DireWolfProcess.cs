@@ -47,7 +47,7 @@ public sealed class DireWolfProcess : IPortTransport
     /// </summary>
     private static readonly HashSet<string> ManagedDirectives = new(StringComparer.OrdinalIgnoreCase)
     {
-        "ADEVICE", "CHANNEL", "MODEM", "MYCALL", "KISSPORT", "PTT", "FX25TX",
+        "ADEVICE", "CHANNEL", "MODEM", "MYCALL", "KISSPORT", "PTT", "FX25TX", "IL2PTX",
     };
 
     /// <summary>
@@ -60,11 +60,16 @@ public sealed class DireWolfProcess : IPortTransport
     /// </summary>
     public static string GenerateConfig(
         string audioDevice, int modemSpeed, int kissPort,
-        string pttMethod = "", int pttGpioPin = 0, string pttPort = "", int fx25Tx = 0)
+        string pttMethod = "", int pttGpioPin = 0, string pttPort = "", int fx25Tx = 0,
+        int il2pTx = 0)
     {
+        // 300 baud is the HF packet modem: narrow mark/space tones and the long
+        // bit-recovery settings Dire Wolf documents for HF. The bare `MODEM 300`
+        // would use VHF tones and demodulate an HF signal badly.
         string modem = modemSpeed switch
         {
             9600 => "9600",
+            300 => "300 1600:1800 7@30 /4 D",
             _ => "1200",
         };
 
@@ -86,7 +91,7 @@ public sealed class DireWolfProcess : IPortTransport
 
         var sb = new System.Text.StringBuilder();
         sb.Append(ManagedBlockStart).Append('\n');
-        sb.Append("# Audio device, modem, KISS port, PTT and FX.25 for this QSPacket port.\n");
+        sb.Append("# Audio device, modem, KISS port, PTT, FX.25 and IL2P for this QSPacket port.\n");
         sb.Append($"ADEVICE {device}\n");
         sb.Append("CHANNEL 0\n");
         sb.Append($"MODEM {modem}\n");
@@ -95,8 +100,14 @@ public sealed class DireWolfProcess : IPortTransport
         sb.Append(pttLine);
 
         // 0 is Dire Wolf's default, so it is left out rather than written.
+        // IL2P goes after FX.25 because Dire Wolf sends IL2P in preference when
+        // both are set, and the file then reads in the order they take effect.
         if (fx25Tx > 0)
             sb.Append($"FX25TX {fx25Tx}\n");
+
+        // 1 is the recommended FEC; 2 selects the weaker, older one.
+        if (il2pTx > 0)
+            sb.Append(il2pTx == 2 ? "IL2PTX 0\n" : "IL2PTX 1\n");
 
         sb.Append(ManagedBlockEnd).Append('\n');
         return sb.ToString();
@@ -225,13 +236,15 @@ public sealed class DireWolfProcess : IPortTransport
         string pttMethod = "",
         int pttGpioPin = 0,
         string pttPort = "",
-        int fx25Tx = 0)
+        int fx25Tx = 0,
+        int il2pTx = 0)
     {
         _binaryPath = binaryPath ?? throw new ArgumentNullException(nameof(binaryPath));
         _configFile = configFile ?? throw new ArgumentNullException(nameof(configFile));
         _kissPort = kissPort > 0 ? kissPort : DefaultKissPort;
         _params = parameters ?? new ModemParameters();
-        _configText = GenerateConfig(audioDevice, modemSpeed, _kissPort, pttMethod, pttGpioPin, pttPort, fx25Tx);
+        _configText = GenerateConfig(
+            audioDevice, modemSpeed, _kissPort, pttMethod, pttGpioPin, pttPort, fx25Tx, il2pTx);
     }
 
     public string Description => $"Dire Wolf (KISS TCP :{_kissPort})";

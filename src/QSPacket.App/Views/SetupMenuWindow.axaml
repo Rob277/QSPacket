@@ -333,7 +333,9 @@
 
                                     <TextBlock Text="Modem speed" FontSize="12" Margin="0,6,0,0"
                                                ToolTip.Tip="1200 is AFSK, 9600 is FSK. Match the radio and the other end." />
-                                    <NumericUpDown Value="{Binding ModemSpeed}" Minimum="1200" Maximum="9600" Increment="4200" />
+                                    <ComboBox ItemsSource="{x:Static vm:PortEditRow.ModemSpeedOptions}"
+                                              SelectedItem="{Binding ModemSpeedText}"
+                                              HorizontalAlignment="Stretch" />
 
                                     <TextBlock Text="PTT method" FontSize="12" Margin="0,6,0,0"
                                                ToolTip.Tip="How Dire Wolf keys the transmitter. CM108 and GPIO are hardware lines; VOX keys on audio; RTS and DTR use a serial handshake line." />
@@ -359,6 +361,12 @@
                                                ToolTip.Tip="0 is off, 1 picks the parity count from the frame size, 16/32/64 set it. FX.25 reception is automatic." />
                                     <ComboBox ItemsSource="{x:Static vm:PortEditRow.Fx25Options}"
                                               SelectedItem="{Binding Fx25Tx}"
+                                              HorizontalAlignment="Stretch" />
+
+                                    <TextBlock Text="IL2P transmit" FontSize="12" Margin="0,6,0,0"
+                                               ToolTip.Tip="Improved Layer 2 Protocol adds stronger error correction for weak signals, with less overhead than FX.25. It is not compatible with plain AX.25: only stations that use IL2P can read it." />
+                                    <ComboBox ItemsSource="{x:Static vm:PortEditRow.Il2pOptions}"
+                                              SelectedItem="{Binding Il2pText}"
                                               HorizontalAlignment="Stretch" />
                                 </StackPanel>
 

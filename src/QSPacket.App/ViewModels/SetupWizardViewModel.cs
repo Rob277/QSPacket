@@ -331,8 +331,13 @@ public sealed partial class PortEditRow : ObservableObject
     /// <summary>Dire Wolf audio device for soundcard ports.</summary>
     [ObservableProperty] private string _audioDevice = "";
 
-    /// <summary>Modem type for Dire Wolf: 1200 = AFSK1200, 9600 = FSK9600.</summary>
-    [ObservableProperty] private int _modemSpeed = 1200;
+    /// <summary>
+    /// Modem type for Dire Wolf: 1200 = AFSK1200, 9600 = FSK9600, 300 = the HF
+    /// packet modem, which is the weak-signal choice.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ModemSpeedText))]
+    private int _modemSpeed = 1200;
 
     /// <summary>PTT method for Dire Wolf: empty/"none", "CM108", "GPIO", "RTS", "DTR".</summary>
     [ObservableProperty]
@@ -348,6 +353,55 @@ public sealed partial class PortEditRow : ObservableObject
 
     /// <summary>Dire Wolf FX.25 transmit setting for a soundcard port: 0 is off.</summary>
     [ObservableProperty] private int _fx25Tx;
+
+    /// <summary>
+    /// Dire Wolf IL2P transmit setting for a soundcard port: 0 off, 1 the
+    /// recommended FEC, 2 the weaker older one. IL2P suits weak signals but is
+    /// not readable by plain AX.25 stations.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Il2pText))]
+    private int _il2pTx;
+
+    /// <summary>The modem choices as a sysop reads them.</summary>
+    public static IReadOnlyList<string> ModemSpeedOptions { get; } =
+    [
+        "1200 - AFSK, VHF and UHF",
+        "9600 - FSK (G3RUH)",
+        "300 - HF packet, weak signal",
+    ];
+
+    /// <summary>The IL2P choices, in the order the combo box shows them.</summary>
+    public static IReadOnlyList<string> Il2pOptions { get; } =
+    [
+        "Off",
+        "On - recommended FEC",
+        "On - weaker, older FEC",
+    ];
+
+    public string ModemSpeedText
+    {
+        get => ModemSpeed switch
+        {
+            9600 => ModemSpeedOptions[1],
+            300 => ModemSpeedOptions[2],
+            _ => ModemSpeedOptions[0],
+        };
+        set => ModemSpeed = value.StartsWith("9600", StringComparison.Ordinal) ? 9600
+            : value.StartsWith("300", StringComparison.Ordinal) ? 300
+            : 1200;
+    }
+
+    public string Il2pText
+    {
+        get => Il2pTx switch
+        {
+            1 => Il2pOptions[1],
+            2 => Il2pOptions[2],
+            _ => Il2pOptions[0],
+        };
+        set => Il2pTx = value == Il2pOptions[1] ? 1 : value == Il2pOptions[2] ? 2 : 0;
+    }
 
     /// <summary>Serial port device for RTS/DTR PTT.</summary>
     [ObservableProperty] private string _pttPort = "";
@@ -466,6 +520,7 @@ public sealed partial class PortEditRow : ObservableObject
             PttGpioPin = config.PttGpioPin,
             PttPort = config.PttPort ?? "",
             Fx25Tx = config.Fx25Tx,
+            Il2pTx = config.Il2pTx,
         };
     }
 
@@ -518,6 +573,7 @@ public sealed partial class PortEditRow : ObservableObject
                 config.PttGpioPin = PttGpioPin;
                 config.PttPort = PttPort;
                 config.Fx25Tx = Fx25Tx;
+                config.Il2pTx = Il2pTx;
                 config.TcpPort = DireWolfProcess.DefaultKissPort;
                 break;
 

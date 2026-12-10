@@ -228,6 +228,7 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         new("PTT serial port", "PTTPORT", "Ports"),
         new("GPIO pin", "PTTGPIO", "Ports"),
         new("FX.25 transmit", "FX25TX", "Ports"),
+        new("IL2P transmit", "IL2PTX", "Ports"),
         new("Band", "BAND", "Ports"),
         new("Allow restricted licence classes", "ALLOWRESTRICTEDCLASSES", "Ports"),
         new("Always allow", "ALLOWCALLS", "Ports"),
