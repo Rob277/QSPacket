@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using QSPacket.Core.Tables;
 
@@ -135,6 +136,16 @@ public sealed partial class TableViewModel<T> : ObservableObject, IRowTable
     /// </summary>
     public void SetSource(IEnumerable<T> rows)
     {
+        // The node tables are refreshed from the node's own threads — a port
+        // going down, a session closing. The rows are bound to a grid, so they
+        // are replaced on the window's thread; doing it from another thread
+        // threw and took the whole process with it.
+        if (QSPacket.App.Services.UiDispatch.WindowExists && !Dispatcher.UIThread.CheckAccess())
+        {
+            QSPacket.App.Services.UiDispatch.Run(() => SetSource(rows));
+            return;
+        }
+
         string? selectedKey = Selected is null ? null : _keyOf(Selected);
 
         _source.Clear();

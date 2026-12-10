@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using QSPacket.App.Audio;
@@ -2045,11 +2046,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
     public void AppendLine(ConsoleLineKind kind, string text)
     {
-        Console.Append(kind, text);
+        // The node reports from its own threads — a telnet caller arriving, a
+        // port faulting — and the console is bound to the window. Filling it
+        // from another thread throws, and the throw lands in the node's session
+        // code, which is how a telnet caller used to be dropped at the callsign
+        // prompt with nothing on screen and nothing in the log.
+        Services.UiDispatch.Run(() => Console.Append(kind, text));
 
         // The screen is not a record: it is capped and it dies with the window.
         // The same line goes to the log beside the configuration, so a sysop
-        // can send the lines from before a fault.
+        // can send the lines from before a fault. The log takes its own lock, so
+        // it is written here rather than on the window's thread: a fault line
+        // must not wait behind a busy screen.
         WriteToLog(kind, text);
     }
 

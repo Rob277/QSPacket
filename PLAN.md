@@ -9,7 +9,7 @@ finished is left out, and listed at the end for reference.
 - **Last updated:** 10 December 2026.
 - **Repository:** `Rob277/QSPacket`, branch `main`.
 - **Tests:** 1428 Core, 468 App, all passing (chunk 46).
-- **Next chunk:** 46, step 2: fix the telnet console closing after the callsign, then run one forward and one housekeeping preview between the two local nodes.
+- **Next chunk:** 46, step 2: make the two BBS ends agree on the forward handshake, then run one forward and one housekeeping preview between the two local nodes.
 - **Skipped for now:** chunk 34 needs a radio, a second station and a real CMS login. Chunks 35 and 36 were taken instead.
 - **State:** M1-M8 and chunks 35-45 done. The second pass, chunks 37-47, is new work found by looking at the finished app; do it before chunk 34.
 
@@ -991,13 +991,33 @@ node, so `IPADDR` now accepts the peer's port (`IPADDR=127.0.0.1:24111` with `UD
 before this both ends of a local pair collided on one port. Both instances came up with both
 ports open, and the telnet console listened on each.
 
-**Blocked by a fault found on the way.** Logging in to the telnet console closes the connection
-right after the callsign is sent, with no node prompt, no echo and no log line. The same happens
-with any callsign, and with one instance running alone, so it is not the pair. The telnet
-server's own messages never reach `qspacket.log` either, so the first thing to fix is that the
-session failure is invisible: a `catch (Exception)` that names the fault has been added, and the
-next look must read it from the node's event log or console pane rather than the file. Until the
-console can be driven, a forward and a housekeeping preview have not been run.
+**Fixed on the way, all found by the two-node run.**
+
+1. **The window was updated from the node's threads.** A telnet caller's "logged in" line, and a
+   port or session change, reached `Console.Append` and the table grids on the caller's thread.
+   The window threw, the throw landed in the node's own code, and the caller was dropped at the
+   callsign prompt with nothing on screen and nothing in the log. When a start failed, the same
+   throw took the whole process down (stack trace in the app's output: `TableViewModel.Apply`
+   during `NodeHost.StopAppsAsync`). Both now go through `UiDispatch.Run`, which posts to the
+   window when there is one and runs where it stands in a test. Telnet login now works: prompt,
+   echo, commands and log lines.
+2. **A failed telnet session said nothing.** `TelnetServer` now names an unexpected fault in the
+   session rather than closing the socket in silence.
+
+**A real forward session ran and showed a real fault.** A stored a message for W4RSW-9, and
+`FWD W4RSW-2` connected A to B over AXUDP: B logged `W4RSW-7 connected on port 1 to the BBS
+(W4RSW-2)`, and A logged the same session. Nothing was exchanged: the message stayed
+unforwarded on A, B never created a mail store, and neither log gained a line after the connect.
+So the far end answered as a user BBS (its banner) while A waited for the FBB forward exchange,
+and the session sat idle. This is the next piece of work: make the two ends agree on the forward
+handshake, or make the outbound side time out and say so in the log (it currently says nothing,
+because the result is sent to the console station that has already gone).
+
+**A tunnel is licence-gated as if it were HF.** With `BAND` unset the AXUDP port was treated as
+HF and the peer refused: `No licence record found for W4RSW ... an unverified callsign cannot be
+granted access`. `BAND=VhfUhf` then demanded Technician class and refused again. Only
+`ALLOWCALLS` let the link up. A sysop linking two nodes over the internet has no airtime to
+license, so this is worth a decision in a later chunk.
 
 Step 2 needs a peer and is still open: no real file here holds a `FORWARD` line (BPQMail keeps
 its peers in its own folder, not in `bpq32.cfg`), so a real `FORWARD` with extra trailing parts

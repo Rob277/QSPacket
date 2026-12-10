@@ -41,6 +41,10 @@ public partial class App : Application
             var viewModel = new MainWindowViewModel();
             var window = new MainWindow { DataContext = viewModel };
 
+            // From here on the node's own threads can reach the window, so their
+            // updates are posted to it rather than run where they stand.
+            UiDispatch.WindowExists = true;
+
             viewModel.WindowRequested += (_, which) => window.ShowRequestedWindow(which);
 
             desktop.MainWindow = window;
