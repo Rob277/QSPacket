@@ -862,35 +862,58 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
 
     // ------------------------------------------------------------------ help
 
+    // The command list is a public list, not string literals inside SendHelp,
+    // so the generated reference in docs/commands.md is compared against the
+    // same text a caller sees. A test fails when the two drift.
+
+    /// <summary>The lines HELP prints before the application aliases.</summary>
+    public static IReadOnlyList<string> HelpBeforeApps { get; } =
+    [
+        "Commands:",
+        "  I            node information",
+        "  N            list NET/ROM nodes",
+        "  R            list routes",
+        "  P            list ports",
+        "  MH [port]    stations recently heard",
+        "  L            connected links",
+        "  U            stations using the node",
+        "  S            node status",
+        "  C <call>     connect to another station",
+    ];
+
+    /// <summary>The lines HELP prints after the application aliases.</summary>
+    public static IReadOnlyList<string> HelpAfterApps { get; } =
+    [
+        "  B            connect to the BBS, if one is configured",
+        "  CHAT         join the chat room, if one is configured",
+        "  FWD <call>   forward pending mail to a BBS peer",
+        "  FWDADD/DROP/LIST/FWDALL   forwarding peers",
+        "  HFCALL <call>   Winlink exchange over ARDOP (HF)",
+        "  CMSTEST         Test the Winlink CMS login without sending mail",
+        "  LOOKUP <call> licence class and location",
+        "  LICCHECK <call> <port>   whether a callsign may use a port",
+        "  PASSWORD     identify as sysop",
+        "  ASK <text>   plain-English assistant",
+        "  CONFIRM      confirm the assistant's action",
+        "  BYE          disconnect",
+    ];
+
     private void SendHelp(StationContext context)
     {
-        Send(context, "Commands:");
-        Send(context, "  I            node information");
-        Send(context, "  N            list NET/ROM nodes");
-        Send(context, "  R            list routes");
-        Send(context, "  P            list ports");
-        Send(context, "  MH [port]    stations recently heard");
-        Send(context, "  L            connected links");
-        Send(context, "  U            stations using the node");
-        Send(context, "  S            node status");
-        Send(context, "  C <call>     connect to another station");
+        foreach (var line in HelpBeforeApps)
+        {
+            Send(context, line);
+        }
 
         var apps = _config().Applications;
         if (apps.Count > 0)
             Send(context, "Apps: " + string.Join(", ", apps.OrderBy(a => a.ApplNum).Select(a => a.Alias)));
 
-        Send(context, "  B            connect to the BBS, if one is configured");
-        Send(context, "  CHAT         join the chat room, if one is configured");
-        Send(context, "  FWD <call>   forward pending mail to a BBS peer");
-        Send(context, "  FWDADD/DROP/LIST/FWDALL   forwarding peers");
-        Send(context, "  HFCALL <call>   Winlink exchange over ARDOP (HF)");
-        Send(context, "  CMSTEST         Test the Winlink CMS login without sending mail");
-        Send(context, "  LOOKUP <call> licence class and location");
-        Send(context, "  LICCHECK <call> <port>   whether a callsign may use a port");
-        Send(context, "  PASSWORD     identify as sysop");
-        Send(context, "  ASK <text>   plain-English assistant");
-        Send(context, "  CONFIRM      confirm the assistant's action");
-        Send(context, "  BYE          disconnect");
+        foreach (var line in HelpAfterApps)
+        {
+            Send(context, line);
+        }
+
         SendPrompt(context);
     }
 
