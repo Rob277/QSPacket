@@ -88,6 +88,10 @@ jobs:
           rm -f "$root/usr/share/qspacket/"*.pdb
           cp packaging/debian/usr/share/applications/qspacket.desktop \
              "$root/usr/share/applications/"
+          # The entry names Icon=qspacket, so the file has to be in the package.
+          mkdir -p "$root/usr/share/icons/hicolor/256x256/apps"
+          cp packaging/debian/usr/share/icons/hicolor/256x256/apps/qspacket.png \
+             "$root/usr/share/icons/hicolor/256x256/apps/"
           # printf, not a heredoc: a heredoc inside an indented YAML block keeps
           # the indentation in the file it writes.
           {
@@ -98,7 +102,7 @@ jobs:
           fakeroot dpkg-deb --build "$root" "out/qspacket_${version}_${{ matrix.arch }}.deb"
           # Proof the launcher and the binary are inside the package.
           dpkg-deb --contents "out/qspacket_${version}_${{ matrix.arch }}.deb" \
-            | grep -E 'usr/bin/qspacket|usr/share/qspacket/QSPacket$'
+            | grep -E 'usr/bin/qspacket|usr/share/qspacket/QSPacket$|usr/share/icons/hicolor/256x256/apps/qspacket.png$|usr/share/applications/qspacket.desktop$'
           ls -lh "out/"*.deb
 
       - name: Build the Windows zip

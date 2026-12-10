@@ -173,6 +173,11 @@ rm -f "$DEB_DIR/usr/share/qspacket/"*.pdb
 cp "$SCRIPT_DIR/debian/usr/share/applications/qspacket.desktop" \
    "$DEB_DIR/usr/share/applications/"
 
+#    The entry says Icon=qspacket, so an icon by that name must be installed in
+#    the size the theme looks in, or the launcher shows a blank tile.
+cp "$SCRIPT_DIR/debian/usr/share/icons/hicolor/256x256/apps/qspacket.png" \
+   "$DEB_DIR/usr/share/icons/hicolor/256x256/apps/"
+
 cat > "$DEB_DIR/usr/bin/qspacket" <<'LAUNCHER'
 #!/bin/sh
 # Starts the QSPacket node. Kept tiny on purpose: the real binary lives in
