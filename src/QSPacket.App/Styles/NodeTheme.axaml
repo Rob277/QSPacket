@@ -227,6 +227,12 @@
         <Setter Property="CornerRadius" Value="3" />
     </Style>
 
+    <!-- A disabled tab is still a word a sysop has to read: the console's
+         Disconnect says what it will do once a session is open. -->
+    <Style Selector="Button.tab:disabled /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
+
     <Style Selector="Button.tab.selected">
         <Setter Property="Background" Value="{DynamicResource SelectedBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />

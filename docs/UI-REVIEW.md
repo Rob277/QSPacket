@@ -85,7 +85,15 @@ These are plausible but were not checked in the source, so treat them as leads.
 - README: a five-minute quick start and a "coming from BPQ" mapping table would help
   more than any window change.
 
-## 4. Not recommended
+## 4. Decisions
+
+- **The conversation tab strip stays at the bottom of the console pane.** It sits
+directly above the command box, and a tab and that box belong together: the open
+tab decides where the next typed line goes. At the top it would sit under the
+pane's own button bar, between two rows of controls, and it would no longer meet
+the status line it was copied from EasyTerm to sit beside. No code changed.
+
+## 5. Not recommended
 
 - **One window with a sidebar instead of seven windows.** It is a rewrite of the
   main window and every view, and it does not fix a single incorrect value. Do the

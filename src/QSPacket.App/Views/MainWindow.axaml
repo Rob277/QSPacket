@@ -205,7 +205,6 @@
                 <TextBlock Classes="body" Grid.Column="0"
                            Text="{Binding NoteText}"
                            TextWrapping="Wrap"
-                          
                            VerticalAlignment="Center" />
                 <Button Grid.Column="1" Content="Show warnings"
                         Command="{Binding State.ShowConfigWarningsCommand}"
@@ -233,7 +232,6 @@
                 <TextBlock Classes="body" Grid.Column="0"
                            Text="{Binding StatusBar.StatusLine}"
                            Foreground="{DynamicResource MutedBrush}"
-                          
                            VerticalAlignment="Center" />
 
                 <!-- chips: the three facts a sysop checks across the room,
@@ -256,7 +254,6 @@
                                VerticalAlignment="Center" />
                     <TextBlock Classes="body" Text="{Binding StatusMessage}"
                                Foreground="{DynamicResource AccentBrush}"
-                              
                                VerticalAlignment="Center" />
                 </StackPanel>
             </Grid>
@@ -274,7 +271,6 @@
                  message in a session tab, so it has to say which. -->
             <TextBlock Classes="caption" Text="{Binding Console.TypingTarget}"
                        Foreground="{DynamicResource MutedBrush}"
-                      
                        Margin="6,0,0,0"
                        TextTrimming="CharacterEllipsis" />
             <Grid ColumnDefinitions="Auto,*,Auto,Auto">
@@ -303,10 +299,11 @@
                         Margin="8,0,0,0"
                         MinWidth="72" />
 
-                <Button Grid.Column="3" Content="Clear"
+                <Button Grid.Column="3" Content="Clear console"
                         Command="{Binding Console.ClearConsoleCommand}"
                         Margin="6,0,0,0"
-                        MinWidth="72" />
+                        MinWidth="96"
+                        ToolTip.Tip="Remove every line from the console. The log file keeps its copy" />
             </Grid>
             </StackPanel>
         </Border>
@@ -421,7 +418,6 @@
                                                     <TextBlock Classes="body" Grid.Column="1"
                                                                Text="{Binding Id}"
                                                                Foreground="{DynamicResource TextBrush}"
-                                                              
                                                                TextTrimming="CharacterEllipsis" />
                                                     <!-- TX lamp: amber while a frame is actually going out -->
                                                     <StackPanel Grid.Column="2" Orientation="Horizontal"
@@ -454,7 +450,6 @@
                                                 <TextBlock Classes="caption" Text="{Binding StationLine}"
                                                            IsVisible="{Binding HasStations}"
                                                            Foreground="{DynamicResource AccentBrush}"
-                                                          
                                                            FontFamily="Cascadia Mono,Consolas,monospace"
                                                            TextWrapping="Wrap"
                                                            Margin="15,1,0,0" />
@@ -502,7 +497,6 @@
                                                                     <TextBlock Classes="caption" Grid.Column="1"
                                                                                Text="{Binding Value}"
                                                                                Foreground="{DynamicResource TextBrush}"
-                                                                              
                                                                                TextWrapping="Wrap" />
                                                                 </Grid>
                                                             </DataTemplate>
@@ -552,7 +546,6 @@
                                                 <TextBlock Classes="caption" Text="{Binding Callsign}"
                                                            Foreground="{DynamicResource MutedBrush}"
                                                            FontFamily="Cascadia Mono,Consolas,monospace"
-                                                          
                                                            TextTrimming="CharacterEllipsis" />
                                                 <TextBlock Classes="caption" Text="{Binding DetailText}"
                                                            Foreground="{DynamicResource AccentBrush}"
@@ -617,37 +610,44 @@
                             BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="0,0,0,1"
                             Padding="8,4">
-                        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto">
+                        <!-- Session actions first, then a line, then the actions
+                             that only change what this tab shows. -->
+                        <Grid ColumnDefinitions="*,Auto,Auto,Auto">
                             <TextBlock Classes="body" Text="Console"
                                        VerticalAlignment="Center"
                                        Foreground="{DynamicResource MutedBrush}"
-                                      
                                        FontWeight="SemiBold" />
-                            <Button Grid.Column="1" Content="Connect…"
-                                    Command="{Binding OpenConnectCommand}"
-                                    Classes="tab"
-                                    ToolTip.Tip="Open an AX.25 session to a station" />
-                            <Button Grid.Column="2" Content="Disconnect"
-                                    Command="{Binding DisconnectCommand}"
-                                    IsEnabled="{Binding !SelectedTerminal.IsConsole}"
-                                    Classes="tab"
-                                    ToolTip.Tip="End the session in the open tab" />
-                            <Button Grid.Column="3" Content="File transfer"
-                                    Command="{Binding ToggleYappCommand}"
-                                    Classes="tab"
-                                    ToolTip.Tip="Send or receive a file over this session (YAPP)" />
-                            <Button Grid.Column="4" Content="{Binding Console.PauseButtonText}"
-                                    Command="{Binding Console.TogglePauseCommand}"
-                                    Classes="tab"
-                                    ToolTip.Tip="Stop the console following the newest line while you read" />
-                            <Button Grid.Column="5" Content="Find"
-                                    Command="{Binding Console.ToggleFindCommand}"
-                                    Classes="tab"
-                                    ToolTip.Tip="Find text in the console (Ctrl+F)" />
-                            <Button Grid.Column="6" Content="History"
-                                    Command="{Binding Console.ToggleHistorySearchCommand}"
-                                    Classes="tab"
-                                    ToolTip.Tip="Search the commands already typed, and put one back in the box (Ctrl+R)" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                                <Button Content="Connect…"
+                                        Command="{Binding OpenConnectCommand}"
+                                        Classes="tab"
+                                        ToolTip.Tip="Open an AX.25 session to a station" />
+                                <Button Content="Disconnect"
+                                        Command="{Binding DisconnectCommand}"
+                                        IsEnabled="{Binding !SelectedTerminal.IsConsole}"
+                                        Classes="tab"
+                                        ToolTip.Tip="End the session in the open tab" />
+                                <Button Content="File transfer"
+                                        Command="{Binding ToggleYappCommand}"
+                                        Classes="tab"
+                                        ToolTip.Tip="Send or receive a file over this session (YAPP)" />
+                            </StackPanel>
+                            <Border Grid.Column="2" Width="1" Margin="8,3"
+                                    Background="{DynamicResource BorderBrush}" />
+                            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4">
+                                <Button Content="{Binding Console.PauseButtonText}"
+                                        Command="{Binding Console.TogglePauseCommand}"
+                                        Classes="tab"
+                                        ToolTip.Tip="Stop the console following the newest line while you read" />
+                                <Button Content="Find"
+                                        Command="{Binding Console.ToggleFindCommand}"
+                                        Classes="tab"
+                                        ToolTip.Tip="Find text in the console (Ctrl+F)" />
+                                <Button Content="History"
+                                        Command="{Binding Console.ToggleHistorySearchCommand}"
+                                        Classes="tab"
+                                        ToolTip.Tip="Search the commands already typed, and put one back in the box (Ctrl+R)" />
+                            </StackPanel>
                         </Grid>
                     </Border>
 
@@ -663,7 +663,6 @@
                             <TextBlock Classes="body" Grid.Column="0"
                                        Text="{Binding Console.PauseBanner}"
                                        Foreground="{DynamicResource WarnBrush}"
-                                      
                                        TextWrapping="Wrap"
                                        VerticalAlignment="Center" />
                             <Button Grid.Column="1" Content="Jump to newest"
@@ -692,7 +691,6 @@
                             <TextBlock Classes="body" Grid.Column="1"
                                        Text="{Binding Console.FindStatus}"
                                        Foreground="{DynamicResource MutedBrush}"
-                                      
                                        MinWidth="64"
                                        VerticalAlignment="Center" />
                             <Button Grid.Column="2" Content="Previous"
@@ -771,7 +769,6 @@
                                 <TextBlock Classes="caption" Grid.Column="4"
                                            Text="{Binding Yapp.Status}"
                                            Foreground="{DynamicResource MutedBrush}"
-                                          
                                            VerticalAlignment="Center"
                                            TextTrimming="CharacterEllipsis" />
                             </Grid>
@@ -780,7 +777,6 @@
                                 <TextBlock Classes="caption" Grid.Column="1"
                                            Text="{Binding Yapp.ProgressText}"
                                            Margin="8,0,0,0"
-                                          
                                            Foreground="{DynamicResource MutedBrush}"
                                            VerticalAlignment="Center" />
                             </Grid>
@@ -902,7 +898,6 @@
                             BorderThickness="0,0,0,1"
                             Padding="8,4">
                         <TextBlock Classes="caption" Text="{Binding SelectedTerminal.SessionHeader}"
-                                  
                                    TextWrapping="Wrap"
                                    Foreground="{DynamicResource MutedBrush}" />
                     </Border>
@@ -958,7 +953,6 @@
                                     <DataTemplate x:DataType="sessions:SessionLine">
                                         <TextBlock Classes="caption" Text="{Binding Text}"
                                                    Foreground="{DynamicResource TextBrush}"
-                                                  
                                                    Margin="0,0,14,0" />
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -1361,7 +1355,6 @@
                                                     <TextBlock Classes="caption" Grid.Column="0"
                                                                Text="{Binding Time}"
                                                                Foreground="{DynamicResource MutedBrush}"
-                                                              
                                                                FontFamily="Cascadia Mono,Consolas,monospace" />
                                                     <TextBlock Classes="caption" Grid.Column="1"
                                                                Text="{Binding Severity}"
@@ -1404,10 +1397,8 @@
                                             ToolTip.Tip="Write the rows on screen as a pcap file for Wireshark" />
                                     <StackPanel Grid.Column="4" Margin="8,0,0,0" VerticalAlignment="Center">
                                         <TextBlock Classes="caption" Text="{Binding Monitor.StateText}"
-                                                  
                                                    Foreground="{DynamicResource MutedBrush}" />
                                         <TextBlock Classes="caption" Text="{Binding Monitor.Legend}"
-                                                  
                                                    Foreground="{DynamicResource GhostBrush}" />
                                     </StackPanel>
                                 </Grid>
@@ -1480,7 +1471,6 @@
                                                              Foreground="{DynamicResource MutedBrush}" />
                                         <TextBlock Classes="caption" Text="{Binding Monitor.DetailProblem}"
                                                    IsVisible="{Binding Monitor.HasProblem}"
-                                                  
                                                    Foreground="{DynamicResource WarnBrush}"
                                                    TextWrapping="Wrap" />
                                     </StackPanel>
@@ -1504,7 +1494,6 @@
                                            Text="{Binding Monitor.EmptyState}"
                                            Margin="10"
                                            TextWrapping="Wrap"
-                                          
                                            Foreground="{DynamicResource GhostBrush}" />
 
                                 <ListBox x:Name="MonitorOutput"
@@ -1795,7 +1784,6 @@
                                        TextTrimming="CharacterEllipsis" />
                             <TextBlock Classes="body" Grid.Column="1" Text="{Binding Detail}"
                                        Foreground="{DynamicResource MutedBrush}"
-                                      
                                        TextTrimming="CharacterEllipsis" />
                         </Grid>
                     </DataTemplate>
