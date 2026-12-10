@@ -1348,6 +1348,52 @@ a first-run choice, and a port already in use should not be rebuilt by a preset.
 Checked: build 0 errors; both suites pass (2 new App tests). Not checked: the wizard page was
 not opened on screen, so the box and the new row are unseen.
 
+### Chunk 50: Mercury and Data2G (10 Dec, research done, build open)
+
+The ask was to add [Mercury](https://github.com/Rhizomatica/mercury) and
+[Data2G](https://github.com/arodland/Data2G). Both are HF modems, and both were read before
+anything was written. The finding changes the shape of the job, so it is recorded here first.
+
+**What each one offers to a host program**
+
+| | Mercury (HERMES) | Data2G |
+|---|---|---|
+| TCP TNC for a host | VARA-style text control on 8300 and a byte data socket on 8301 | the same VARA-style pair on 8300/8301 |
+| KISS | broadcast port 8100 only, fixed payload size | broadcast port 8100 only |
+| AX.25 connected mode | none | none: KISS frames go out as broadcast bursts, and AX.25 retries are the host's job |
+| How BPQ32 uses it | as a VARA port (Scanning hosts section of docs/TNC.md) | as a VARA port; KISS is for APRS-style one-to-many traffic |
+| Licence | GPL-3.0 | Artistic-2.0 with an extra permission for programs that expose its ports |
+
+**Why neither can be added as a QSPacket port.** A port in this node is an AX.25 link layer:
+QSPacket opens it, sends frames, and runs its own T1/T2 retries. Mercury has no AX.25 pass-through
+at all: it owns the link, and it speaks only the VARA text protocol. Data2G's KISS port is
+broadcast: each frame is one unacknowledged burst of 0.5 to 12 s, so an AX.25 connect over it
+would need timers and window sizes this node does not have, and it would be slow and fragile.
+A port option for either would look like support and fail on the air, which is the one thing the
+plan forbids.
+
+**The way in that is real:** both modems speak the VARA HF TNC protocol, the same one Pat and
+Winlink Express use. QSPacket already has the matching seam for HF mail: `RmsService` with
+`RmsExchange` is fed by ARDOP today (`ArdopGateway`), and a VARA client would feed it the same
+way. Planned shape, for the next chunk:
+
+1. `VaraTnc`: control and data sockets, CR-terminated lines, the commands that matter for a
+   server (`MYCALL`, `LISTEN ON/OFF`, `CONNECT`, `DISCONNECT`, `ABORT`, `BUFFER`, `VERSION`),
+   and the asynchronous lines (`PENDING`, `CONNECTED`, `DISCONNECTED`, `BUFFER`, `PTT`).
+2. `VaraGateway`: one session at a time, `RmsExchange` inbound, `CallAsync` for `HFCALL`,
+   restart supervision reused from `ModemWatchdog`, exactly as `ArdopGateway` does.
+3. Config: `HFMODEM=ARDOP|VARA` (default ARDOP, so no existing file changes meaning),
+   `VARAHOST` (127.0.0.1), `VARAPORT` (8300), and the gateway callsign reused from
+   `ARDOPCALL`, because it is the same station answering on the same band.
+4. Setup -> Network: the HF switch gains the modem choice and the host/port boxes; the wizard
+   is unchanged because HF mail is not part of a first run.
+5. Tests against a stub VARA server: connect, listen, an inbound session, an outbound call,
+   a disconnect, and a modem that goes away and comes back. Real Mercury or Data2G is needed
+   to prove the wire format; without one this is tested against the stub only, and said so.
+
+Not planned: QSPacket speaking Mercury's own modems or Data2G's bursts directly. The modem
+owns the waveform; the host speaks VARA and nothing else.
+
 ### Then: chunk 34, on-air validation
 
 Do it when a radio, a serial PTT line, a second station and a CMS login exist. It uses the
