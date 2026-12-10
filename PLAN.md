@@ -7,10 +7,11 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `b2c47e6`.
-- **Tests:** 1401 Core, 440 App, all passing.
-- **Next chunk:** 34 (on-air validation). Milestone M9 — needs hardware.
-- **State:** M1-M8 done except the on-air matrix.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `fb5030a`.
+- **Tests:** 1402 Core, 440 App, all passing.
+- **Next chunk:** 36 (packaging). Milestone M10.
+- **Skipped:** chunk 34 (on-air validation) at the user's direction: it needs a radio, a second station and a real CMS login, none of which are here. Chunk 35 was taken instead.
+- **State:** M1-M8 and chunk 35 done; chunk 34 open until there is hardware.
 
 To resume in a new session:
 
@@ -56,6 +57,8 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | [x] | M6 Mail and users | 21–25 done |
 | [x] | M7 Bigger views | 26–29 done |
 | [x] | M8 Code health | 30–33 done |
+| [ ] | M9 On-air validation | 34 skipped: needs hardware |
+| [ ] | M10 Packaging and docs | 35 done, 36 next |
 | [ ] | M4 Visibility | 13–16 |
 | [ ] | M5 Console and shell | 17–20 |
 | [ ] | M6 Mail and forwarding | 21–25 |
@@ -351,7 +354,11 @@ TNC, modem or network loss; persistence after a restart.
 
 ## M10 — Packaging and docs
 
-### Chunk 35. Docs truth pass [S]
+### Chunk 35. Docs truth pass [S] — done
+- Checked every planned edit against the code first, and half of them were already true: the spec has no "Not yet built" line and outbound NET/ROM connects exist (`NodeCommandServer.Connect.cs` opens an L4 circuit), `KH` is the sysop's kill-any and the README already said so, the Dire Wolf path was already Setup > Ports, and no "Completed Tasks (Task 4-6)" section exists.
+- Real changes: the README's Setup step list now names the tabs that exist (Station, Start, Ports, Beacons, Network, Callsigns, Models, Theme) and says there is no Review tab, the test counts are 1402 and 440, and the command section links to the new `docs/commands.md`.
+- `docs/commands.md` is generated from two new public lists on `NodeCommandServer` (`HelpBeforeApps`, `HelpAfterApps`), and `CommandsDocTests` fails when the file and the code differ. Regenerate with `QSPACKET_WRITE_DOCS=1 dotnet test --filter CommandsDoc`. The file is LF, and the test writes LF too, so Windows and Linux agree.
+- Windows and macOS have no installer, as the README now states in "What it doesn't do yet" alongside what does exist for each platform.
 - Spec: remove "Not yet built: outbound NET/ROM connects".
 - README: remove "Completed Tasks (Task 4-6)"; fix `KH` (own vs any); fix "Setup →
   Assistant" for the Dire Wolf path; refresh "What it doesn't do yet" and the test counts.
