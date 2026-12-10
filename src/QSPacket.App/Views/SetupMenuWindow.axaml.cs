@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -11,6 +12,9 @@ public partial class SetupMenuWindow : Window
 {
     /// <summary>True once the sysop has agreed to lose unsaved edits.</summary>
     private bool _discardApproved;
+
+    /// <summary>The view model whose section changes this window follows.</summary>
+    private SetupMenuViewModel? _watched;
 
     public SetupMenuWindow()
     {
@@ -76,6 +80,13 @@ public partial class SetupMenuWindow : Window
 
         if (DataContext is not SetupMenuViewModel vm) return;
 
+        // The content panels follow SelectedSection, so the list must follow it as
+        // well: a search hit or another window can set the section without a
+        // click, and a list that still highlights the old one is a lie.
+        if (_watched is not null) _watched.PropertyChanged -= OnViewModelPropertyChanged;
+        _watched = vm;
+        vm.PropertyChanged += OnViewModelPropertyChanged;
+
         vm.CloseRequested += (_, saved) => Close(saved);
 
         // The licence tab needs to ask for a path and to confirm a download.
@@ -89,6 +100,28 @@ public partial class SetupMenuWindow : Window
 
         // Open on the first section, so the window never shows an empty host.
         if (Sections.SelectedIndex < 0) Sections.SelectedIndex = 0;
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SetupMenuViewModel.SelectedSection)) SyncSectionList();
+    }
+
+    /// <summary>Highlights the section the view model says is on screen.</summary>
+    private void SyncSectionList()
+    {
+        if (DataContext is not SetupMenuViewModel vm) return;
+
+        for (int i = 0; i < Sections.ItemCount; i++)
+        {
+            if (Sections.Items[i] is ListBoxItem item &&
+                item.Content is string name &&
+                name.Equals(vm.SelectedSection, StringComparison.OrdinalIgnoreCase))
+            {
+                if (Sections.SelectedIndex != i) Sections.SelectedIndex = i;
+                return;
+            }
+        }
     }
 
     /// <summary>

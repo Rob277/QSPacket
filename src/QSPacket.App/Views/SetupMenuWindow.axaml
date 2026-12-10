@@ -271,7 +271,8 @@
             </Panel>
 
             <!--   Ports -->
-                        <Panel IsVisible="{Binding SelectedSection, Converter={StaticResource SectionMatch}, ConverterParameter=Ports}">
+            <Panel IsVisible="{Binding SelectedSection, Converter={StaticResource SectionMatch}, ConverterParameter=Ports}">
+                <ScrollViewer>
                 <StackPanel Margin="12" Spacing="8">
                     <TextBlock FontSize="11.5" TextWrapping="Wrap"
                                Foreground="{DynamicResource MutedBrush}"
@@ -574,10 +575,12 @@
                         </ScrollViewer>
                     </Grid>
                 </StackPanel>
+                </ScrollViewer>
             </Panel>
 
             <!--   Beacons -->
             <Panel IsVisible="{Binding SelectedSection, Converter={StaticResource SectionMatch}, ConverterParameter=Beacons}">
+                <ScrollViewer>
                 <StackPanel Margin="12" Spacing="8">
                     <TextBlock FontSize="11.5" TextWrapping="Wrap"
                                Foreground="{DynamicResource MutedBrush}"
@@ -628,6 +631,7 @@
                         </ScrollViewer>
                     </Grid>
                 </StackPanel>
+                </ScrollViewer>
             </Panel>
 
             <!--   Network -->

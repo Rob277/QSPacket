@@ -45,6 +45,15 @@ public sealed class MainWindowSmokeTests
 
         Assert.Equal("Station", setup.SelectedSection);
 
+        // Setting the section from the view model moves the highlight too: a
+        // search hit uses this path, and the list must not point at the old one.
+        setup.SelectedSection = "Ports";
+        Dispatcher.UIThread.RunJobs();
+        var sections = window.FindControl<ListBox>("Sections");
+        Assert.NotNull(sections);
+        Assert.Equal(2, sections!.SelectedIndex);
+        setup.SelectedSection = "Station";
+
         // The Applications window still asks for "identity".
         window.ShowSection("identity");
         Dispatcher.UIThread.RunJobs();
