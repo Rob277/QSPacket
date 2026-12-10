@@ -14,6 +14,16 @@ public sealed class PortManager : IAsyncDisposable
 
     private readonly Dictionary<int, int> _restarts = [];
 
+    // A restart that is waiting for RestartDelay, one entry per port. The lock
+    // is small on purpose: the fault handler runs on a receive-loop thread and
+    // the manual restart runs while the gate is held.
+    private readonly Dictionary<int, PendingRestart> _pending = [];
+    private readonly object _pendingGate = new();
+
+    // The settings last used for a port, kept so a port that is down can still
+    // be reopened by hand without a copy of the configuration.
+    private readonly Dictionary<int, PortConfig> _configs = [];
+
     private bool _disposed;
 
     public PortManager(NodeRuntime runtime, Func<PortConfig, IPortTransport>? transportFactory = null)
@@ -146,51 +156,62 @@ public sealed class PortManager : IAsyncDisposable
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            if (_ports.TryGetValue(config.PortNum, out var existing))
-            {
-                if (existing.IsRunning) return;
-                await existing.DisposeAsync();
-                _ports.Remove(config.PortNum);
-            }
-
-            IPortTransport transport;
-            try
-            {
-                transport = _transportFactory(config);
-            }
-            catch (Exception ex)
-            {
-                Fail(config.PortNum, ex.Message);
-                throw;
-            }
-
-            var managed = new ManagedPort(config, transport, this);
-            _ports[config.PortNum] = managed;
-
-            try
-            {
-                await transport.OpenAsync(cancellationToken);
-            }
-            catch (Exception ex)
-            {
-                Fail(config.PortNum, ex.Message);
-                await managed.DisposeAsync();
-                _ports.Remove(config.PortNum);
-                throw;
-            }
-
-            managed.Start();
-            Succeed(config.PortNum);
-
-            // Nudge the modem's timing settings; a modem that rejects them is
-            // still usable, so this does not fail the port.
-            if (transport is KissTcpTransport tcp) await tcp.ApplyParametersAsync(cancellationToken);
-            else if (transport is KissSerialTransport serial) await serial.ApplyParametersAsync(cancellationToken);
+            await OpenPortLockedAsync(config, cancellationToken);
         }
         finally
         {
             _gate.Release();
         }
+    }
+
+    /// <summary>
+    /// Opens a port while the caller holds <c>_gate</c>. Every open goes through
+    /// here, so there is one place where a transport is made.
+    /// </summary>
+    private async Task OpenPortLockedAsync(PortConfig config, CancellationToken cancellationToken)
+    {
+        _configs[config.PortNum] = config;
+
+        if (_ports.TryGetValue(config.PortNum, out var existing))
+        {
+            if (existing.IsRunning) return;
+            await existing.DisposeAsync();
+            _ports.Remove(config.PortNum);
+        }
+
+        IPortTransport transport;
+        try
+        {
+            transport = _transportFactory(config);
+        }
+        catch (Exception ex)
+        {
+            Fail(config.PortNum, ex.Message);
+            throw;
+        }
+
+        var managed = new ManagedPort(config, transport, this);
+        _ports[config.PortNum] = managed;
+
+        try
+        {
+            await transport.OpenAsync(cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            Fail(config.PortNum, ex.Message);
+            await managed.DisposeAsync();
+            _ports.Remove(config.PortNum);
+            throw;
+        }
+
+        managed.Start();
+        Succeed(config.PortNum);
+
+        // Nudge the modem's timing settings; a modem that rejects them is
+        // still usable, so this does not fail the port.
+        if (transport is KissTcpTransport tcp) await tcp.ApplyParametersAsync(cancellationToken);
+        else if (transport is KissSerialTransport serial) await serial.ApplyParametersAsync(cancellationToken);
     }
 
     /// <summary>Closes one port.</summary>
@@ -199,23 +220,69 @@ public sealed class PortManager : IAsyncDisposable
         await _gate.WaitAsync();
         try
         {
-            if (!_ports.TryGetValue(portNum, out var managed)) return;
-
-            await managed.DisposeAsync();
-            _ports.Remove(portNum);
-
-            _runtime.SetPortState(portNum, active: false, reason: "Closed by operator");
-            PortStateChanged?.Invoke(this, new PortStateChangedEventArgs
-            {
-                PortNum = portNum,
-                IsActive = false,
-                Message = "Closed by operator",
-            });
+            await ClosePortLockedAsync(portNum, "Closed by operator");
         }
         finally
         {
             _gate.Release();
         }
+    }
+
+    /// <summary>
+    /// Closes a port while the caller holds <c>_gate</c>. A close that the
+    /// sysop asked for stops any restart that was waiting, so a port does not
+    /// come back up behind them.
+    /// </summary>
+    private async Task ClosePortLockedAsync(int portNum, string reason)
+    {
+        CancelPendingRestart(portNum);
+
+        if (!_ports.TryGetValue(portNum, out var managed)) return;
+
+        await managed.DisposeAsync();
+        _ports.Remove(portNum);
+
+        _runtime.SetPortState(portNum, active: false, reason: reason);
+        PortStateChanged?.Invoke(this, new PortStateChangedEventArgs
+        {
+            PortNum = portNum,
+            IsActive = false,
+            Message = reason,
+        });
+    }
+
+    /// <summary>
+    /// Closes and reopens one port. This is the only way a running port is
+    /// restarted: it holds <c>_gate</c> for the whole close and open, and it
+    /// cancels a restart that was waiting, so a manual restart and an automatic
+    /// one can never open the same port twice.
+    /// </summary>
+    public async Task RestartPortAsync(int portNum, string reason, CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            if (_disposed) return;
+
+            CancelPendingRestart(portNum);
+
+            if (!_configs.TryGetValue(portNum, out var config))
+                throw new InvalidOperationException($"Port {portNum} has no settings to reopen it with.");
+
+            await ReopenLockedAsync(portNum, config, reason, cancellationToken);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Closes then opens a port while the caller holds <c>_gate</c>.</summary>
+    private async Task ReopenLockedAsync(
+        int portNum, PortConfig config, string reason, CancellationToken cancellationToken)
+    {
+        await ClosePortLockedAsync(portNum, reason);
+        await OpenPortLockedAsync(config, cancellationToken);
     }
 
     /// <summary>Closes every port.</summary>
@@ -310,52 +377,111 @@ public sealed class PortManager : IAsyncDisposable
 
             Fail(portNum, $"{reason} (restart {restarts})");
 
-            if (!_disposed) _ = RetryLaterAsync(portNum);
+            if (!_disposed) ScheduleRestart(portNum);
             return;
         }
 
         Fail(portNum, reason);
     }
 
-    private async Task RetryLaterAsync(int portNum)
+    /// <summary>
+    /// Sets a restart to run after <see cref="RestartDelay"/>. A second fault on
+    /// the same port replaces the first, so one port never has two restarts
+    /// waiting.
+    /// </summary>
+    private void ScheduleRestart(int portNum)
+    {
+        // The settings are taken now: the port may be gone from the table by
+        // the time the restart runs.
+        if (!_ports.TryGetValue(portNum, out var managed)) return;
+        _configs[portNum] = managed.Config;
+
+        var pending = new PendingRestart();
+        PendingRestart? replaced;
+        lock (_pendingGate)
+        {
+            _pending.Remove(portNum, out replaced);
+            _pending[portNum] = pending;
+        }
+
+        CancelQuietly(replaced);
+        _ = RetryLaterAsync(portNum, pending);
+    }
+
+    /// <summary>Stops a restart that is waiting, if there is one.</summary>
+    private void CancelPendingRestart(int portNum)
+    {
+        PendingRestart? pending;
+        lock (_pendingGate) _pending.Remove(portNum, out pending);
+        CancelQuietly(pending);
+    }
+
+    private static void CancelQuietly(PendingRestart? pending)
+    {
+        if (pending is null) return;
+
+        try { pending.Cancel.Cancel(); }
+        catch (ObjectDisposedException) { /* already finished */ }
+    }
+
+    private async Task RetryLaterAsync(int portNum, PendingRestart pending)
     {
         try
         {
-            await Task.Delay(RestartDelay);
+            await Task.Delay(RestartDelay, pending.Cancel.Token);
 
             if (_disposed) return;
 
-            await _gate.WaitAsync();
+            await _gate.WaitAsync(pending.Cancel.Token);
             try
             {
-                if (!_ports.TryGetValue(portNum, out var managed)) return;
-
-                var config = managed.Config;
-                await managed.DisposeAsync();
-                _ports.Remove(portNum);
-
-                _ = Task.Run(async () =>
+                // A manual restart may have taken this one's place while it
+                // waited for the gate. Then it is that restart's turn.
+                bool mine;
+                lock (_pendingGate)
                 {
-                    try
-                    {
-                        await OpenPortAsync(config);
-                    }
-                    catch
-                    {
-                        // Already reported as port state; a failed retry is not
-                        // a new error, so it is not raised again.
-                    }
-                });
+                    mine = _pending.TryGetValue(portNum, out var current) && ReferenceEquals(current, pending);
+                    if (mine) _pending.Remove(portNum);
+                }
+
+                if (!mine || _disposed) return;
+                if (!_configs.TryGetValue(portNum, out var config)) return;
+
+                // The same close and open the manual button uses, so a port
+                // that came back from a fault is not a second kind of port.
+                await ReopenLockedAsync(portNum, config, "Reopened after a fault", pending.Cancel.Token);
             }
             finally
             {
                 _gate.Release();
             }
         }
+        catch (OperationCanceledException)
+        {
+            // A manual restart or a shutdown took over.
+        }
         catch (Exception)
         {
-            // A failed retry must not take the process down.
+            // Already reported as port state; a failed retry is not a new
+            // error, so it is not raised again.
         }
+        finally
+        {
+            lock (_pendingGate)
+            {
+                if (_pending.TryGetValue(portNum, out var still) && ReferenceEquals(still, pending))
+                    _pending.Remove(portNum);
+            }
+
+            try { pending.Cancel.Dispose(); }
+            catch (ObjectDisposedException) { }
+        }
+    }
+
+    /// <summary>A restart waiting for its delay.</summary>
+    private sealed class PendingRestart
+    {
+        public CancellationTokenSource Cancel { get; } = new();
     }
 
     private void Succeed(int portNum)
@@ -384,6 +510,15 @@ public sealed class PortManager : IAsyncDisposable
     {
         if (_disposed) return;
         _disposed = true;
+
+        List<PendingRestart> pending;
+        lock (_pendingGate)
+        {
+            pending = [.. _pending.Values];
+            _pending.Clear();
+        }
+
+        foreach (var restart in pending) CancelQuietly(restart);
 
         await CloseAllAsync();
         _gate.Dispose();

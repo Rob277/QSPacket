@@ -63,6 +63,44 @@ public class PortRestartTests
     }
 
     /// <summary>
+    /// The sysop presses Restart while the node is already waiting to reopen a
+    /// port after a fault. The two must not both open the port: the manual
+    /// restart takes the waiting one's place, so the modem is opened once.
+    /// </summary>
+    [Fact]
+    public async Task AManualRestartDuringAPendingFaultRestartOpensThePortOnce()
+    {
+        var runtime = new NodeRuntime();
+        runtime.ApplyPortConfig([LoopbackPort()]);
+
+        int opened = 0;
+
+        await using var manager = new PortManager(runtime, _ =>
+            new FaultingTransport(openNumber: Interlocked.Increment(ref opened)))
+        {
+            RestartDelay = TimeSpan.FromMilliseconds(700),
+        };
+
+        await manager.OpenPortAsync(LoopbackPort());
+
+        // The port faults, so a restart is now waiting out the delay.
+        await WaitUntilAsync(() => manager.RestartCount(1) == 1, "the port to report the fault");
+
+        await manager.RestartPortAsync(1, "Restarted by operator");
+
+        Assert.True(manager.IsPortRunning(1));
+        Assert.Equal(2, Volatile.Read(ref opened));
+
+        // Long enough for the cancelled restart to have run, if it was not
+        // cancelled. It must not open the port a second time.
+        await Task.Delay(1500);
+
+        Assert.Equal(2, Volatile.Read(ref opened));
+        Assert.True(manager.IsPortRunning(1));
+        Assert.Equal(1, manager.RestartCount(1));
+    }
+
+    /// <summary>
     /// A port that was closed on purpose is not a fault: it is not counted as a
     /// restart and it is not reopened behind the sysop's back.
     /// </summary>
@@ -94,6 +132,60 @@ public class PortRestartTests
 
             await Task.Delay(10);
         }
+    }
+
+    /// <summary>
+    /// Faults once, on the first open, and stays up after that, so a test can
+    /// watch one restart without a stream of them.
+    /// </summary>
+    private sealed class FaultingTransport(int openNumber) : IPortTransport
+    {
+        public string Description => "faulting modem";
+
+        public bool IsOpen => true;
+
+        public bool ModemStripsFcs => false;
+
+        public Task OpenAsync(CancellationToken cancellationToken = default)
+        {
+            if (openNumber == 1)
+            {
+                _ = Task.Run(async () =>
+                {
+                    await Task.Delay(20);
+                    Faulted?.Invoke(this, new TransportFaultedEventArgs
+                    {
+                        Reason = "modem link closed",
+                        IsRetryable = true,
+                    });
+                });
+            }
+
+            return Task.CompletedTask;
+        }
+
+        public Task CloseAsync() => Task.CompletedTask;
+
+        public async IAsyncEnumerable<byte[]> ReceiveAsync(
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+
+            yield break;
+        }
+
+        public Task SendAsync(ReadOnlyMemory<byte> frame, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
+#pragma warning disable CS0067
+        public event EventHandler<FrameErrorEventArgs>? FrameError;
+#pragma warning restore CS0067
+
+        public event EventHandler<TransportFaultedEventArgs>? Faulted;
+
+        public IAx25Transport AsAx25Transport() => new Ax25TransportAdapter(this);
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     /// <summary>

@@ -1544,6 +1544,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// <summary>
     /// Closes and reopens one port. The reopen is the same call the node makes
     /// when it starts, so a restarted port is not a second kind of port.
+    /// <para>
+    /// The port manager does the work: it holds the port lock and stops a
+    /// restart that is already waiting, so this cannot race a fault restart.
+    /// </para>
     /// </summary>
     private async Task RestartPortAsync(int portNum)
     {
@@ -1564,8 +1568,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         try
         {
             AppendLine(ConsoleLineKind.Info, $"Restarting {id}: closing the link.");
-            await ports.ClosePortAsync(portNum);
-            await ports.OpenPortAsync(config);
+            await ports.RestartPortAsync(portNum, "Restarted by operator");
             AppendLine(ConsoleLineKind.Info, $"{id} restarted.");
         }
         catch (Exception ex)

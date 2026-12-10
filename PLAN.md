@@ -8,10 +8,10 @@ finished is left out, and listed at the end for reference.
 
 - **Last updated:** 10 December 2026.
 - **Repository:** `Rob277/QSPacket`, branch `main`.
-- **Tests:** 1419 Core, 460 App, all passing (chunk 41).
-- **Next chunk:** 42 (one restart path for a port), then the rest of the second pass.
+- **Tests:** 1420 Core, 460 App, all passing (chunk 42).
+- **Next chunk:** 43 (search and palette coverage), then the rest of the second pass.
 - **Skipped for now:** chunk 34 needs a radio, a second station and a real CMS login. Chunks 35 and 36 were taken instead.
-- **State:** M1-M8 and chunks 35-41 done. The second pass, chunks 37-47, is new work found by looking at the finished app; do it before chunk 34.
+- **State:** M1-M8 and chunks 35-42 done. The second pass, chunks 37-47, is new work found by looking at the finished app; do it before chunk 34.
 
 To resume in a new session:
 
@@ -58,7 +58,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | [x] | M7 Bigger views | 26–29 done |
 | [x] | M8 Code health | 30–33 done |
 | [ ] | M9 On-air validation | 34 skipped: needs hardware |
-| [ ] | M10 Second pass | 37-39 done; 40-47, see the end of this file |
+| [ ] | M10 Second pass | 37-42 done; 43-47, see the end of this file |
 | [ ] | M10 Packaging and docs | 35 done, 36 next |
 | [ ] | M4 Visibility | 13–16 |
 | [ ] | M5 Console and shell | 17–20 |
@@ -534,9 +534,10 @@ TNC, modem or network loss; persistence after a restart.
 
 - There is no bridge service in this node, so the status bar has no bridge chip. Add one
   only when there is a bridge to report. (Chunk 14.)
-- A manual port Restart calls `PortManager.ClosePortAsync` then `OpenPortAsync` directly,
-  so it can race a port that is already in an automatic restart after a fault. Look at
-  the manager for a single entry point when port faults get attention. (Chunk 14.)
+- ~~A manual port Restart calls `PortManager.ClosePortAsync` then `OpenPortAsync`
+  directly, so it can race a port that is already in an automatic restart after a fault.~~
+  Closed by chunk 42: `PortManager.RestartPortAsync` is the one path, and it holds the
+  port lock. (Chunk 14.)
 - The UI test for the new markup was removed: a second headless Avalonia session cannot
   start while another test class holds one, so it passed alone and failed in the suite.
   The bindings are compiled, so a bad path would not build. Revisit when the test host
@@ -761,6 +762,29 @@ and show the port ends open once with one open call, not two.
 3. Keep the log and console lines as they are, or say what changed.
 
 **Done when** the race cannot happen by code path and the gate is green.
+
+**Result.** `PortManager` has one reopen path. `OpenPortLockedAsync` and
+`ClosePortLockedAsync` do the work while the caller holds `_gate`; the public
+`OpenPortAsync` and `ClosePortAsync` take the gate and call them. The new
+`RestartPortAsync(portNum, reason)` takes the gate, cancels a restart that is waiting, then
+closes and opens the port once. The fault handler no longer opens anything itself: it counts
+the restart, reports it, and schedules a wait that ends in the same close-and-open. A waiting
+restart is one `PendingRestart` per port, kept under a small lock, so a second fault replaces
+the first and a port never has two restarts in flight. A close the sysop asked for also
+cancels a waiting restart, so a port they closed does not come back. The settings last used
+for a port are kept, so a port that is down can be restarted by hand. Shutdown cancels every
+waiting restart before it closes the ports.
+
+The port tile's button (the one manual Restart in the app) now calls
+`RestartPortAsync(portNum, "Restarted by operator")` through
+`MainWindowViewModel.RestartPortAsync`, in place of its own close and open. The two console
+lines are the same as before. The down message during a manual restart is now
+`Restarted by operator`; after a fault retry it is `Reopened after a fault`.
+
+Test (1, in `PortRestartTests`): a fake modem faults on its first open; the sysop restarts
+the port while the automatic restart is waiting; the port ends open with two open calls in
+total (the first open and the manual one), and stays at two after the cancelled delay has
+passed. The two older restart tests still pass.
 
 ### Chunk 43: search and palette coverage
 
