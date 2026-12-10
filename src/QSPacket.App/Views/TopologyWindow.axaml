@@ -38,25 +38,25 @@
                            Foreground="{DynamicResource MutedBrush}" />
                 <ComboBox Grid.Column="1" ItemsSource="{Binding Ports}"
                           SelectedItem="{Binding SelectedPort}"
-                          MinWidth="110" FontSize="11"
+                          MinWidth="110"
                           AutomationProperties.Name="Filter by port" />
                 <TextBlock Grid.Column="2" Text="Quality" Classes="caption" VerticalAlignment="Center"
                            Margin="8,0,0,0"
                            Foreground="{DynamicResource MutedBrush}" />
                 <ComboBox Grid.Column="3" ItemsSource="{Binding Qualities}"
                           SelectedItem="{Binding SelectedQuality}"
-                          MinWidth="140" FontSize="11"
+                          MinWidth="140"
                           AutomationProperties.Name="Minimum quality" />
                 <TextBlock Grid.Column="4" Text="Search" Classes="caption" VerticalAlignment="Center"
                            Margin="8,0,0,0"
                            Foreground="{DynamicResource MutedBrush}" />
-                <TextBox Grid.Column="5" Text="{Binding Search}" MinWidth="160" FontSize="11"
+                <TextBox Grid.Column="5" Text="{Binding Search}" MinWidth="160"
                          PlaceholderText="call or alias"
                          AutomationProperties.Name="Search a call or alias" />
                 <TextBlock Grid.Column="6" Text="{Binding RouteCountLine}" Classes="caption"
                            VerticalAlignment="Center" Margin="10,0,0,0"
                            Foreground="{DynamicResource MutedBrush}" />
-                <Button Grid.Column="7" Content="Clear" FontSize="11"
+                <Button Grid.Column="7" Content="Clear"
                         Command="{Binding ClearFilterCommand}"
                         ToolTip.Tip="Show every route again" />
             </Grid>

@@ -43,15 +43,15 @@
                            Foreground="{DynamicResource MutedBrush}" />
                 <ComboBox Grid.Column="1" ItemsSource="{Binding Kinds}"
                           SelectedItem="{Binding SelectedKind}"
-                          MinWidth="120" FontSize="11"
+                          MinWidth="120"
                           AutomationProperties.Name="Filter by kind" />
                 <CheckBox Grid.Column="2" Content="List stations with no locator"
-                          IsChecked="{Binding ShowWithoutLocator}" FontSize="11" />
+                          IsChecked="{Binding ShowWithoutLocator}" />
                 <TextBlock Grid.Column="3" Text="{Binding ScaleText}" Classes="caption"
                            VerticalAlignment="Center" Margin="10,0,0,0"
                            ToolTip.Tip="The length of the scale bar at the bottom of the plot"
                            Foreground="{DynamicResource MutedBrush}" />
-                <Button Grid.Column="4" Content="Clear" FontSize="11"
+                <Button Grid.Column="4" Content="Clear"
                         Command="{Binding ClearFilterCommand}"
                         ToolTip.Tip="Show every kind again" />
             </Grid>

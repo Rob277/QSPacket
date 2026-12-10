@@ -62,19 +62,19 @@
                             </DataTemplate>
                         </ComboBox.ItemTemplate>
                     </ComboBox>
-                    <Button Grid.Column="2" Content="Forward now" FontSize="11"
+                    <Button Grid.Column="2" Content="Forward now"
                             Command="{Binding ForwardNowCommand}"
                             IsEnabled="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}"
                             ToolTip.Tip="Try this peer at the next cycle, without waiting for its interval or backoff" />
-                    <Button Grid.Column="3" Content="Retry" FontSize="11"
+                    <Button Grid.Column="3" Content="Retry"
                             Command="{Binding RetryCommand}"
                             IsEnabled="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}"
                             ToolTip.Tip="Clear the failures and the hold so the peer is tried again" />
-                    <Button Grid.Column="4" Content="Hold" FontSize="11"
+                    <Button Grid.Column="4" Content="Hold"
                             Command="{Binding HoldCommand}"
                             IsEnabled="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}"
                             ToolTip.Tip="Stop trying this peer until it is released" />
-                    <Button Grid.Column="5" Content="Release" FontSize="11"
+                    <Button Grid.Column="5" Content="Release"
                             Command="{Binding ReleaseCommand}"
                             IsEnabled="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}"
                             ToolTip.Tip="Let the node try this peer again" />
@@ -83,19 +83,19 @@
                 <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,*" ColumnSpacing="6">
                     <TextBlock Grid.Column="0" Text="Every (min)" Classes="caption" VerticalAlignment="Center"
                                Foreground="{DynamicResource MutedBrush}" />
-                    <TextBox Grid.Column="1" Text="{Binding EditInterval}" Width="64" FontSize="11"
+                    <TextBox Grid.Column="1" Text="{Binding EditInterval}" Width="64"
                              AutomationProperties.Name="Forward interval in minutes" />
                     <TextBlock Grid.Column="2" Text="Window" Classes="caption" VerticalAlignment="Center"
                                Foreground="{DynamicResource MutedBrush}" />
-                    <TextBox Grid.Column="3" Text="{Binding EditWindowStart}" Width="48" FontSize="11"
+                    <TextBox Grid.Column="3" Text="{Binding EditWindowStart}" Width="48"
                              AutomationProperties.Name="Forward window start hour" />
-                    <TextBox Grid.Column="4" Text="{Binding EditWindowEnd}" Width="48" FontSize="11"
+                    <TextBox Grid.Column="4" Text="{Binding EditWindowEnd}" Width="48"
                              AutomationProperties.Name="Forward window end hour" />
                     <TextBlock Grid.Column="5" Text="Tries" Classes="caption" VerticalAlignment="Center"
                                Foreground="{DynamicResource MutedBrush}" />
-                    <TextBox Grid.Column="6" Text="{Binding EditRetryLimit}" Width="48" FontSize="11"
+                    <TextBox Grid.Column="6" Text="{Binding EditRetryLimit}" Width="48"
                              AutomationProperties.Name="Retry limit" />
-                    <Button Grid.Column="7" Content="Save schedule" FontSize="11"
+                    <Button Grid.Column="7" Content="Save schedule"
                             HorizontalAlignment="Left" Margin="8,0,0,0"
                             Command="{Binding SaveScheduleCommand}"
                             IsEnabled="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}"

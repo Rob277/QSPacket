@@ -67,16 +67,16 @@
                     <StackPanel DockPanel.Dock="Top" Margin="8,6,8,0" Spacing="4">
                         <TextBox Text="{Binding SearchCall, Mode=TwoWay}"
                                  AutomationProperties.Name="Search by callsign"
-                                 PlaceholderText="Call sign" FontSize="11.5" />
+                                 PlaceholderText="Call sign" />
                         <TextBox Text="{Binding SearchSubject, Mode=TwoWay}"
                                  AutomationProperties.Name="Search by subject"
-                                 PlaceholderText="Subject" FontSize="11.5" />
+                                 PlaceholderText="Subject" />
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                             <TextBox Text="{Binding SearchText, Mode=TwoWay}"
                                      AutomationProperties.Name="Search the message text"
-                                     PlaceholderText="Text in the message" FontSize="11.5" />
+                                     PlaceholderText="Text in the message" />
                             <Button Grid.Column="1" Content="Clear"
-                                    Command="{Binding ClearSearchCommand}" MinWidth="60" FontSize="11" />
+                                    Command="{Binding ClearSearchCommand}" MinWidth="60" />
                         </Grid>
                     </StackPanel>
 
@@ -173,11 +173,11 @@
                                            Foreground="{DynamicResource MutedBrush}" />
                                 <TextBox Grid.Column="1" Text="{Binding ExpiryDaysText, Mode=TwoWay}"
                                          AutomationProperties.Name="Days a message is kept"
-                                         FontSize="11.5" />
+ />
                                 <Button Grid.Column="2" Content="Save"
-                                        Command="{Binding ApplyDaysCommand}" MinWidth="70" FontSize="11" />
+                                        Command="{Binding ApplyDaysCommand}" MinWidth="70" />
                                 <Button Grid.Column="3" Content="Remove now…"
-                                        Command="{Binding ExpireNowCommand}" MinWidth="110" FontSize="11"
+                                        Command="{Binding ExpireNowCommand}" MinWidth="110"
                                         ToolTip.Tip="Deletes exactly what the line above counts, after you confirm the number" />
                             </Grid>
 
@@ -191,7 +191,7 @@
 
                             <ListBox ItemsSource="{Binding Areas}"
                                      SelectedItem="{Binding SelectedArea}"
-                                     Height="110" FontSize="11.5"
+                                     Height="110"
                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate x:DataType="vm:AreaExpiryRow">
@@ -206,19 +206,19 @@
                                            Foreground="{DynamicResource MutedBrush}" />
                                 <TextBox Grid.Column="1" Text="{Binding SelectedArea.DaysInput, Mode=TwoWay}"
                                          AutomationProperties.Name="Days for this area"
-                                         FontSize="11.5" />
+ />
                                 <Button Grid.Column="2" Content="Save area"
-                                        Command="{Binding ApplyAreaDaysCommand}" MinWidth="86" FontSize="11" />
+                                        Command="{Binding ApplyAreaDaysCommand}" MinWidth="86" />
                                 <Button Grid.Column="3" Content="Remove area"
-                                        Command="{Binding RemoveAreaCommand}" MinWidth="100" FontSize="11"
+                                        Command="{Binding RemoveAreaCommand}" MinWidth="100"
                                         ToolTip.Tip="Never removes a bulletin: an area with mail is refused" />
                                 <TextBlock Grid.Column="5" Text="Rename to" VerticalAlignment="Center" Classes="body"
                                            Foreground="{DynamicResource MutedBrush}" />
                                 <TextBox Grid.Column="6" Text="{Binding RenameTo, Mode=TwoWay}"
                                          AutomationProperties.Name="New area name"
-                                         FontSize="11.5" />
+ />
                                 <Button Grid.Column="7" Content="Rename"
-                                        Command="{Binding RenameAreaCommand}" MinWidth="80" FontSize="11" />
+                                        Command="{Binding RenameAreaCommand}" MinWidth="80" />
                             </Grid>
 
                             <TextBlock Text="Expiry is off until a number of days is set. Unread personal mail, mail still owed to a peer, and mail under a held peer are never removed."

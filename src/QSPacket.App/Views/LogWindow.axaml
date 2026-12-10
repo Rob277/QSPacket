@@ -38,7 +38,7 @@
                     <TextBox Grid.Column="2" Text="{Binding Search}" PlaceholderText="Find in the log"
                              MinWidth="200" />
                     <Button Grid.Column="3" Content="Clear" Command="{Binding ClearFilterCommand}"
-                            FontSize="11" />
+ />
                 </Grid>
 
                 <TextBlock Text="{Binding Status}" Classes="caption" TextWrapping="Wrap"
@@ -59,10 +59,10 @@
                       path on the left is then the whole answer.  -->
                 <Button Grid.Column="1" Content="Open the folder" Click="OnOpenFolderClick"
                         IsVisible="{Binding CanOpenFolder}"
-                        FontSize="11"
+
                         ToolTip.Tip="Show qspacket.log in the file manager, to send it to someone" />
                 <Button Grid.Column="2" Content="Refresh" Click="OnRefreshClick"
-                        FontSize="11" MinWidth="80" />
+ MinWidth="80" />
             </Grid>
         </Border>
 
@@ -71,7 +71,7 @@
                  ItemsSource="{Binding Lines}"
                  Padding="6,4"
                  FontFamily="Cascadia Mono,Consolas,monospace"
-                 FontSize="11.5"
+
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
             <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:LogLineItem">

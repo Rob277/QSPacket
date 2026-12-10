@@ -209,11 +209,11 @@
                            VerticalAlignment="Center" />
                 <Button Grid.Column="1" Content="Show warnings"
                         Command="{Binding State.ShowConfigWarningsCommand}"
-                        FontSize="11" Margin="10,0,6,0"
+ Margin="10,0,6,0"
                         ToolTip.Tip="Open the Warnings table" />
                 <Button Grid.Column="2" Content="Dismiss"
                         Command="{Binding DismissNoteCommand}"
-                        FontSize="11"
+
                         ToolTip.Tip="Hide this note. It stays hidden on the next start." />
             </Grid>
         </Border>
@@ -463,19 +463,19 @@
                                                      port alone, and a restart that asks first -->
                                                 <StackPanel Orientation="Horizontal" Spacing="5" Margin="15,3,0,0">
                                                     <Button Content="Details"
-                                                            FontSize="10" Padding="7,1"
+ Padding="7,1"
                                                             Classes="tab"
                                                             Command="{Binding $parent[ItemsControl].DataContext.State.TogglePortDetailsCommand}"
                                                             CommandParameter="{Binding PortNum}"
                                                             ToolTip.Tip="Show what this port is linked to, when it last worked, and its last error" />
                                                     <Button Content="Traffic"
-                                                            FontSize="10" Padding="7,1"
+ Padding="7,1"
                                                             Classes="tab"
                                                             Command="{Binding $parent[ItemsControl].DataContext.State.ShowPortTrafficCommand}"
                                                             CommandParameter="{Binding PortNum}"
                                                             ToolTip.Tip="Open the traffic monitor filtered to this port" />
                                                     <Button Content="Restart"
-                                                            FontSize="10" Padding="7,1"
+ Padding="7,1"
                                                             Classes="tab"
                                                             IsEnabled="{Binding CanRestart}"
                                                             ToolTip.Tip="{Binding RestartHint}"
@@ -852,7 +852,7 @@
                                         <Button Content="x"
                                                 AutomationProperties.Name="Close tab"
                                                 Classes="tab"
-                                                FontSize="10" Padding="5,2"
+ Padding="5,2"
                                                 IsVisible="{Binding !IsConsole}"
                                                 Command="{Binding $parent[ItemsControl].DataContext.CloseTabCommand}"
                                                 CommandParameter="{Binding}"
@@ -1100,9 +1100,9 @@
                                     <TextBox Grid.Column="0"
                                              Text="{Binding State.VisibleTable.Search, Mode=TwoWay}"
                                              PlaceholderText="Find a call, alias or port"
-                                             FontSize="11.5" MinHeight="26"
+ MinHeight="26"
                                              ToolTip.Tip="Narrow the rows to those that match" />
-                                    <Button Grid.Column="1" Content="Clear" FontSize="11" MinWidth="58"
+                                    <Button Grid.Column="1" Content="Clear" MinWidth="58"
                                             Command="{Binding State.ClearTableSearchCommand}" />
                                     <TextBlock Classes="caption" Grid.Column="2"
                                                Text="{Binding State.VisibleTable.CountText}"
@@ -1119,11 +1119,11 @@
                                         <ComboBox ItemsSource="{Binding State.VisibleTable.SortOptions}"
                                                   SelectedItem="{Binding State.VisibleTable.SortColumn, Mode=TwoWay}"
                                                   PlaceholderText="Unsorted"
-                                                  FontSize="11" MinWidth="96"
+ MinWidth="96"
                                                   ToolTip.Tip="Pick the column to sort by. Unsorted leaves the node's own order" />
                                         <CheckBox Content="Descending"
                                                   IsChecked="{Binding State.VisibleTable.SortDescending, Mode=TwoWay}"
-                                                  FontSize="11" VerticalAlignment="Center"
+ VerticalAlignment="Center"
                                                   ToolTip.Tip="Reverse the order, or click the heading again" />
                                     </StackPanel>
                                     <TextBlock Classes="caption" Grid.Column="2" Text="{Binding State.TableNotice}"
@@ -1137,23 +1137,23 @@
                                          until a row is selected. They stay in place, so the
                                          bar does not move. Export takes every visible row
                                          and needs only rows. -->
-                                    <Button Content="Station" FontSize="11" Margin="0,0,5,0"
+                                    <Button Content="Station" Margin="0,0,5,0"
                                             Command="{Binding State.OpenStationCommand}"
                                             IsEnabled="{Binding State.VisibleTable.HasSelection}"
                                             ToolTip.Tip="Everything known about the selected call sign" />
-                                    <Button Content="Connect" FontSize="11" Margin="0,0,5,0"
+                                    <Button Content="Connect" Margin="0,0,5,0"
                                             Command="{Binding State.ConnectToSelectedCommand}"
                                             IsEnabled="{Binding State.VisibleTable.HasSelection}"
                                             ToolTip.Tip="Open a session the same way the console C command does" />
-                                    <Button Content="Send mail" FontSize="11" Margin="0,0,5,0"
+                                    <Button Content="Send mail" Margin="0,0,5,0"
                                             Command="{Binding State.ComposeToSelectedCommand}"
                                             IsEnabled="{Binding State.VisibleTable.HasSelection}"
                                             ToolTip.Tip="Start a message to the selected station. Nothing is sent yet" />
-                                    <Button Content="Copy row" FontSize="11" Margin="0,0,5,0"
+                                    <Button Content="Copy row" Margin="0,0,5,0"
                                             Command="{Binding State.CopySelectedRowCommand}"
                                             IsEnabled="{Binding State.VisibleTable.HasSelection}"
                                             ToolTip.Tip="Copy the selected row as text" />
-                                    <Button Content="Export rows" FontSize="11"
+                                    <Button Content="Export rows"
                                             Command="{Binding State.ExportVisibleRowsCommand}"
                                             IsEnabled="{Binding !State.VisibleTable.IsEmpty}"
                                             ToolTip.Tip="Save every visible row as text" />
@@ -1177,7 +1177,7 @@
                                                    TextWrapping="Wrap"
                                                    Foreground="{DynamicResource MutedBrush}" />
                                     </StackPanel>
-                                    <Button Grid.Column="1" Content="Close" FontSize="11" MinWidth="60"
+                                    <Button Grid.Column="1" Content="Close" MinWidth="60"
                                             Command="{Binding DismissCommand}"
                                             VerticalAlignment="Top" />
                                 </Grid>
@@ -1305,9 +1305,9 @@
 
                             <StackPanel DockPanel.Dock="Top" Orientation="Horizontal"
                                         Spacing="4" Margin="8,6,8,4">
-                                <Button Content="Config warnings" FontSize="11" MinWidth="112"
+                                <Button Content="Config warnings" MinWidth="112"
                                         Command="{Binding State.ShowConfigWarningsCommand}" />
-                                <Button FontSize="11"
+                                <Button
                                         AutomationProperties.Name="Show runtime events"
                                         Content="{Binding State.RuntimeEventCount, StringFormat='Runtime events ({0})'}"
                                         Command="{Binding State.ShowRuntimeCommand}" />
@@ -1390,17 +1390,17 @@
                                     <Button Grid.Column="0"
                                             Content="{Binding Monitor.PauseLabel}"
                                             Command="{Binding Monitor.TogglePauseCommand}"
-                                            MinWidth="62" FontSize="11" />
+                                            MinWidth="62" />
                                     <Button Grid.Column="1" Content="Clear"
                                             Command="{Binding Monitor.ClearCommand}"
-                                            Margin="6,0,0,0" MinWidth="50" FontSize="11" />
+                                            Margin="6,0,0,0" MinWidth="50" />
                                     <Button Grid.Column="2" Content="Save trace..."
                                             Command="{Binding Monitor.SaveTraceCommand}"
-                                            Margin="6,0,0,0" MinWidth="86" FontSize="11"
+                                            Margin="6,0,0,0" MinWidth="86"
                                             ToolTip.Tip="Write the rows on screen to a text file" />
                                     <Button Grid.Column="3" Content="Save pcap..."
                                             Command="{Binding Monitor.SavePcapCommand}"
-                                            Margin="6,0,0,0" MinWidth="82" FontSize="11"
+                                            Margin="6,0,0,0" MinWidth="82"
                                             ToolTip.Tip="Write the rows on screen as a pcap file for Wireshark" />
                                     <StackPanel Grid.Column="4" Margin="8,0,0,0" VerticalAlignment="Center">
                                         <TextBlock Classes="caption" Text="{Binding Monitor.StateText}"
@@ -1418,32 +1418,32 @@
                                     <TextBlock Classes="caption" Text="Port" VerticalAlignment="Center"
                                                Foreground="{DynamicResource MutedBrush}" />
                                     <TextBox Text="{Binding Monitor.PortFilter}" Width="46" Margin="4,0,0,0"
-                                             FontSize="11" Padding="4,2"
+ Padding="4,2"
                                              ToolTip.Tip="Port number, or part of a port id. Blank shows every port." />
                                     <TextBlock Classes="caption" Text="Call" VerticalAlignment="Center" Margin="8,0,0,0"
                                                Foreground="{DynamicResource MutedBrush}" />
                                     <TextBox Text="{Binding Monitor.CallFilter}" Width="82" Margin="4,0,0,0"
-                                             FontSize="11" Padding="4,2"
+ Padding="4,2"
                                              ToolTip.Tip="Text that must appear in the source or destination. Blank shows every station." />
                                     <ComboBox ItemsSource="{Binding Monitor.FlowChoices}"
                                               SelectedItem="{Binding Monitor.FlowFilter, Mode=TwoWay}"
-                                              Width="62" Margin="8,0,0,0" FontSize="11"
+                                              Width="62" Margin="8,0,0,0"
                                               ToolTip.Tip="Show both directions, or only one" />
                                     <ComboBox ItemsSource="{Binding Monitor.FrameTypeChoices}"
                                               SelectedItem="{Binding Monitor.FrameTypeFilter, Mode=TwoWay}"
-                                              Width="82" Margin="6,0,0,0" FontSize="11"
+                                              Width="82" Margin="6,0,0,0"
                                               ToolTip.Tip="Show one frame type, or all of them" />
                                     <TextBlock Classes="caption" Text="PID" VerticalAlignment="Center" Margin="8,0,0,0"
                                                Foreground="{DynamicResource MutedBrush}" />
                                     <TextBox Text="{Binding Monitor.PidFilter}" Width="52" Margin="4,0,0,0"
-                                             FontSize="11" Padding="4,2"
+ Padding="4,2"
                                              ToolTip.Tip="A protocol id as 0xF0, F0 or 240. Blank shows every PID." />
                                     <TextBlock Classes="hint" Text="Find" Margin="8,0,4,0" VerticalAlignment="Center" />
                                     <TextBox Text="{Binding Monitor.SearchFilter}" Width="120"
-                                             FontSize="11" Padding="4,2"
+ Padding="4,2"
                                              ToolTip.Tip="Text that must appear anywhere in the line. Blank shows everything." />
                                     <Button Content="All" Command="{Binding Monitor.ClearFiltersCommand}"
-                                            Margin="6,0,0,0" MinWidth="40" FontSize="11"
+                                            Margin="6,0,0,0" MinWidth="40"
                                             ToolTip.Tip="Remove every filter" />
                                     <TextBlock Classes="caption" Text="{Binding Monitor.CountsText}"
                                                Margin="8,0,0,0" VerticalAlignment="Center"
@@ -1469,14 +1469,14 @@
                                         <TextBlock Classes="sectionHeading"
                                                    Text="{Binding Monitor.DetailHeading}" />
                                         <SelectableTextBlock Text="{Binding Monitor.DetailAddresses}"
-                                                             FontSize="11"
+
                                                              Foreground="{DynamicResource TextBrush}"
                                                              TextWrapping="Wrap" />
                                         <SelectableTextBlock Text="{Binding Monitor.DetailType}"
-                                                             FontSize="11"
+
                                                              Foreground="{DynamicResource MutedBrush}" />
                                         <SelectableTextBlock Text="{Binding Monitor.DetailSequence}"
-                                                             FontSize="11"
+
                                                              Foreground="{DynamicResource MutedBrush}" />
                                         <TextBlock Classes="caption" Text="{Binding Monitor.DetailProblem}"
                                                    IsVisible="{Binding Monitor.HasProblem}"
@@ -1487,12 +1487,12 @@
                                     <ToggleButton Grid.Row="0" Grid.Column="1"
                                                   Content="{Binding Monitor.HexLabel}"
                                                   Command="{Binding Monitor.ToggleHexCommand}"
-                                                  FontSize="11" MinWidth="52"
+ MinWidth="52"
                                                   Margin="6,0,0,0" VerticalAlignment="Top"
                                                   ToolTip.Tip="Show the information field as bytes" />
                                     <SelectableTextBlock Grid.Row="1" Grid.ColumnSpan="2"
                                                          Text="{Binding Monitor.InfoView}"
-                                                         FontFamily="monospace" FontSize="11"
+                                                         FontFamily="monospace"
                                                          Margin="0,4,0,0" MaxHeight="120"
                                                          TextWrapping="Wrap"
                                                          Foreground="{DynamicResource TextBrush}" />
@@ -1537,7 +1537,7 @@
                                                Text="NOW" VerticalAlignment="Center" />
                                     <Button Grid.Column="1" Content="Show warnings"
                                             Command="{Binding Dashboard.ShowWarningsCommand}"
-                                            FontSize="11" MinWidth="104"
+ MinWidth="104"
                                             ToolTip.Tip="Open the Warnings table" />
                                 </Grid>
 
@@ -1668,7 +1668,7 @@
                                     <ComboBox Grid.Column="1"
                                               ItemsSource="{Binding Dashboard.FilterChoices}"
                                               SelectedItem="{Binding Dashboard.SelectedFilter, Mode=TwoWay}"
-                                              FontSize="11" MinWidth="140"
+ MinWidth="140"
                                               ToolTip.Tip="Show everything, or only the rows that went wrong" />
                                 </Grid>
 
@@ -1748,11 +1748,11 @@
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4"
                                     VerticalAlignment="Top">
-                            <Button Content="Mailbox" FontSize="10" MinWidth="56"
+                            <Button Content="Mailbox" MinWidth="56"
                                     IsVisible="{Binding OpensMailbox}"
                                     Command="{Binding Open}"
                                     ToolTip.Tip="Open the mailbox" />
-                            <Button Content="Dismiss" FontSize="10" MinWidth="56"
+                            <Button Content="Dismiss" MinWidth="56"
                                     Command="{Binding Dismiss}" />
                         </StackPanel>
                     </Grid>
