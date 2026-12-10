@@ -9,8 +9,8 @@ finished is left out, and listed at the end for reference.
 - **Last updated:** 10 December 2026.
 - **Repository:** `Rob277/QSPacket`, branch `main`.
 - **Tests:** 1432 Core, 468 App, all passing (chunk 46 closed).
-- **Next chunk:** 47, release. It needs a `v0.1.0` tag, a read of the packaged run, one install of
-  the `.deb` (WSL Ubuntu is available here), and the sysop's answer on the Windows installer.
+- **Next chunk:** 47, release. The tag, the packaged run and the WSL install are done; the
+  Windows installer decision is still open, and so is the `v0.1.0` tag itself.
 - **Skipped for now:** chunk 34 needs a radio, a second station and a real CMS login. Chunks 35 and 36 were taken instead.
 - **State:** M1-M8 and chunks 35-45 done. The second pass, chunks 37-47, is new work found by looking at the finished app; do it before chunk 34.
 
@@ -1155,7 +1155,7 @@ its peers in its own folder), so a real `FORWARD` with extra trailing parts was 
 
 Gate at the close: build 0 errors, 1432 Core and 468 App tests pass.
 
-### Chunk 47: release
+### Chunk 47: release — in progress (10 Dec)
 
 **Why.** The packaging work is written but never run.
 
@@ -1170,7 +1170,41 @@ build one speculatively.
 
 **Done when** a tagged run produced both artifacts and the `.deb` was started once.
 
-**What it needs, checked 10 Dec:**
+**Result so far (10 Dec).**
+
+1. **The icon exists.** `packaging/debian/usr/share/icons/hicolor/256x256/apps/qspacket.png`
+   (256x256 RGBA), drawn by a small script kept out of the tree: a rounded dark tile, a station dot
+   with three signal arcs, and a packet block. `build-deb.sh` and `package.yml` both copy it, and
+   the package check now fails if the icon, the desktop entry or the launcher is missing.
+2. **`v0.1.0-rc1` is tagged and pushed** (`99e6380`). The `package` run
+   ([48576735612](https://github.com/Rob277/QSPacket/actions/runs/48576735612)) is green from end to
+   end: version `0.1.0-rc1`, publish, `.deb`, Windows zip, both artifacts uploaded, pre-release
+   created. The `.deb` step's own contents check found the launcher and the binary.
+3. **The release holds two assets:** `qspacket_0.1.0-rc1_amd64.deb` (40.8 MB) and
+   `qspacket_0.1.0-rc1_win-x64.zip` (81.8 MB).
+4. **Installed in WSL Ubuntu** from the release asset, not from a local build: `dpkg -i` reported
+   `Setting up qspacket (0.1.0-rc1)`, and `dpkg -s` says `install ok installed`. `dpkg -L` shows
+   `/usr/bin/qspacket`, `/usr/share/applications/qspacket.desktop` and the icon at
+   `/usr/share/icons/hicolor/256x256/apps/qspacket.png`, which `file` reads as `PNG image data,
+   256 x 256`.
+5. **Started once** through the installed launcher (WSLg, `DISPLAY=:0`). It stayed up for the 20
+   seconds it was given and wrote no error: `2026-12-10 10:13:45 … Configuration:
+   /home/rob27/.config/QSPacket/qspacket.cfg`, then `This looks like a first run: no NODECALL is
+   set. Open File → Setup Wizard to configure the node.` `qspacket-errors.log` has no line from
+   that run.
+6. **`build-deb.sh` was run too**, in the Linux filesystem as its header requires: it built and
+   tested, then made `out/qspacket_0.1.0-rc1_amd64.deb` (39 MB). So both the script and the
+   workflow produce a package with the icon.
+
+Two small things found and fixed or noted:
+- `qspacket.desktop` had no final newline; it does now (after the tag, so it is a one-character
+  change on `main`, not in the rc1 package).
+- The App test suite writes an unobserved-task exception to
+  `~/.config/QSPacket/qspacket-errors.log` from `SetupTestWindowTests.VisibleButton` (`PathIcon`
+  cast to `string`). The suite passes; the exception is rethrown by a finalizer in a helper, and
+  it lands in the same log file the app uses. Small, and worth a later tidy.
+
+**What it needed, checked before the tag:**
 - No tag exists yet (`git tag` is empty), so this is the first packaged run.
 - `.github/workflows/package.yml` fires on a `v*` tag, publishes a self-contained `linux-x64`
   and `win-x64` build, makes a `.deb` and a `.zip`, and creates a **pre-release**. A tag like
@@ -1178,9 +1212,8 @@ build one speculatively.
 - `ci.yml` runs both suites on push to `main`, so a tag taken from a green `main` is the safe one.
 - A Linux machine is not needed for step 2: WSL Ubuntu is installed here, so `dpkg -i` and one
   start of `qspacket` can be done in it.
-- **The package has no icon.** `qspacket.desktop` says `Icon=qspacket`, and neither
-  `build-deb.sh` nor `package.yml` copies an icon into `usr/share/icons/hicolor/256x256/apps`;
-  there is no icon file in the repository. The entry will show a default icon until one exists.
+- ~~The package has no icon.~~ Fixed before the tag: the icon is in the tree and copied by both
+  paths, and the package check looks for it.
 - The Windows installer is a decision, not work in hand: the zip is the only Windows artifact
   the workflow makes. Say yes or no before anything is built.
 
