@@ -1669,6 +1669,31 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             (copy is null ? "" : $"; the previous file is kept as {Path.GetFileName(copy)}"));
     }
 
+    // ------------------------------------------------------- web status page
+
+    /// <summary>Where the status page answers, or an empty string when it is off.</summary>
+    public string WebStatusUrl =>
+        QSPacket.Core.Internet.WebStatusServer.Url(Config.WebStatusBind, Config.WebStatusPort);
+
+    /// <summary>
+    /// Opens the read-only status page in the sysop's browser. Nothing is sent
+    /// and nothing is changed; a node with the page off says so instead of
+    /// opening an address that would refuse the connection.
+    /// </summary>
+    public void OpenWebPage(string? url = null)
+    {
+        string target = string.IsNullOrWhiteSpace(url) ? WebStatusUrl : url;
+
+        if (target.Length == 0)
+        {
+            AppendLine(ConsoleLineKind.Info,
+                "The status page is off. Set a port in Setup > Network to use it.");
+            return;
+        }
+
+        WindowRequested?.Invoke(this, "url:" + target);
+    }
+
     /// <summary>
     /// Opens the connect bar with a call already in it, from a table row. It
     /// does not dial: the same button that the sysop presses after typing the

@@ -642,6 +642,28 @@
                                      PlaceholderText="15 (minutes)" />
                         </StackPanel>
 
+                        <TextBlock Classes="sectionHeading" Text="Read-only status page" />
+
+                        <TextBlock Classes="hint" TextWrapping="Wrap"
+                                   Text="A page for a phone on the same bench: this node's callsign, its ports, the stations heard lately, mail held and today's counts. It never shows a password, a note or a message, and there is no page that changes anything. An empty port keeps it off; an address beyond loopback needs a token, and the node will not start the page without one." />
+
+                        <StackPanel Margin="24,0,0,10" Spacing="3">
+                            <TextBox Text="{Binding WebPort}" MaxWidth="120" HorizontalAlignment="Left"
+                                     PlaceholderText="8090 (empty keeps it off)" />
+                            <TextBox Text="{Binding WebBind}" MaxWidth="200" HorizontalAlignment="Left"
+                                     PlaceholderText="127.0.0.1" />
+                            <TextBox Text="{Binding WebToken}" MaxWidth="260" HorizontalAlignment="Left"
+                                     PlaceholderText="Token, needed beyond loopback" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="Open the page" FontSize="11"
+                                        Command="{Binding OpenWebPageCommand}"
+                                        IsEnabled="{Binding CanOpenWebPage}"
+                                        ToolTip.Tip="Open the address in your browser. The page answers only while the node runs with this setting saved." />
+                                <TextBlock Text="{Binding WebPageUrl}" VerticalAlignment="Center"
+                                           FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+                            </StackPanel>
+                        </StackPanel>
+
                         <TextBlock Classes="sectionHeading" Text="Diagnostics and remote access"
                                    IsVisible="{Binding ShowAdvanced}" />
 

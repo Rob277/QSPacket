@@ -276,6 +276,10 @@ public sealed partial class MainWindowViewModel
             case "mailbox":
                 ShowMailbox();
                 break;
+
+            case "webpage":
+                OpenWebPage();
+                break;
         }
     }
 }

@@ -62,6 +62,7 @@ public static class CommandPalette
         PaletteItem.Screen("Warnings table", "Configuration and runtime warnings", "table:5"),
         PaletteItem.Screen("Setup", "Change the configuration", "setup"),
         PaletteItem.Screen("Mailbox", "Read, write and kill messages", "mailbox"),
+        PaletteItem.Screen("Status page", "The read-only web page, if a port is set", "webpage"),
 
         PaletteItem.Command("INFO", "Node information", "I"),
         PaletteItem.Command("NODES", "List NET/ROM nodes", "N"),

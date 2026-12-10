@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -853,6 +854,13 @@ public partial class MainWindow : Window
         var vm = ViewModel;
         if (vm is null) return;
 
+        // A URL is opened where it is asked for, not switched to as a screen.
+        if (which.StartsWith("url:", StringComparison.Ordinal))
+        {
+            OpenInBrowser(which["url:".Length..]);
+            return;
+        }
+
         switch (which)
         {
             case "wizard":
@@ -925,6 +933,22 @@ public partial class MainWindow : Window
         _setup?.ShowSection(section);
     }
 
+    /// <summary>
+    /// Opens an address in the sysop's own browser. A machine with no browser
+    /// registered cannot open one, and that must not take the window down.
+    /// </summary>
+    private static void OpenInBrowser(string url)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            // Nothing else to do: the address is shown in Setup if it is needed.
+        }
+    }
+
     private void ShowSetup(MainWindowViewModel vm)
     {
         if (_setup is { IsVisible: true })
@@ -935,7 +959,14 @@ public partial class MainWindow : Window
 
         try
         {
-            _setup = new SetupMenuWindow { DataContext = new SetupMenuViewModel(vm) };
+            var setup = new SetupMenuViewModel(vm)
+            {
+                // The page's Open button uses the node's own browser opening,
+                // so there is one way to reach a web address in this program.
+                OpenUrl = url => vm.OpenWebPage(url),
+            };
+
+            _setup = new SetupMenuWindow { DataContext = setup };
             _setup.Closed += (_, _) => _setup = null;
             _setup.Show(this);
         }

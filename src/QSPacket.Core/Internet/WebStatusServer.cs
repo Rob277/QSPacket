@@ -31,6 +31,43 @@ public sealed class WebStatusServer : IAsyncDisposable
     public static readonly TimeSpan DefaultRequestTimeout = TimeSpan.FromSeconds(5);
 
     /// <summary>
+    /// The address a person types to read the page, or an empty string when no
+    /// port is set. A wildcard bind is shown as loopback: a browser cannot open
+    /// 0.0.0.0, and on this machine that is where the page answers.
+    /// </summary>
+    public static string Url(string bind, int port)
+    {
+        if (port is <= 0 or > 65535) return "";
+
+        string host = bind.Trim();
+
+        if (host.Length == 0 || host is "0.0.0.0" or "*" or "::" or "[::]")
+            host = "127.0.0.1";
+
+        // An IPv6 literal needs its brackets back in a URL.
+        if (host.Contains(':') && !host.StartsWith('[')) host = $"[{host}]";
+
+        return $"http://{host}:{port}/";
+    }
+
+    /// <summary>
+    /// True when a bind address reaches only this machine. An empty box means
+    /// the default, which is loopback; a wildcard or a named address does not.
+    /// </summary>
+    public static bool IsLoopbackBind(string bind)
+    {
+        string text = bind.Trim();
+
+        if (text.Length == 0 || text.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        if (text is "0.0.0.0" or "*" or "::" or "[::]") return false;
+
+        return IPAddress.TryParse(text.Trim('[', ']'), out IPAddress? address)
+            && IPAddress.IsLoopback(address);
+    }
+
+    /// <summary>
     /// The largest request accepted. A status page needs one short line and a
     /// few headers; anything larger is a probe or a mistake.
     /// </summary>

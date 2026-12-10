@@ -8,8 +8,8 @@ finished is left out, and listed at the end for reference.
 
 - **Last updated:** 10 December 2026.
 - **Repository:** `Rob277/QSPacket`, branch `main`.
-- **Tests:** 1409 Core, 449 App, all passing (chunk 38); CI green at `1bb5552`.
-- **Next chunk:** 39 (the web status page in Setup), then the rest of the second pass.
+- **Tests:** 1413 Core, 458 App, all passing (chunk 39); CI green at `1bb5552`.
+- **Next chunk:** 40 (one write path for configuration changes), then the rest of the second pass.
 - **Skipped for now:** chunk 34 needs a radio, a second station and a real CMS login. Chunks 35 and 36 were taken instead.
 - **State:** M1-M8 and chunks 35-36 done. The second pass, chunks 37-47, is new work found by looking at the finished app; do it before chunk 34.
 
@@ -58,7 +58,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | [x] | M7 Bigger views | 26–29 done |
 | [x] | M8 Code health | 30–33 done |
 | [ ] | M9 On-air validation | 34 skipped: needs hardware |
-| [ ] | M10 Second pass | 37-38 done; 39-47, see the end of this file |
+| [ ] | M10 Second pass | 37-39 done; 40-47, see the end of this file |
 | [ ] | M10 Packaging and docs | 35 done, 36 next |
 | [ ] | M4 Visibility | 13–16 |
 | [ ] | M5 Console and shell | 17–20 |
@@ -373,11 +373,17 @@ TNC, modem or network loss; persistence after a restart.
 
 ## Noted during the work, for a later look
 
-- The canonical writer (`SerializeCanonical`, used when a config has no source layout,
-  which is every first-run config) did not write `DIREWOLFPATH`, so a path typed in the
-  wizard was lost on the first save. Found in chunk 38 while the working copy lost the
-  path; fixed with a round-trip test. Look for other globals the canonical writer skips.
-  (Chunk 38.)
+- ~~The canonical writer skipped `DIREWOLFPATH`.~~ Fixed in chunk 38, with a round-trip test
+  that sets every global away from its default. (Chunk 38.)
+- **A bigger hole of the same kind, fixed in chunk 39:** the layout writer asks
+  `GetGlobalValue` for the value of each line it keeps, and that list was missing
+  `APRSISHOST`, `APRSISNETPORT`, `APRSISFILTER`, `APRSISRFPORT`, `NODEMAPSERVER`,
+  `NODEMAPPORT`, `NODEMAPINTERVAL`, `SNMPPORT`, `SNMPBIND`, `SNMPCOMMUNITY`,
+  `TELNETPORT`, `TELNETBIND`, `STATSRETENTION`, `WEBPORT`, `WEBBIND` and `WEBTOKEN`.
+  An edit to any of them was written back unchanged, so Setup silently saved the old
+  value. All are in the list now, with a test that changes them after loading and reads
+  the text back. `GetPortValue` has not been audited the same way; do it with chunk 40.
+  (Chunk 39.)
 - Setup's port rows now show the parser's own diagnostics, because the window edits a parsed
   copy. A port with no `BAND` shows its warning at once; that is the same warning the node
   would give. (Chunk 38.)
@@ -633,7 +639,7 @@ or copy the fields the window edits.
 **Done when.** A typed change plus Cancel leaves both the saved file and the live config
 alone, the gate is green, and `README.md` says what Cancel does.
 
-### Chunk 39: the web status page in Setup
+### Chunk 39: the web status page in Setup — done
 
 **Why.** `WEBPORT`, `WEBBIND` and `WEBTOKEN` exist only in the file. There is no Setup field,
 no search hit and no palette entry, while every other network service is set in the window.

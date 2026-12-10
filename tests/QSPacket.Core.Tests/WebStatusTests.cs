@@ -274,4 +274,33 @@ public sealed class WebStatusTests
         using var reader = new StreamReader(stream, Encoding.ASCII);
         return await reader.ReadToEndAsync();
     }
+
+    [Fact]
+    public void The_address_is_the_one_a_browser_can_open()
+    {
+        Assert.Equal("", WebStatusServer.Url("127.0.0.1", 0));
+        Assert.Equal("http://127.0.0.1:8090/", WebStatusServer.Url("127.0.0.1", 8090));
+        Assert.Equal("http://192.0.2.10:8090/", WebStatusServer.Url("192.0.2.10", 8090));
+
+        // A wildcard bind is not openable, and on this machine the page is on
+        // loopback, so that is what the address says.
+        Assert.Equal("http://127.0.0.1:8090/", WebStatusServer.Url("0.0.0.0", 8090));
+        Assert.Equal("http://127.0.0.1:8090/", WebStatusServer.Url("", 8090));
+
+        // An IPv6 literal needs its brackets in a URL.
+        Assert.Equal("http://[::1]:8090/", WebStatusServer.Url("::1", 8090));
+    }
+
+    [Fact]
+    public void A_bind_beyond_this_machine_is_not_loopback()
+    {
+        Assert.True(WebStatusServer.IsLoopbackBind(""));
+        Assert.True(WebStatusServer.IsLoopbackBind("127.0.0.1"));
+        Assert.True(WebStatusServer.IsLoopbackBind("localhost"));
+        Assert.True(WebStatusServer.IsLoopbackBind("::1"));
+
+        Assert.False(WebStatusServer.IsLoopbackBind("0.0.0.0"));
+        Assert.False(WebStatusServer.IsLoopbackBind("192.0.2.10"));
+        Assert.False(WebStatusServer.IsLoopbackBind("shack.example.net"));
+    }
 }

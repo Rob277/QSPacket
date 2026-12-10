@@ -81,6 +81,9 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         Telnet = _working.TelnetEnabled;
         TelnetPort = _working.TelnetPort > 0 ? _working.TelnetPort.ToString() : "";
         TelnetBind = _working.TelnetBind;
+        WebPort = _working.WebStatusPort > 0 ? _working.WebStatusPort.ToString() : "";
+        WebBind = _working.WebStatusBind;
+        WebToken = _working.WebStatusToken;
         AprsIsHost = _working.AprsIsHost;
         AprsIsPort = _working.AprsIsPort.ToString();
         AprsIsFilter = _working.AprsIsFilter;
@@ -246,6 +249,9 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         new("Winlink telnet P2P port", "RMSTELNETPORT", "Network"),
         new("Winlink telnet P2P address", "RMSTELNETBIND", "Network"),
         new("Winlink telnet P2P password", "RMSTELNETPASSWORD", "Network"),
+        new("Status page port", "WEBPORT", "Network"),
+        new("Status page address", "WEBBIND", "Network"),
+        new("Status page token", "WEBTOKEN", "Network"),
         new("Winlink HF (ARDOP)", "ARDOPENABLED", "Network"),
         new("HF gateway callsign", "ARDOPCALL", "Network"),
         new("ARDOP modem", "ARDOPMODEM", "Network"),
@@ -317,6 +323,11 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         lines.Add(_working.RmsTelnetPort > 0
             ? $"Winlink telnet P2P: {Where(_working.RmsTelnetBind, "127.0.0.1", _working.RmsTelnetPort)}"
             : "Winlink telnet P2P: off");
+
+        int.TryParse(WebPort.Trim(), out int webPagePort);
+        lines.Add(webPagePort > 0
+            ? $"Status page: {QSPacket.Core.Internet.WebStatusServer.Url(WebBind, webPagePort)}"
+            : "Status page: off");
 
         lines.Add($"ARDOP modem ({(_working.ArdopModem.Length > 0 ? _working.ArdopModem : "EXTERNAL")}): " +
                   $"{(_working.ArdopHost.Length > 0 ? _working.ArdopHost : "127.0.0.1")}" +
@@ -477,6 +488,20 @@ public sealed partial class SetupMenuViewModel : ObservableObject
 
     /// <summary>Address the telnet console binds to.</summary>
     [ObservableProperty] private string _telnetBind = "127.0.0.1";
+
+    /// <summary>TCP port for the read-only status page, empty or 0 for off.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WebPageUrl))]
+    [NotifyPropertyChangedFor(nameof(CanOpenWebPage))]
+    private string _webPort = "";
+
+    /// <summary>Address the status page binds to. Loopback unless changed.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WebPageUrl))]
+    private string _webBind = "127.0.0.1";
+
+    /// <summary>The token a caller sends when the page answers beyond loopback.</summary>
+    [ObservableProperty] private string _webToken = "";
 
     /// <summary>APRS-IS server the gateway logs in to.</summary>
     [ObservableProperty] private string _aprsIsHost = "rotate.aprs2.net";
@@ -1465,6 +1490,23 @@ public sealed partial class SetupMenuViewModel : ObservableObject
                 notes.Add(new SetupNote(
                     "SNMP is on with no community, so the agent will refuse every request.", Error: false));
 
+            if (WebPort.Trim().Length > 0 &&
+                !(int.TryParse(WebPort.Trim(), out int webPagePort) && webPagePort is >= 0 and <= 65535))
+            {
+                notes.Add(new SetupNote(
+                    "The status page port must be a whole number from 0 to 65535. 0 turns the page off.",
+                    Error: true));
+            }
+            else if (preview.WebStatusPort > 0 &&
+                     WebToken.Trim().Length == 0 &&
+                     !QSPacket.Core.Internet.WebStatusServer.IsLoopbackBind(preview.WebStatusBind))
+            {
+                notes.Add(new SetupNote(
+                    "The status page answers beyond this machine and has no token, so the node will " +
+                    "refuse to start it. Add a token, or use 127.0.0.1.",
+                    Error: false));
+            }
+
             if (preview.Ports.Any(port =>
                     port.Type.Equals("SOUNDCARD", StringComparison.OrdinalIgnoreCase)) &&
                 DireWolfWarning.Length > 0)
@@ -1680,6 +1722,30 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         Models?.SetSelected(value);
     }
 
+    // ------------------------------------------------------- web status page
+
+    /// <summary>
+    /// The page's address from the boxes as they stand, or an empty string when
+    /// no port is set. It is what the Open button uses, so a page set here can be
+    /// read before the settings are saved.
+    /// </summary>
+    public string WebPageUrl =>
+        int.TryParse(WebPort.Trim(), out int port)
+            ? QSPacket.Core.Internet.WebStatusServer.Url(WebBind, port)
+            : "";
+
+    /// <summary>False while the page is off, so the button cannot open nothing.</summary>
+    public bool CanOpenWebPage => WebPageUrl.Length > 0;
+
+    /// <summary>Set by the window: open a page in the sysop's own browser.</summary>
+    public Action<string>? OpenUrl { get; set; }
+
+    [RelayCommand]
+    private void OpenWebPage()
+    {
+        if (WebPageUrl.Length > 0) OpenUrl?.Invoke(WebPageUrl);
+    }
+
     // ------------------------------------------------------------- actions
 
     /// <summary>Raised when the window should close; true when it saved.</summary>
@@ -1846,6 +1912,12 @@ public sealed partial class SetupMenuViewModel : ObservableObject
                 : 0;
         target.TelnetBind =
             TelnetBind.Trim().Length > 0 ? TelnetBind.Trim() : "127.0.0.1";
+        target.WebStatusPort =
+            int.TryParse(WebPort.Trim(), out int webPort) && webPort is >= 0 and <= 65535
+                ? webPort
+                : 0;
+        target.WebStatusBind = WebBind.Trim().Length > 0 ? WebBind.Trim() : "127.0.0.1";
+        target.WebStatusToken = WebToken.Trim();
         target.AprsIsHost =
             AprsIsHost.Trim().Length > 0 ? AprsIsHost.Trim() : "rotate.aprs2.net";
         target.AprsIsPort =

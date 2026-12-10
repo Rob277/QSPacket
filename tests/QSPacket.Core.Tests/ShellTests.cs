@@ -178,7 +178,7 @@ public sealed class CommandPaletteTests
     [Fact]
     public void EveryScreenKeyIsOneTheWindowKnows()
     {
-        string[] known = ["console", "setup", "mailbox",
+        string[] known = ["console", "setup", "mailbox", "webpage",
             "table:0", "table:1", "table:2", "table:3", "table:4", "table:5", "table:6", "table:7"];
 
         foreach (PaletteItem screen in CommandPalette.Catalogue.Where(i => i.Kind == PaletteKind.Screen))
