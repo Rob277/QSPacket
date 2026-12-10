@@ -219,9 +219,6 @@ public sealed class DxClusterService : IAsyncDisposable
                 using var client = new TcpClient();
                 await client.ConnectAsync(_host, _port, cancellationToken).ConfigureAwait(false);
 
-                Status = "connected";
-                LastError = null;
-
                 using var stream = client.GetStream();
                 using var writer = new StreamWriter(stream, Encoding.ASCII, leaveOpen: true) { AutoFlush = true };
                 using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
@@ -230,7 +227,13 @@ public sealed class DxClusterService : IAsyncDisposable
                 // what should appear in the spotter list.
                 if (_login.Length > 0) await writer.WriteLineAsync(_login).ConfigureAwait(false);
 
+                // The writer must be in place before the status says connected:
+                // a station that reads IsConnected and posts straight away
+                // would otherwise be told the feed is down while it is up.
                 _writer = writer;
+
+                Status = "connected";
+                LastError = null;
 
                 while (!cancellationToken.IsCancellationRequested)
                 {

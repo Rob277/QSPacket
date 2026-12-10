@@ -263,7 +263,9 @@ public class NodeCommandServerTests : IAsyncDisposable
                    && Reply().Contains("< [", StringComparison.Ordinal)
                    && Reply().Contains("Result: PASS", StringComparison.Ordinal),
                 "the loopback RMS test to report its session and verdict",
-                TimeSpan.FromSeconds(20),
+                // The loopback dial runs real AX.25 timers, and a two-core CI
+                // runner spends far longer in them than this machine does.
+                TimeSpan.FromSeconds(60),
                 Reply);
 
             string reply = Reply();

@@ -49,7 +49,15 @@ public sealed class DxClusterPostTests
         await using var dx = new DxClusterService("127.0.0.1", port, "GB7TST");
 
         dx.Start();
-        await WaitForAsync(() => dx.IsConnected);
+        // A loaded runner can take seconds to accept the loopback connection.
+        // Wait for the feed's own state and fail with that state if it never
+        // comes up, rather than posting into a dead socket and calling the
+        // refusal a result.
+        await TestWait.UntilAsync(
+            () => dx.IsConnected,
+            "the DX cluster feed to report connected",
+            TimeSpan.FromSeconds(30),
+            () => "status: " + dx.Status + "\nlast error: " + (dx.LastError ?? "none"));
 
         string result = await dx.SendSpotAsync("K1ABC", 14025, "Strong into New England");
 
@@ -106,17 +114,5 @@ public sealed class DxClusterPostTests
 
         Assert.Contains("not connected", result);
         Assert.DoesNotContain("Posted", result);
-    }
-
-    private static async Task WaitForAsync(Func<bool> condition, int timeoutMs = 5000)
-    {
-        using var timeout = new CancellationTokenSource(timeoutMs);
-
-        while (!condition())
-        {
-            if (timeout.IsCancellationRequested) break;
-            try { await Task.Delay(20, timeout.Token); }
-            catch (OperationCanceledException) { break; }
-        }
     }
 }
