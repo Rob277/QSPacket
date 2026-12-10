@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:QSPacket.App.ViewModels"
+        xmlns:conv="using:QSPacket.App.Converters"
         x:Class="QSPacket.App.Views.SetupWizardWindow"
         x:DataType="vm:SetupWizardViewModel"
         Title="QSPacket — First-time Setup"
@@ -8,6 +9,10 @@
         MinWidth="640" MinHeight="520"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource SurfaceBrush}">
+
+    <Window.Resources>
+        <conv:PaletteBrushConverter x:Key="PaletteBrush" />
+    </Window.Resources>
 
     <DockPanel LastChildFill="True">
 
@@ -21,7 +26,21 @@
                 <TextBlock Text="{Binding PageTitle}"
                            Foreground="{DynamicResource TextBrush}"
                            Classes="title" FontWeight="SemiBold" />
-                <ProgressBar Value="{Binding CurrentPage}" Minimum="0" Maximum="5" Height="3" />
+                <!--  The steps as words: done, here, and still to come.  -->
+                <ItemsControl ItemsSource="{Binding Steps}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="14" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:WizardStep">
+                            <TextBlock Text="{Binding Name}" Classes="body"
+                                       FontWeight="{Binding Weight}"
+                                       Foreground="{Binding Brush, Converter={StaticResource PaletteBrush}}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </StackPanel>
         </Border>
 
@@ -73,6 +92,11 @@
                                  HorizontalAlignment="Left" />
                         <TextBlock Text="Your licensed callsign, with an SSID if this is not your primary station."
                                    Foreground="{DynamicResource MutedBrush}" Classes="caption" />
+                        <!--  The reason sits under the field that blocks Next.  -->
+                        <TextBlock Text="{Binding NodeCallProblem}" Classes="caption"
+                                   Foreground="{DynamicResource WarnBrush}"
+                                   TextWrapping="Wrap"
+                                   IsVisible="{Binding NodeCallProblem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                     </StackPanel>
 
                     <StackPanel Spacing="4">
@@ -81,6 +105,10 @@
                                  HorizontalAlignment="Left" />
                         <TextBlock Text="Six characters at most. This is what NET/ROM neighbours display."
                                    Foreground="{DynamicResource MutedBrush}" Classes="caption" />
+                        <TextBlock Text="{Binding NodeAliasProblem}" Classes="caption"
+                                   Foreground="{DynamicResource WarnBrush}"
+                                   TextWrapping="Wrap"
+                                   IsVisible="{Binding NodeAliasProblem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                     </StackPanel>
 
                     <StackPanel Spacing="4">
@@ -91,16 +119,29 @@
                                    Foreground="{DynamicResource MutedBrush}" Classes="caption" />
                     </StackPanel>
 
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="Description" Foreground="{DynamicResource TextBrush}" Classes="body" />
-                        <TextBox Text="{Binding MapComment}" PlaceholderText="A short description of this node"
-                                 AcceptsReturn="True" Height="60" TextWrapping="Wrap" />
-                    </StackPanel>
+                    <!--  These three have defaults, so a first-time sysop need
+                          not think about them on the way to a working node.  -->
+                    <CheckBox IsChecked="{Binding ShowMore}"
+                              Content="More settings (optional)" />
 
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="Idle timeout (minutes)" Foreground="{DynamicResource TextBrush}" Classes="body" />
-                        <NumericUpDown Value="{Binding IdleTimeoutMinutes}" Minimum="1" Maximum="240" MaxWidth="260"
-                                       HorizontalAlignment="Left" />
+                    <StackPanel Spacing="14" IsVisible="{Binding ShowMore}">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Description" Foreground="{DynamicResource TextBrush}" Classes="body" />
+                            <TextBox Text="{Binding MapComment}" PlaceholderText="A short description of this node"
+                                     AcceptsReturn="True" Height="60" TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Idle timeout (minutes)" Foreground="{DynamicResource TextBrush}" Classes="body" />
+                            <NumericUpDown Value="{Binding IdleTimeoutMinutes}" Minimum="1" Maximum="240" MaxWidth="260"
+                                           HorizontalAlignment="Left" />
+                        </StackPanel>
+
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Connect text" Foreground="{DynamicResource TextBrush}" Classes="body" />
+                            <TextBox Text="{Binding ConnectText}" AcceptsReturn="True" Height="60"
+                                     TextWrapping="Wrap" />
+                        </StackPanel>
                     </StackPanel>
 
                     <StackPanel Spacing="4">
@@ -114,11 +155,6 @@
                         </Grid>
                     </StackPanel>
 
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="Connect text" Foreground="{DynamicResource TextBrush}" Classes="body" />
-                        <TextBox Text="{Binding ConnectText}" AcceptsReturn="True" Height="60"
-                                 TextWrapping="Wrap" />
-                    </StackPanel>
                 </StackPanel>
 
                 <!--   2. Ports -->

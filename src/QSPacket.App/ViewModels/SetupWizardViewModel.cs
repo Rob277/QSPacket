@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using QSPacket.Core.Config;
@@ -15,6 +16,14 @@ namespace QSPacket.App.ViewModels;
 /// writes to a real setting that the node acts on.
 /// </para>
 /// </summary>
+/// <summary>One word in the wizard's stepper.</summary>
+public sealed record WizardStep(string Name, bool IsCurrent, bool IsDone)
+{
+    public string Brush => IsCurrent ? "AccentBrush" : IsDone ? "MutedBrush" : "GhostBrush";
+
+    public FontWeight Weight => IsCurrent ? FontWeight.Bold : FontWeight.Normal;
+}
+
 public sealed partial class SetupWizardViewModel : ObservableObject
 {
     private readonly MainWindowViewModel _main;
@@ -59,6 +68,8 @@ public sealed partial class SetupWizardViewModel : ObservableObject
 
         SelectedPort = Ports.FirstOrDefault();
         CurrentPage = 0;
+
+        BuildSteps();
     }
 
     // ------------------------------------------------------------------ pages
@@ -93,15 +104,34 @@ public sealed partial class SetupWizardViewModel : ObservableObject
     public bool IsLastPage => CurrentPage == PageTitles.Count - 1;
     public string NextLabel => IsLastPage ? "Finish" : "Next";
 
+    /// <summary>The steps as words, with the current one marked. Built from the
+    /// pages the wizard really has, so a label cannot name a page that is absent.</summary>
+    public ObservableCollection<WizardStep> Steps { get; } = [];
+
+    private void BuildSteps()
+    {
+        Steps.Clear();
+
+        for (int i = 0; i < PageTitles.Count; i++)
+            Steps.Add(new WizardStep(PageTitles[i], i == CurrentPage, i < CurrentPage));
+    }
+
+    partial void OnCurrentPageChanged(int value) => BuildSteps();
+
+    /// <summary>Shows the optional settings on the station page.</summary>
+    [ObservableProperty] private bool _showMore;
+
     // ------------------------------------------------------------- station page
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StationValidationMessage))]
+    [NotifyPropertyChangedFor(nameof(NodeCallProblem))]
     [NotifyPropertyChangedFor(nameof(IsStationValid))]
     private string _nodeCall = "";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StationValidationMessage))]
+    [NotifyPropertyChangedFor(nameof(NodeAliasProblem))]
     [NotifyPropertyChangedFor(nameof(IsStationValid))]
     private string _nodeAlias = "";
 
@@ -119,22 +149,30 @@ public sealed partial class SetupWizardViewModel : ObservableObject
     /// Validates the station page. A callsign must parse, and the alias must fit
     /// NET/ROM's six characters or neighbours cannot see it.
     /// </summary>
-    public string StationValidationMessage
+    public string StationValidationMessage =>
+        NodeCallProblem.Length > 0 ? NodeCallProblem : NodeAliasProblem;
+
+    /// <summary>The sentence under the callsign field, so the reason sits beside it.</summary>
+    public string NodeCallProblem
     {
         get
         {
-            if (NodeCall.Trim().Length == 0)
+            string call = NodeCall.Trim();
+
+            if (call.Length == 0)
                 return "A node callsign is required. This is how the node identifies itself on air.";
 
-            if (!Packet.Core.Callsign.TryParse(NodeCall.Trim(), out _))
-                return $"'{NodeCall}' is not a valid callsign. Use the form W1ABC or W1ABC-7.";
-
-            if (NodeAlias.Trim().Length > 6)
-                return "The alias must be 6 characters or fewer, which is all NET/ROM allows.";
-
-            return "";
+            return Packet.Core.Callsign.TryParse(call, out _)
+                ? ""
+                : $"'{call}' is not a valid callsign. Use the form W1ABC or W1ABC-7.";
         }
     }
+
+    /// <summary>The sentence under the alias field.</summary>
+    public string NodeAliasProblem =>
+        NodeAlias.Trim().Length > 6
+            ? "The alias must be 6 characters or fewer, which is all NET/ROM allows."
+            : "";
 
     public bool IsStationValid => StationValidationMessage.Length == 0;
 

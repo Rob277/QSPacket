@@ -55,6 +55,44 @@ public sealed class FirstRunPortSetTests
     }
 
     [Fact]
+    public void TheStepperNamesThePagesAndMarksTheCurrentOne()
+    {
+        var wizard = Wizard();
+
+        Assert.Equal(SetupWizardViewModel.PageTitles, wizard.Steps.Select(step => step.Name));
+        Assert.True(wizard.Steps[0].IsCurrent);
+        Assert.Equal("AccentBrush", wizard.Steps[0].Brush);
+        Assert.False(wizard.ShowMore, "the optional settings start folded away");
+    }
+
+    /// <summary>
+    /// A page that blocks Next says why beside the field, not only in the footer.
+    /// This is the same promise SetupValidationTests makes for Setup.
+    /// </summary>
+    [Fact]
+    public void TheFieldThatBlocksNextSaysWhy()
+    {
+        var wizard = Wizard();
+        wizard.NodeCall = "";
+
+        Assert.Contains("callsign", wizard.NodeCallProblem);
+
+        wizard.NextCommand.Execute(null);
+        Assert.Equal(0, wizard.CurrentPage);
+
+        wizard.NodeCall = "GB7TST-7";
+        wizard.NodeAlias = "TOOLONG";
+
+        Assert.Contains("alias", wizard.NodeAliasProblem);
+
+        wizard.NodeAlias = "NODE";
+        wizard.NextCommand.Execute(null);
+
+        Assert.Equal(1, wizard.CurrentPage);
+        Assert.Equal("", wizard.NodeCallProblem);
+    }
+
+    [Fact]
     public void FromScratchChangesNothing()
     {
         var wizard = Wizard();
