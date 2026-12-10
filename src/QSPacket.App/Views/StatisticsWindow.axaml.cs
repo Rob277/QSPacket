@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using QSPacket.App.ViewModels;
 
@@ -18,6 +19,30 @@ public partial class StatisticsWindow : Window
 
         DataContextChanged += (_, _) => StartTimer();
         Closed += (_, _) => _timer?.Stop();
+    }
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+
+        if (DataContext is StatisticsWindowViewModel vm) vm.RequestSavePathAsync = AskForPathAsync;
+    }
+
+    /// <summary>Where the CSV goes. Null when the sysop cancels.</summary>
+    private async Task<string?> AskForPathAsync(string suggested, string title)
+    {
+        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = title,
+            SuggestedFileName = suggested,
+            DefaultExtension = "csv",
+            FileTypeChoices =
+            [
+                new FilePickerFileType("CSV") { Patterns = ["*.csv"] },
+            ],
+        });
+
+        return file?.TryGetLocalPath();
     }
 
     private void StartTimer()

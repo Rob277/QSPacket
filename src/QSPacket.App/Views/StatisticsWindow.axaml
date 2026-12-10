@@ -11,6 +11,15 @@
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource SurfaceBrush}">
 
+    <Window.Styles>
+        <!-- Numbers line up in a column and never shift the decimal point. -->
+        <Style Selector="TextBlock.number">
+            <Setter Property="TextAlignment" Value="Right" />
+            <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,DejaVu Sans Mono,monospace" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </Window.Styles>
+
     <DockPanel LastChildFill="True">
 
         <Border DockPanel.Dock="Top"
@@ -26,32 +35,84 @@
             </StackPanel>
         </Border>
 
-        <!--  Frames a day, oldest on the left, so a week or a season reads at once.  -->
+        <!--  The chart fills the pane whatever the range: the bars share one
+              width, and the tallest sets the scale.  -->
         <Border DockPanel.Dock="Top"
                 Background="{DynamicResource PanelBrush}"
                 BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="0,0,0,1"
                 Padding="12,8">
             <StackPanel Spacing="4">
-                <TextBlock Classes="sectionHeading" Text="FRAMES A DAY" />
-                <ItemsControl ItemsSource="{Binding Bars}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" Spacing="2" />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:StatisticsBar">
-                            <Border Width="9" Height="{Binding Height}"
-                                    Background="{DynamicResource AccentBrush}"
-                                    VerticalAlignment="Bottom">
-                                <ToolTip.Tip>
-                                    <TextBlock Text="{Binding Label}" />
-                                </ToolTip.Tip>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                    <TextBlock Grid.Column="0" Classes="sectionHeading" Text="{Binding ChartCaption}" />
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding MetricChoices}"
+                              SelectedItem="{Binding SelectedMetric, Mode=TwoWay}"
+                              MinWidth="110"
+                              AutomationProperties.Name="Choose the measure" />
+                    <ComboBox Grid.Column="2" ItemsSource="{Binding RangeChoices}"
+                              SelectedItem="{Binding SelectedRange, Mode=TwoWay}"
+                              MinWidth="104"
+                              AutomationProperties.Name="Choose the range" />
+                </Grid>
+
+                <Grid ColumnDefinitions="Auto,*" RowDefinitions="160,Auto">
+                    <Grid Grid.Column="0" Grid.Row="0" Height="160"
+                          RowDefinitions="Auto,*,Auto" Margin="0,0,6,0" MinWidth="48">
+                        <TextBlock Grid.Row="0" Text="{Binding AxisTop}" Classes="caption"
+                                   HorizontalAlignment="Right"
+                                   Foreground="{DynamicResource MutedBrush}" />
+                        <TextBlock Grid.Row="1" Text="{Binding AxisMiddle}" Classes="caption"
+                                   HorizontalAlignment="Right" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource MutedBrush}" />
+                        <TextBlock Grid.Row="2" Text="0" Classes="caption"
+                                   HorizontalAlignment="Right"
+                                   Foreground="{DynamicResource MutedBrush}" />
+                    </Grid>
+
+                    <Border Grid.Column="1" Grid.Row="0" Height="160"
+                            Background="{DynamicResource InsetBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="1" Padding="2">
+                        <ItemsControl ItemsSource="{Binding Bars}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Rows="1" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:StatisticsBar">
+                                    <Border VerticalAlignment="Bottom" Margin="1,0"
+                                            Height="{Binding Height}"
+                                            Background="{DynamicResource AccentBrush}">
+                                        <ToolTip.Tip>
+                                            <TextBlock Text="{Binding Text}" />
+                                        </ToolTip.Tip>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Border>
+
+                    <!--  Date marks below the bars, in the same columns, so a mark
+                          stays under its day whatever the width.  -->
+                    <ItemsControl Grid.Column="1" Grid.Row="1" ItemsSource="{Binding Bars}"
+                                  Margin="0,2,0,0">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Rows="1" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:StatisticsBar">
+                                <TextBlock Classes="caption" Text="{Binding Label}"
+                                           IsVisible="{Binding ShowLabel}"
+                                           HorizontalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"
+                                           Foreground="{DynamicResource MutedBrush}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
             </StackPanel>
         </Border>
 
@@ -60,12 +121,20 @@
                 BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="0,1,0,0"
                 Padding="12,6">
-            <StackPanel Spacing="2">
-                <TextBlock Text="{Binding RetentionLine}" Classes="caption" TextWrapping="Wrap"
-                           Foreground="{DynamicResource MutedBrush}" />
-                <TextBlock Text="{Binding FileLine}" Classes="caption" TextWrapping="Wrap"
-                           Foreground="{DynamicResource MutedBrush}" />
-            </StackPanel>
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Spacing="2">
+                    <TextBlock Text="{Binding RetentionLine}" Classes="caption" TextWrapping="Wrap"
+                               Foreground="{DynamicResource MutedBrush}" />
+                    <TextBlock Text="{Binding FileLine}" Classes="caption" TextWrapping="Wrap"
+                               Foreground="{DynamicResource MutedBrush}" />
+                    <TextBlock Text="{Binding ExportMessage}" Classes="caption" TextWrapping="Wrap"
+                               Foreground="{DynamicResource MutedBrush}" />
+                </StackPanel>
+                <Button Grid.Column="1" Content="Export CSV"
+                        Command="{Binding ExportCsvCommand}" Margin="8,0,0,0"
+                        VerticalAlignment="Center"
+                        ToolTip.Tip="Write the rows on screen to a file, header first" />
+            </Grid>
         </Border>
 
         <Grid>
@@ -77,24 +146,66 @@
             <dg:DataGrid ItemsSource="{Binding Days}"
                          IsVisible="{Binding HasDays}"
                          IsReadOnly="True"
-                         CanUserSortColumns="False"
+                         CanUserSortColumns="True"
                          GridLinesVisibility="None"
                          HeadersVisibility="Column"
                          Margin="8"
                          AutomationProperties.Name="Statistics by day">
                 <dg:DataGrid.Columns>
                     <!--  Every column is wide enough for its own word: a cut
-                          date or a cut heading reads as a broken grid. The
-                          widths together leave room for the last one.  -->
+                          date or a cut heading reads as a broken grid. Numbers
+                          sort on the count, not on the formatted text.  -->
                     <dg:DataGridTextColumn Header="Day" Binding="{Binding DayLabel}" Width="150" />
-                    <dg:DataGridTextColumn Header="Frames" Binding="{Binding FramesText}" Width="80" />
-                    <dg:DataGridTextColumn Header="Out" Binding="{Binding FramesTx}" Width="70" />
-                    <dg:DataGridTextColumn Header="In" Binding="{Binding FramesRx}" Width="70" />
-                    <dg:DataGridTextColumn Header="Stations" Binding="{Binding Stations}" Width="85" />
-                    <dg:DataGridTextColumn Header="Connects" Binding="{Binding ConnectsText}" Width="120" />
-                    <dg:DataGridTextColumn Header="Messages" Binding="{Binding Messages}" Width="110" />
-                    <dg:DataGridTextColumn Header="Forwards" Binding="{Binding ForwardsText}" Width="100" />
-                    <dg:DataGridTextColumn Header="Uptime" Binding="{Binding Uptime}" Width="Auto" />
+                    <dg:DataGridTemplateColumn Header="Frames" Width="80" SortMemberPath="Frames">
+                        <dg:DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="node:StatisticsDayRow">
+                                <TextBlock Text="{Binding FramesText}" Classes="number" />
+                            </DataTemplate>
+                        </dg:DataGridTemplateColumn.CellTemplate>
+                    </dg:DataGridTemplateColumn>
+                    <dg:DataGridTemplateColumn Header="Out" Width="70" SortMemberPath="FramesTx">
+                        <dg:DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="node:StatisticsDayRow">
+                                <TextBlock Text="{Binding FramesTx}" Classes="number" />
+                            </DataTemplate>
+                        </dg:DataGridTemplateColumn.CellTemplate>
+                    </dg:DataGridTemplateColumn>
+                    <dg:DataGridTemplateColumn Header="In" Width="70" SortMemberPath="FramesRx">
+                        <dg:DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="node:StatisticsDayRow">
+                                <TextBlock Text="{Binding FramesRx}" Classes="number" />
+                            </DataTemplate>
+                        </dg:DataGridTemplateColumn.CellTemplate>
+                    </dg:DataGridTemplateColumn>
+                    <dg:DataGridTemplateColumn Header="Stations" Width="85" SortMemberPath="Stations">
+                        <dg:DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="node:StatisticsDayRow">
+                                <TextBlock Text="{Binding Stations}" Classes="number" />
+                            </DataTemplate>
+                        </dg:DataGridTemplateColumn.CellTemplate>
+                    </dg:DataGridTemplateColumn>
+                    <dg:DataGridTemplateColumn Header="Connects" Width="120" SortMemberPath="ConnectsAccepted">
+                        <dg:DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="node:StatisticsDayRow">
+                                <TextBlock Text="{Binding ConnectsText}" Classes="number" />
+                            </DataTemplate>
+                        </dg:DataGridTemplateColumn.CellTemplate>
+                    </dg:DataGridTemplateColumn>
+                    <dg:DataGridTemplateColumn Header="Messages" Width="110" SortMemberPath="Messages">
+                        <dg:DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="node:StatisticsDayRow">
+                                <TextBlock Text="{Binding Messages}" Classes="number" />
+                            </DataTemplate>
+                        </dg:DataGridTemplateColumn.CellTemplate>
+                    </dg:DataGridTemplateColumn>
+                    <dg:DataGridTemplateColumn Header="Forwards" Width="100" SortMemberPath="ForwardsOk">
+                        <dg:DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="node:StatisticsDayRow">
+                                <TextBlock Text="{Binding ForwardsText}" Classes="number" />
+                            </DataTemplate>
+                        </dg:DataGridTemplateColumn.CellTemplate>
+                    </dg:DataGridTemplateColumn>
+                    <dg:DataGridTextColumn Header="Uptime" Binding="{Binding Uptime}" Width="*" />
                 </dg:DataGrid.Columns>
             </dg:DataGrid>
         </Grid>

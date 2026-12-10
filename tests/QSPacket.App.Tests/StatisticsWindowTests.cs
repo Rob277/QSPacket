@@ -72,6 +72,37 @@ public sealed class StatisticsWindowTests
     }
 
     [Fact]
+    public void TheMetricAndRangeChangeWhatIsDrawn()
+    {
+        var vm = new StatisticsWindowViewModel(() => Report(10, 20));
+
+        vm.SelectedMetric = "Messages";
+
+        Assert.Contains("Messages", vm.ChartCaption);
+        Assert.Equal(2, vm.Bars.Count);
+
+        vm.SelectedRange = "7 days";
+
+        Assert.Equal(2, vm.Bars.Count);
+
+        // No messages in the test data, so the scale still has a top of 1.
+        Assert.Equal("1", vm.AxisTop);
+    }
+
+    [Fact]
+    public void TheCsvHasAHeaderAndOneLinePerRow()
+    {
+        StatisticsReport report = Report(10, 20);
+
+        string[] lines = StatisticsWindowViewModel.Csv(report.Rows)
+            .TrimEnd()
+            .Split(Environment.NewLine);
+
+        Assert.Equal("Day,Frames,Out,In,Stations,Connects,Messages,Forwards,Uptime", lines[0]);
+        Assert.Equal(3, lines.Length);
+    }
+
+    [Fact]
     public void TheRetentionAndTheFileAreNamed()
     {
         var vm = new StatisticsWindowViewModel(() => Report(5));
