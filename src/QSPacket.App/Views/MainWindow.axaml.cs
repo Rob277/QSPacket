@@ -997,7 +997,12 @@ public partial class MainWindow : Window
             };
 
             _setup = new SetupMenuWindow { DataContext = setup };
-            _setup.Closed += (_, _) => _setup = null;
+            _setup.Closed += (_, _) =>
+            {
+                // Stop the live VARA updates with the window that shows them.
+                setup.Close();
+                _setup = null;
+            };
             _setup.Show(this);
         }
         catch (Exception ex)

@@ -8,6 +8,7 @@ using QSPacket.Core.Chat;
 using QSPacket.Core.Config;
 using QSPacket.Core.Licensing;
 using QSPacket.Core.Node;
+using QSPacket.Core.Ports;
 using QSPacket.Core.Rms;
 using QSPacket.Core.Services;
 using QSPacket.Core.Sessions;
@@ -187,6 +188,12 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// The live ports, so a connect can ask a VARA channel what it is doing.
+    /// Null in a test that does not open ports.
+    /// </summary>
+    public PortManager? Ports { get; set; }
+
     /// <summary>Raised when the server wants to log something for the sysop.</summary>
     public event EventHandler<ServerLogEventArgs>? Logged;
 
@@ -233,6 +240,12 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
 
         /// <summary>The L4 circuit when bridged into Connected mode.</summary>
         public NetRomCircuit? ConnectedCircuit { get; set; }
+
+        /// <summary>The plain AX.25 session when bridged into Connected mode, as on a VARA channel.</summary>
+        public Ax25Session? ConnectedSession { get; set; }
+
+        /// <summary>The station a plain AX.25 session is bridged to.</summary>
+        public string? ConnectedRemote { get; set; }
 
         /// <summary>Cancel an in-progress connect.</summary>
         public CancellationTokenSource? ConnectCts { get; set; }
@@ -733,6 +746,11 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
                 NetRom?.SendCircuitData(context.ConnectedCircuit,
                     System.Text.Encoding.ASCII.GetBytes(line + "\r"));
             }
+            else if (context.ConnectedSession is { } linked)
+            {
+                _sessions.SendLayer3(context.PortNum, linked,
+                    System.Text.Encoding.ASCII.GetBytes(line + "\r"), Ax25Pid.NoLayer3);
+            }
             return;
         }
 
@@ -1101,8 +1119,14 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
                     entry.Circuit.Disconnect();
                     _circuitSessions.Remove((context.PortNum, context.Callsign));
                 }
+
+                if (context.ConnectedSession is { } linked && context.ConnectedRemote is { } remote)
+                    _sessions.Disconnect(context.PortNum, remote, "Disconnected by the operator");
+
                 context.Mode = StationMode.Node;
                 context.ConnectedCircuit = null;
+                context.ConnectedSession = null;
+                context.ConnectedRemote = null;
             }
 
             Send(context, $"{_runtime.Identity.NodeCall} out.");

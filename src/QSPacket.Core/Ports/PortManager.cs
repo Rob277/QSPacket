@@ -349,6 +349,58 @@ public sealed class PortManager : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// The VARA channel on a port, with its state in words. Null when the port
+    /// is not a VARA channel or is not open.
+    /// </summary>
+    public VaraChannelInfo? VaraChannel(int portNum)
+    {
+        if (!_configs.TryGetValue(portNum, out var config)) return null;
+        if (!PortTypes.IsVara(config.Type)) return null;
+
+        VaraChannelStatus status = _ports.TryGetValue(portNum, out var managed) &&
+                                   managed.Transport is VaraTunnelTransport channel
+            ? channel.Status
+            : VaraChannelStatus.Down;
+
+        return VaraChannels.Describe(config, status);
+    }
+
+    /// <summary>Every VARA channel the configuration holds, open or not.</summary>
+    public IReadOnlyList<VaraChannelInfo> VaraChannelList() =>
+        _configs.Values
+            .Where(p => PortTypes.IsVara(p.Type))
+            .OrderBy(p => p.PortNum)
+            .Select(p => VaraChannel(p.PortNum)!)
+            .ToList();
+
+    /// <summary>The state behind an outbound choice, for the command path.</summary>
+    public VaraChannelStatus VaraStatus(int portNum) =>
+        VaraChannel(portNum)?.Status ?? VaraChannelStatus.Down;
+
+    /// <summary>
+    /// A channel's state changed: say so on the port row and to the window.
+    /// A channel that is down or faulted keeps the reason the port itself set,
+    /// because a fault must not be overwritten by "down".
+    /// </summary>
+    internal void OnVaraStateChanged(PortConfig config, VaraTunnelTransport channel)
+    {
+        VaraChannelStatus status = channel.Status;
+
+        if (status is VaraChannelStatus.Down or VaraChannelStatus.Faulted) return;
+
+        string text = VaraChannels.Describe(config, status).StateText;
+
+        _runtime.SetPortMessage(config.PortNum, text);
+
+        PortStateChanged?.Invoke(this, new PortStateChangedEventArgs
+        {
+            PortNum = config.PortNum,
+            IsActive = true,
+            Message = text,
+        });
+    }
+
     /// <summary>True when the port's transport is open and receiving.</summary>
     public bool IsPortRunning(int portNum) =>
         _ports.TryGetValue(portNum, out var managed) && managed.IsRunning;
@@ -593,9 +645,17 @@ public sealed class PortManager : IAsyncDisposable
 
             _transport.FrameError += OnFrameError;
             _transport.Faulted += OnFaulted;
+
+            // A VARA channel has more to say than up or down: listening, busy
+            // with a named station, or faulted with a reason.
+            if (_transport is VaraTunnelTransport vara)
+                vara.StateChanged += (_, _) => _owner.OnVaraStateChanged(Config, vara);
         }
 
         public PortConfig Config { get; }
+
+        /// <summary>The transport itself, for a caller that needs its own state.</summary>
+        public IPortTransport Transport => _transport;
 
         /// <summary>Creates an independent receive subscription; the manager owns the physical transport.</summary>
         public IPortTransport Subscribe()

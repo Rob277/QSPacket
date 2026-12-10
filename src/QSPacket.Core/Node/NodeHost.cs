@@ -382,6 +382,8 @@ public sealed class NodeHost : IAsyncDisposable
             // Routing is already running when the command server is built, so
             // the RF commands report the live table instead of an empty one.
             NetRom = NetRom,
+            // A connect asks the VARA channels what they are doing.
+            Ports = Ports,
             InfoText = _options.InfoText,
             LicenseLookup = _options.LicenseLookup,
             AccessCheck = _options.AccessCheck,

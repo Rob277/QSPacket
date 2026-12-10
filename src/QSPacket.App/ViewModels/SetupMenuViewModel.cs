@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using QSPacket.Core.Config;
@@ -148,6 +149,36 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         Models.SetSelected(LlmModelPath);
 
         SelectedPort = Ports.FirstOrDefault();
+
+        // The live channels, so a VARA row can say what its modem is doing.
+        _live = main.LivePorts;
+        if (_live is not null) _live.PortStateChanged += OnLivePortChanged;
+        RefreshVaraStates();
+    }
+
+    private readonly PortManager? _live;
+
+    /// <summary>Stops the live updates; called when the window closes.</summary>
+    public void Close()
+    {
+        if (_live is not null) _live.PortStateChanged -= OnLivePortChanged;
+    }
+
+    private void OnLivePortChanged(object? sender, PortStateChangedEventArgs e) =>
+        Dispatcher.UIThread.Post(RefreshVaraStates);
+
+    /// <summary>
+    /// Copies each VARA channel's live state onto its row. A port that is not
+    /// open has no state to report, so the row stays quiet rather than saying
+    /// "down" when the node is simply stopped.
+    /// </summary>
+    private void RefreshVaraStates()
+    {
+        foreach (var row in Ports.Where(p => p.UsesVara))
+        {
+            VaraChannelInfo? channel = _live?.VaraChannel(row.PortNum);
+            row.VaraState = channel is null ? "" : channel.StateText;
+        }
     }
 
     public string ConfigPath => _main.ConfigPath;

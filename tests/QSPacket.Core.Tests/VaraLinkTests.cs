@@ -207,6 +207,93 @@ public sealed class VaraLinkTests : IAsyncLifetime
         Assert.Contains("not an AX.25 frame", errors.First());
     }
 
+    // -------------------------------------------------------------------- state
+
+    [Fact]
+    public async Task AFreshChannelIsDownAndSaysWhereTheModemShouldBe()
+    {
+        await using var stub = new StubVara();
+        stub.Start();
+
+        await using var channel = CreateChannel(stub);
+
+        Assert.Equal(VaraChannelStatus.Down, channel.Status);
+        Assert.Contains("Down", channel.StatusText);
+        Assert.Null(channel.LastFault);
+    }
+
+    [Fact]
+    public async Task AnOpenChannelIsListeningAndSaysThePort()
+    {
+        await using var stub = new StubVara();
+        stub.Start();
+
+        await using var channel = CreateChannel(stub);
+        await channel.OpenAsync();
+        await stub.ExpectInitialisationAsync();
+
+        Assert.Equal(VaraChannelStatus.Listening, channel.Status);
+        Assert.Contains(stub.ControlPort.ToString(), channel.StatusText);
+    }
+
+    [Fact]
+    public async Task ASessionIsBusyWithThePeerAndADisconnectReturnsToListening()
+    {
+        await using var stub = new StubVara();
+        stub.Start();
+
+        await using var channel = CreateChannel(stub);
+        await channel.OpenAsync();
+        await stub.ExpectInitialisationAsync();
+
+        int changes = 0;
+        channel.StateChanged += (_, _) => Interlocked.Increment(ref changes);
+
+        await stub.SendLineAsync($"CONNECTED {Peer} {Node} 2300");
+        await WaitForAsync(() => channel.Status == VaraChannelStatus.Busy);
+
+        Assert.Contains(Peer, channel.StatusText);
+
+        await stub.SendLineAsync("DISCONNECTED");
+        await WaitForAsync(() => channel.Status == VaraChannelStatus.Listening);
+
+        Assert.True(changes >= 2, $"StateChanged was raised {changes} time(s).");
+    }
+
+    [Fact]
+    public async Task ALostModemIsFaultedWithTheReasonKept()
+    {
+        await using var stub = new StubVara();
+        stub.Start();
+
+        await using var channel = CreateChannel(stub);
+        await channel.OpenAsync();
+        await stub.ExpectInitialisationAsync();
+
+        await stub.DropAsync();
+
+        await WaitForAsync(() => channel.Status == VaraChannelStatus.Faulted, 5000);
+
+        Assert.NotNull(channel.LastFault);
+        Assert.Contains("control connection", channel.LastFault!);
+        Assert.Contains("Faulted", channel.StatusText);
+    }
+
+    [Fact]
+    public async Task AClosedChannelIsDownAgain()
+    {
+        await using var stub = new StubVara();
+        stub.Start();
+
+        await using var channel = CreateChannel(stub);
+        await channel.OpenAsync();
+        await stub.ExpectInitialisationAsync();
+
+        await channel.CloseAsync();
+
+        Assert.Equal(VaraChannelStatus.Down, channel.Status);
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private static VaraTunnelTransport CreateChannel(StubVara stub) =>

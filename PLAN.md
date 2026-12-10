@@ -1440,6 +1440,26 @@ exact ports, and the wizard's set choice). Not checked: the wizard page was not 
 screen, and no Dire Wolf or modem was started from a set. Loopback and TELNET ports are not in
 the sets: they are not an HF or VHF choice, and a node that wants them adds them by hand.
 
+### Chunk 52: the ACTIVE role and channel state (10 Dec, done)
+
+`VARAROLE` was only a label. It now decides: a `C <callsign>` with no NET/ROM route calls
+on the ACTIVE VARA channel when it is listening, else on a listening STANDBY (and says which
+and why); `FWD <peer>` with no port does the same. A busy, down or faulted channel is never
+chosen, because a VARA modem carries one session at a time, and the log names the state when
+nothing can take the call. NET/ROM routing still never uses these ports.
+
+State is now first class. `VaraTunnelTransport` reports `Down`, `Listening`, `Busy` (with the
+peer) or `Faulted` (with the reason), raises `StateChanged` only on a real change, and the
+Setup port row and VARA panel show the words live. The same line goes into the runtime port
+status, so the Dashboard rows, `PORTS`/`STATUS` and the port details read it too.
+
+Checked: build 0 errors; full gate passes (1498 Core, 489 App; 9 new Core tests for the choice
+rules and state words, 3 new App tests for the row). Not checked: no real Mercury or Data2G was
+run, so busy/listening transitions are proved only against the stub modem; the Setup panel was
+not viewed on screen. A station that is also reachable on VHF now answers on HF when an ACTIVE
+VARA channel is listening, which is the preference the spec asked for; a port override on `C`
+is not offered yet.
+
 ### Then: chunk 34, on-air validation
 
 Do it when a radio, a serial PTT line, a second station and a CMS login exist. It uses the

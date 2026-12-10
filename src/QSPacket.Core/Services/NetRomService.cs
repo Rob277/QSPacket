@@ -533,6 +533,19 @@ public sealed class NetRomService : IAsyncDisposable
     public int ConnectTimeoutSeconds { get; set; } = 30;
 
     /// <summary>
+    /// True when a route to this destination is known. Used before a console
+    /// connect decides whether NET/ROM can carry it at all.
+    /// </summary>
+    public bool HasRoute(string destinationAliasOrCallsign)
+    {
+        lock (_gate)
+        {
+            var snapshot = _table.Snapshot();
+            return snapshot.ResolveDestination(destinationAliasOrCallsign)?.BestRoute is not null;
+        }
+    }
+
+    /// <summary>
     /// Opens a NET/ROM L4 circuit to a routed destination. An AX.25 session is
     /// opened to the selected next-hop neighbour first; then the library's
     /// circuit manager originates a real Connect Request. Completes when the

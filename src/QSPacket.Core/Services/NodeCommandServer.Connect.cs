@@ -8,6 +8,7 @@ using QSPacket.Core.Chat;
 using QSPacket.Core.Config;
 using QSPacket.Core.Licensing;
 using QSPacket.Core.Node;
+using QSPacket.Core.Ports;
 using QSPacket.Core.Rms;
 using QSPacket.Core.Services;
 using QSPacket.Core.Sessions;
@@ -58,6 +59,23 @@ public sealed partial class NodeCommandServer
 
         try
         {
+            // A station with no NET/ROM route may still be reachable on a VARA
+            // channel. The ACTIVE channel is preferred; a listening STANDBY is
+            // used when the ACTIVE one is busy or down.
+            if (!NetRom.HasRoute(target))
+            {
+                PortConfig? channel = VaraChannels.ChooseForOutbound(
+                    _config().Ports,
+                    port => Ports?.VaraStatus(port) ?? VaraChannelStatus.Down,
+                    out string why);
+
+                if (channel is not null)
+                {
+                    await ConnectOverVaraAsync(context, target, channel, why).ConfigureAwait(false);
+                    return;
+                }
+            }
+
             var circuit = await NetRom
                 .ConnectAsync(target, context.Callsign, context.ConnectCts?.Token ?? CancellationToken.None)
                 .ConfigureAwait(false);
@@ -99,6 +117,68 @@ public sealed partial class NodeCommandServer
             Send(context, $"Connect failed: {msg}");
             SendPrompt(context);
         }
+    }
+
+    /// <summary>
+    /// Calls a station on one VARA channel and bridges the console to the
+    /// AX.25 session. The modem's own ARQ keeps the link; the session layer is
+    /// the same one every other port uses, so the station can type normally.
+    /// </summary>
+    private async Task ConnectOverVaraAsync(
+        StationContext context, string target, PortConfig channel, string why)
+    {
+        Send(context, $"No NET/ROM route to {target}. Calling on {channel.Id} " +
+                      $"(port {channel.PortNum}): {why}.");
+
+        Ax25Session session = await _sessions
+            .ConnectAsync(channel.PortNum, target, context.ConnectCts?.Token ?? CancellationToken.None)
+            .ConfigureAwait(false);
+
+        if (context.Mode != StationMode.Connecting)
+        {
+            _sessions.Disconnect(channel.PortNum, target, "Cancelled by the operator");
+            return;
+        }
+
+        context.Mode = StationMode.Connected;
+        context.ConnectCts?.Dispose();
+        context.ConnectCts = null;
+        context.ConnectedSession = session;
+        context.ConnectedRemote = target;
+
+        session.AttachConsumerWithReplay((_, signal) =>
+        {
+            switch (signal)
+            {
+                case DataLinkDataIndication data:
+                    _sessions.SendRaw(context.PortNum, context.Callsign,
+                        System.Text.Encoding.ASCII.GetString(data.Info.Span));
+                    break;
+
+                case DataLinkDisconnectIndication:
+                {
+                    bool wasLive;
+
+                    lock (_gate)
+                    {
+                        wasLive = ReferenceEquals(context.ConnectedSession, session);
+                        context.Mode = StationMode.Node;
+                        context.ConnectedSession = null;
+                        context.ConnectedRemote = null;
+                    }
+
+                    if (!wasLive) return;
+
+                    Send(context, $"{target} disconnected.");
+                    SendPrompt(context);
+                    break;
+                }
+            }
+        });
+
+        _sessions.SendRaw(context.PortNum, context.Callsign,
+            $"\rConnected to {target} on {channel.Id} (port {channel.PortNum}). " +
+            $"Type BYE to return to {_runtime.Identity.NodeCall}.\r\r");
     }
 
     private void BridgeCircuit(StationContext context, NetRomCircuit circuit, string target)

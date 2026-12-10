@@ -42,6 +42,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
     /// <summary>The open ports, or null when the node is not running.</summary>
     private PortManager? Ports => _host?.Ports;
+
+    /// <summary>
+    /// The live ports for a window that must report their state, such as the
+    /// setup window's VARA rows. Null before the node starts.
+    /// </summary>
+    public PortManager? LivePorts => _host?.Ports;
     private LicenseDatabase? _licenses;
 
     /// <summary>The AX.25 session layer, owned by the node host.</summary>

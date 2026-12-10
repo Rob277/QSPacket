@@ -255,6 +255,10 @@
                                             <TextBlock Text="{Binding Id}" FontSize="12.5" />
                                             <TextBlock Text="{Binding PortNum, StringFormat='port {0}'}"
                                                        Foreground="{DynamicResource MutedBrush}" FontSize="11" />
+                                            <TextBlock Text="{Binding VaraState}"
+                                                       IsVisible="{Binding HasVaraState}"
+                                                       Foreground="{DynamicResource MutedBrush}" FontSize="10.5"
+                                                       TextWrapping="Wrap" />
                                         </StackPanel>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
@@ -407,6 +411,12 @@
                                     <TextBlock Text="One point-to-point HF link. Mercury and Data2G can both listen at once, but only the ACTIVE one places outbound calls. NET/ROM and beacons do not run on this port. The modem sets the audio, the PTT and the frequency."
                                                Foreground="{DynamicResource MutedBrush}" FontSize="11"
                                                TextWrapping="Wrap" />
+
+                                    <Border Classes="panel" Padding="8" IsVisible="{Binding HasVaraState}"
+                                            Margin="0,4,0,0">
+                                        <TextBlock Text="{Binding VaraState}"
+                                                   FontSize="11.5" TextWrapping="Wrap" />
+                                    </Border>
                                 </StackPanel>
 
                                 <StackPanel Spacing="3" IsVisible="{Binding UsesAxudp}">

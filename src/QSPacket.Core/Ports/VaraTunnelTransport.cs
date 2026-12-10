@@ -60,6 +60,12 @@ public sealed class VaraTunnelTransport : IPortTransport
 
     private bool _disposed;
 
+    // A normal close leaves the channel Down; a modem that fails leaves it
+    // Faulted with the reason kept for the sysop until the next open.
+    private bool _closed;
+    private string? _fault;
+    private (VaraChannelStatus Status, string? Fault) _notified = (VaraChannelStatus.Down, null);
+
     /// <param name="host">Where the modem listens, usually 127.0.0.1.</param>
     /// <param name="controlPort">The VARA control port: 8300 for Mercury, configurable for Data2G.</param>
     /// <param name="dataPort">The VARA data port, normally the control port plus one.</param>
@@ -112,6 +118,48 @@ public sealed class VaraTunnelTransport : IPortTransport
 
     public bool IsInSession => Volatile.Read(ref _inSession) == 1;
 
+    /// <summary>
+    /// What the channel is doing now, for the setup window and the health feed.
+    /// It is computed from the live fields, so it cannot report a stale state.
+    /// </summary>
+    public VaraChannelStatus Status
+    {
+        get { lock (_state) return ComputeStatusLocked(); }
+    }
+
+    /// <summary>One short ASCII sentence saying what the channel is doing.</summary>
+    public string StatusText
+    {
+        get
+        {
+            lock (_state)
+            {
+                return ComputeStatusLocked() switch
+                {
+                    VaraChannelStatus.Busy =>
+                        $"Busy: session with {(_remote ?? "an unknown station")}",
+                    VaraChannelStatus.Faulted =>
+                        $"Faulted: {_fault ?? "the modem failed"}",
+                    VaraChannelStatus.Listening =>
+                        $"Listening on {_controlPort}",
+                    _ => $"Down: no modem at {_host}:{_controlPort}",
+                };
+            }
+        }
+    }
+
+    /// <summary>
+    /// The last failure, in the words the console uses, or null when the modem
+    /// is healthy. A successful open clears it.
+    /// </summary>
+    public string? LastFault
+    {
+        get { lock (_state) return _fault; }
+    }
+
+    /// <summary>Raised when <see cref="Status"/> or <see cref="LastFault"/> changes.</summary>
+    public event EventHandler? StateChanged;
+
     public event EventHandler<FrameErrorEventArgs>? FrameError;
     public event EventHandler<TransportFaultedEventArgs>? Faulted;
 
@@ -138,7 +186,14 @@ public sealed class VaraTunnelTransport : IPortTransport
             throw;
         }
 
-        _tnc = tnc;
+        lock (_state)
+        {
+            _tnc = tnc;
+            _closed = false;
+            _fault = null;
+        }
+
+        NotifyState();
 
         _controlLoop = Task.Run(() => RunControlAsync(tnc, _cts.Token), CancellationToken.None);
         _dataLoop = Task.Run(() => RunDataAsync(tnc, _cts.Token), CancellationToken.None);
@@ -151,10 +206,13 @@ public sealed class VaraTunnelTransport : IPortTransport
 
         lock (_state)
         {
+            _closed = true;
             _dial?.TrySetResult("the transport closed");
             _dial = null;
             _dialling = null;
         }
+
+        NotifyState();
 
         _received.Writer.TryComplete();
         return Task.CompletedTask;
@@ -361,6 +419,34 @@ public sealed class VaraTunnelTransport : IPortTransport
 
         ended?.TrySetResult();
         dial?.TrySetResult(reason);
+
+        NotifyState();
+    }
+
+    /// <summary>The state as the fields say it. The caller holds <c>_state</c>.</summary>
+    private VaraChannelStatus ComputeStatusLocked()
+    {
+        if (_fault is not null) return VaraChannelStatus.Faulted;
+        if (_tnc is null || _closed) return VaraChannelStatus.Down;
+        return _inSession == 1 ? VaraChannelStatus.Busy : VaraChannelStatus.Listening;
+    }
+
+    /// <summary>
+    /// Raises <see cref="StateChanged"/> only when the state really moved, so a
+    /// health feed redraws on a change and not on every control line.
+    /// </summary>
+    private void NotifyState()
+    {
+        bool changed;
+
+        lock (_state)
+        {
+            var now = (ComputeStatusLocked(), _fault);
+            changed = now != _notified;
+            _notified = now;
+        }
+
+        if (changed) StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
     // -------------------------------------------------------------- the sockets
@@ -482,6 +568,7 @@ public sealed class VaraTunnelTransport : IPortTransport
             Volatile.Write(ref _inSession, 1);
         }
 
+        NotifyState();
         dial?.TrySetResult(null);
     }
 
@@ -594,13 +681,19 @@ public sealed class VaraTunnelTransport : IPortTransport
         return (control & 0xEF) == 0x43;
     }
 
-    private void RaiseFault(string reason, Exception? ex) =>
+    private void RaiseFault(string reason, Exception? ex)
+    {
+        lock (_state) _fault = reason;
+
+        NotifyState();
+
         Faulted?.Invoke(this, new TransportFaultedEventArgs
         {
             Reason = reason,
             Exception = ex,
             IsRetryable = true,
         });
+    }
 
     private void RaiseFrameError(string reason, int length = 0) =>
         FrameError?.Invoke(this, new FrameErrorEventArgs { Reason = reason, Length = length });

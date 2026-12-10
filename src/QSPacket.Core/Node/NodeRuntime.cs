@@ -132,6 +132,24 @@ public sealed class NodeRuntime
         RaiseStateChanged();
     }
 
+    /// <summary>
+    /// Replaces a running port's line of detail without changing whether it is
+    /// up. Used by a port that has more to say than "up": a VARA channel that
+    /// is listening, or busy with a named station.
+    /// </summary>
+    public void SetPortMessage(int portNum, string? message)
+    {
+        lock (_gate)
+        {
+            var port = _ports.FirstOrDefault(p => p.PortNum == portNum);
+            if (port is null) return;
+
+            port.StatusMessage = string.IsNullOrWhiteSpace(message) ? null : message;
+        }
+
+        RaiseStateChanged();
+    }
+
     /// <summary>Records traffic on a port.</summary>
     public void RecordPortTraffic(int portNum, bool transmitted, int bytes, bool bad = false)
     {

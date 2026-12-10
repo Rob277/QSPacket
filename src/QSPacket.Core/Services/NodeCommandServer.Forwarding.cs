@@ -8,6 +8,7 @@ using QSPacket.Core.Chat;
 using QSPacket.Core.Config;
 using QSPacket.Core.Licensing;
 using QSPacket.Core.Node;
+using QSPacket.Core.Ports;
 using QSPacket.Core.Rms;
 using QSPacket.Core.Services;
 using QSPacket.Core.Sessions;
@@ -324,7 +325,27 @@ public sealed partial class NodeCommandServer
         string peer = parts[1].ToUpperInvariant();
         int portNum = parts.Length > 2 && int.TryParse(parts[2], out int pn) ? pn : 0;
 
-        // Find the first port that has an active session listener.
+        if (portNum <= 0)
+        {
+            // A VARA channel is preferred for a forward when it can take the
+            // call: the ACTIVE one first, then any listening channel. It is a
+            // point-to-point link, so no NET/ROM route is involved.
+            PortConfig? channel = VaraChannels.ChooseForOutbound(
+                _config().Ports,
+                port => Ports?.VaraStatus(port) ?? VaraChannelStatus.Down,
+                out string why);
+
+            if (channel is not null)
+            {
+                portNum = channel.PortNum;
+                Send(context, $"Forwarding to {peer} on {channel.Id} (port {portNum}): {why}.");
+                SendPrompt(context);
+                _ = ForwardAndDeliverAsync(context, peer, portNum);
+                return;
+            }
+        }
+
+        // Otherwise find the first port that has an active session listener.
         if (portNum <= 0)
         {
             var active = _runtime.Ports

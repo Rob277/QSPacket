@@ -435,6 +435,20 @@ public sealed partial class PortEditRow : ObservableObject
         "300 - HF packet, weak signal",
     ];
 
+    /// <summary>
+    /// What the live channel is doing, for the setup window: listening, busy
+    /// with a station, down or faulted. Empty for a port that is not open.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasVaraState))]
+    private string _varaState = "";
+
+    public bool HasVaraState => VaraState.Length > 0;
+
+    /// <summary>True for the channel marked ACTIVE: the one outbound work prefers.</summary>
+    public bool IsPreferredOutbound =>
+        UsesVara && VaraRole.Equals("ACTIVE", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>The IL2P choices, in the order the combo box shows them.</summary>
     public static IReadOnlyList<string> Il2pOptions { get; } =
     [
@@ -490,7 +504,9 @@ public sealed partial class PortEditRow : ObservableObject
     [ObservableProperty] private int _varaDataPort = 8311;
 
     /// <summary>ACTIVE makes outbound calls; STANDBY only listens.</summary>
-    [ObservableProperty] private string _varaRole = "STANDBY";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPreferredOutbound))]
+    private string _varaRole = "STANDBY";
 
     /// <summary>The modem programs this build knows by name, as a starting point.</summary>
     public static IReadOnlyList<string> VaraPrograms { get; } = ["MERCURY", "DATA2G"];
@@ -535,6 +551,7 @@ public sealed partial class PortEditRow : ObservableObject
     [NotifyPropertyChangedFor(nameof(UsesSoundCard))]
     [NotifyPropertyChangedFor(nameof(UsesAxudp))]
     [NotifyPropertyChangedFor(nameof(UsesVara))]
+    [NotifyPropertyChangedFor(nameof(IsPreferredOutbound))]
     private PortKind _kind = PortKind.Serial;
 
     public bool UsesSerial => Kind == PortKind.Serial;
