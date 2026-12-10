@@ -226,13 +226,22 @@
                         </StackPanel>
                     </Border>
 
-                    <ScrollViewer>
-                        <SelectableTextBlock Text="{Binding Body}"
-                                             FontFamily="Cascadia Mono,Consolas,monospace"
-                                             FontSize="12"
-                                             TextWrapping="Wrap"
-                                             Padding="10" />
-                    </ScrollViewer>
+                    <!--  The reader: a sentence when nothing is chosen, because an
+                          empty box does not say whether there is mail at all.  -->
+                    <Grid>
+                        <TextBlock Text="Choose a message on the left to read it here."
+                                   IsVisible="{Binding !HasBody}"
+                                   Margin="10" FontSize="11.5" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource MutedBrush}" />
+
+                        <ScrollViewer IsVisible="{Binding HasBody}">
+                            <SelectableTextBlock Text="{Binding Body}"
+                                                 FontFamily="Cascadia Mono,Consolas,monospace"
+                                                 FontSize="12"
+                                                 TextWrapping="Wrap"
+                                                 Padding="10" />
+                        </ScrollViewer>
+                    </Grid>
                 </DockPanel>
             </Border>
         </Grid>

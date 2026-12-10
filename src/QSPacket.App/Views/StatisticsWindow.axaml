@@ -83,15 +83,18 @@
                          Margin="8"
                          AutomationProperties.Name="Statistics by day">
                 <dg:DataGrid.Columns>
-                    <dg:DataGridTextColumn Header="Day" Binding="{Binding DayLabel}" Width="110" />
-                    <dg:DataGridTextColumn Header="Frames" Binding="{Binding FramesText}" Width="90" />
-                    <dg:DataGridTextColumn Header="OUT" Binding="{Binding FramesTx}" Width="80" />
-                    <dg:DataGridTextColumn Header="IN" Binding="{Binding FramesRx}" Width="80" />
-                    <dg:DataGridTextColumn Header="Stations" Binding="{Binding Stations}" Width="80" />
-                    <dg:DataGridTextColumn Header="Connects" Binding="{Binding ConnectsText}" Width="130" />
-                    <dg:DataGridTextColumn Header="Messages" Binding="{Binding Messages}" Width="90" />
-                    <dg:DataGridTextColumn Header="Forwards" Binding="{Binding ForwardsText}" Width="90" />
-                    <dg:DataGridTextColumn Header="Uptime" Binding="{Binding Uptime}" Width="*" />
+                    <!--  Every column is wide enough for its own word: a cut
+                          date or a cut heading reads as a broken grid. The
+                          widths together leave room for the last one.  -->
+                    <dg:DataGridTextColumn Header="Day" Binding="{Binding DayLabel}" Width="150" />
+                    <dg:DataGridTextColumn Header="Frames" Binding="{Binding FramesText}" Width="80" />
+                    <dg:DataGridTextColumn Header="OUT" Binding="{Binding FramesTx}" Width="70" />
+                    <dg:DataGridTextColumn Header="IN" Binding="{Binding FramesRx}" Width="70" />
+                    <dg:DataGridTextColumn Header="Stations" Binding="{Binding Stations}" Width="85" />
+                    <dg:DataGridTextColumn Header="Connects" Binding="{Binding ConnectsText}" Width="120" />
+                    <dg:DataGridTextColumn Header="Messages" Binding="{Binding Messages}" Width="110" />
+                    <dg:DataGridTextColumn Header="Forwards" Binding="{Binding ForwardsText}" Width="100" />
+                    <dg:DataGridTextColumn Header="Uptime" Binding="{Binding Uptime}" Width="Auto" />
                 </dg:DataGrid.Columns>
             </dg:DataGrid>
         </Grid>

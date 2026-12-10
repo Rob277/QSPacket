@@ -238,6 +238,14 @@ public sealed partial class ConsoleViewModel : ObservableObject
     /// <summary>Matches for the query, newest first.</summary>
     public ObservableCollection<string> HistoryResults { get; } = [];
 
+    /// <summary>True while there is something to choose. An empty list needs a sentence.</summary>
+    public bool HasHistoryResults => HistoryResults.Count > 0;
+
+    /// <summary>What the bar says when there is nothing to list.</summary>
+    public string HistoryEmptyText => _history.Count == 0
+        ? "No command has been typed in this run yet."
+        : "No earlier command matches that.";
+
     /// <summary>Raised when the history search box should take the keyboard.</summary>
     public event EventHandler? HistoryOpened;
 
@@ -261,6 +269,9 @@ public sealed partial class ConsoleViewModel : ObservableObject
         }
 
         SelectedHistoryEntry = HistoryResults.FirstOrDefault();
+
+        OnPropertyChanged(nameof(HasHistoryResults));
+        OnPropertyChanged(nameof(HistoryEmptyText));
     }
 
     [RelayCommand]

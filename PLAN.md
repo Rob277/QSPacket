@@ -8,10 +8,10 @@ finished is left out, and listed at the end for reference.
 
 - **Last updated:** 10 December 2026.
 - **Repository:** `Rob277/QSPacket`, branch `main`.
-- **Tests:** 1421 Core, 465 App, all passing (chunk 44).
-- **Next chunk:** 45 (look at the windows nobody has seen), then 46 and 47.
+- **Tests:** 1421 Core, 465 App, all passing (chunk 45).
+- **Next chunk:** 46 (a real file and a real peer). It needs a real `bpq32.cfg` and a second node.
 - **Skipped for now:** chunk 34 needs a radio, a second station and a real CMS login. Chunks 35 and 36 were taken instead.
-- **State:** M1-M8 and chunks 35-44 done. The second pass, chunks 37-47, is new work found by looking at the finished app; do it before chunk 34.
+- **State:** M1-M8 and chunks 35-45 done. The second pass, chunks 37-47, is new work found by looking at the finished app; do it before chunk 34.
 
 To resume in a new session:
 
@@ -58,7 +58,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | [x] | M7 Bigger views | 26–29 done |
 | [x] | M8 Code health | 30–33 done |
 | [ ] | M9 On-air validation | 34 skipped: needs hardware |
-| [ ] | M10 Second pass | 37-44 done; 45-47, see the end of this file |
+| [ ] | M10 Second pass | 37-45 done; 46-47, see the end of this file |
 | [ ] | M10 Packaging and docs | 35 done, 36 next |
 | [ ] | M4 Visibility | 13–16 |
 | [ ] | M5 Console and shell | 17–20 |
@@ -885,6 +885,55 @@ wrong in the same chunk if it is small; if it is not, add a note here.
 4. Keep the captures out of the repository. Only `docs/screenshot.png` stays.
 
 **Done when** every window on the list has a seen-or-not line, and the gate is green.
+
+**Result.** The app ran on the real desktop with the sysop's own data: `NODECALL=W4RSW-7`,
+one INTERNAL port, BBS, CHAT, RMS and three node-only applications, 15,719 log lines, two days
+of statistics, one user in `bbs-users.json`. Each window was opened from the app itself and
+captured with `PrintWindow` flag 2 after `SetProcessDpiAwareness(2)`. The captures are in the
+session's temp folder, not in the repository.
+
+How they were opened matters for the next session. A menu popup is its own window, so its
+items are not under the main window in the automation tree, and `Invoke` on a menu item did
+nothing. `Alt+V` did not open the menu either. What works is the command palette: send Ctrl+K,
+type the name, press Enter. The windows it opens were then found and captured by their Win32
+handle with EnumWindows, because UI Automation did not list them as children of the desktop.
+
+Checklist, one line per window:
+
+- **Log** — seen. Severity, category and text filters, the count sentence ("5000 of 15719
+  line(s); only the last 5000 are held"), the path, **Open the folder** and **Refresh**. The
+  blank rows are the file's own blank lines, not a fault. The folder button is shown on
+  Windows, which has a file manager; the hidden case is covered by a test only.
+- **Forwarding queue** — seen. Empty sentences for peers and for the peer's lines, the
+  peer box, and disabled buttons where there is nothing to forward.
+- **NET/ROM topology** — seen. Tables with "nothing yet" sentences, the INP3 columns, and the
+  note that nothing is known until neighbours are heard.
+- **Map** — seen. **Fixed:** the header read "W4RSW-7  EM76", which looked like a cut-off
+  locator (it is the four-character grid square the plot centres on), and the two lists were
+  empty boxes with no words. It now reads "W4RSW-7  grid EM76" and both lists have a
+  sentence.
+- **Statistics** — seen. **Fixed:** the Day column cut "Thu 10 De" and then the Forwards and
+  Uptime headings were cut in turn. Every column now fits its own heading.
+- **User directory** — seen. The real user, the call, the note box, the block box, **Save** and
+  the matching explanation. "Home BBS 0" is the user's own stored value, not a display fault.
+- **Mailbox** — seen. **Fixed:** with no message chosen the reader was a plain empty box; it
+  now says "Choose a message on the left to read it here." The search boxes, the count line,
+  **Kill**, **Write…** and **Housekeeping…** are there; housekeeping is opened and read only
+  when it is needed, so its plan text is not on this list.
+- **Applications** — seen, though not on the original list. The tab bar, the switch and the
+  node's own panel.
+- **Web status page** — **not seen**. The sysop's own configuration has `WEBPORT` unset, so the
+  page is off, and setting it would change the file they run. It needs a copy of the config
+  with a port, then one browser read at loopback. Chunk 34's list already carries this.
+
+Also checked by hand, as asked: the **History** button opens the bar with the query box ready;
+**Ctrl+R** opens the same bar; the empty bar now says "No command has been typed in this run
+yet."
+The File menu holds the setup windows, the save and reload items and the three file actions;
+the View menu holds only the windows and the arrangement, which is the rule from chunk 44.
+
+Small fixes in this chunk: the statistics column widths, the map header word and the two map
+sentences, the mailbox reader sentence, and the console history's empty sentence.
 
 ### Chunk 46: a real file and a real peer
 

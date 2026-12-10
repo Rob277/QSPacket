@@ -78,6 +78,12 @@ public sealed partial class MapWindowViewModel : ObservableObject
 
     [ObservableProperty] private string _aprsNote = "";
 
+    /// <summary>True while the plot holds a station, so an empty list can say why.</summary>
+    public bool HasPoints => Points.Count > 0;
+
+    /// <summary>True while a station with no locator is listed.</summary>
+    public bool HasUnplotted => Unplotted.Count > 0;
+
     /// <summary>The last reading, kept so a chosen row can re-mark without asking again.</summary>
     private MapResult? _last;
 
@@ -97,8 +103,10 @@ public sealed partial class MapWindowViewModel : ObservableObject
 
         _last = map;
 
+        // The locator here is the grid square the plot is centred on, which is
+        // four characters; saying so keeps it from reading as a cut-off locator.
         OwnLine = map.HasOwn
-            ? $"{map.OwnCall}  {map.OwnLocator}"
+            ? $"{map.OwnCall}  grid {map.OwnLocator}"
             : (map.OwnCall.Length > 0 ? $"{map.OwnCall}  no locator in Setup" : "No callsign yet.");
 
         SummaryLine = map.SummaryText;
@@ -130,6 +138,9 @@ public sealed partial class MapWindowViewModel : ObservableObject
         {
             GridLabels.Add(PlaceLabel(map.GridLabels[i], i, CanvasSize));
         }
+
+        OnPropertyChanged(nameof(HasPoints));
+        OnPropertyChanged(nameof(HasUnplotted));
 
         AprsNote = Points.Any(p => p.KindWord == "APRS") || SelectedKind?.Kind == MapKind.Aprs
             ? ""

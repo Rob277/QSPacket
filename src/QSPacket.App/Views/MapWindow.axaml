@@ -125,7 +125,13 @@
             <DockPanel Grid.Column="2">
                 <TextBlock DockPanel.Dock="Top" Classes="sectionHeading" Text="STATIONS" />
 
+                <TextBlock DockPanel.Dock="Top" Text="No station has a place on the plot yet."
+                           IsVisible="{Binding !HasPoints}"
+                           FontSize="11" TextWrapping="Wrap" Margin="0,4"
+                           Foreground="{DynamicResource MutedBrush}" />
+
                 <ListBox DockPanel.Dock="Top" Height="360"
+                         IsVisible="{Binding HasPoints}"
                          ItemsSource="{Binding Points}"
                          AutomationProperties.Name="Stations on the plot">
                     <ListBox.ItemTemplate>
@@ -139,7 +145,13 @@
 
                 <TextBlock DockPanel.Dock="Top" Classes="sectionHeading" Text="NO LOCATOR" Margin="0,8,0,0" />
 
+                <TextBlock DockPanel.Dock="Top" Text="Every station heard had a locator."
+                           IsVisible="{Binding !HasUnplotted}"
+                           FontSize="11" TextWrapping="Wrap" Margin="0,4"
+                           Foreground="{DynamicResource MutedBrush}" />
+
                 <ListBox ItemsSource="{Binding Unplotted}"
+                         IsVisible="{Binding HasUnplotted}"
                          SelectedItem="{Binding SelectedUnplotted}"
                          AutomationProperties.Name="Stations with no locator">
                     <ListBox.ItemTemplate>

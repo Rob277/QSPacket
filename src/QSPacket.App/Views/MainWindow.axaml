@@ -683,8 +683,13 @@
                                         Command="{Binding Console.CloseHistorySearchCommand}"
                                         Classes="tab" />
                             </Grid>
+                            <TextBlock Text="{Binding Console.HistoryEmptyText}"
+                                       IsVisible="{Binding !Console.HasHistoryResults}"
+                                       FontSize="11.5" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource MutedBrush}" />
                             <ListBox ItemsSource="{Binding Console.HistoryResults}"
                                      SelectedItem="{Binding Console.SelectedHistoryEntry}"
+                                     IsVisible="{Binding Console.HasHistoryResults}"
                                      MaxHeight="140"
                                      FontFamily="Cascadia Mono,Consolas,monospace"
                                      FontSize="12" />

@@ -49,7 +49,12 @@ public sealed partial class BbsWindowViewModel : ObservableObject
     [ObservableProperty] private BbsMessageRow? _selectedMessage;
 
     /// <summary>The body of the message being read, with line endings the screen understands.</summary>
-    [ObservableProperty] private string _body = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasBody))]
+    private string _body = "";
+
+    /// <summary>False when no message is chosen, so the reader can say so.</summary>
+    public bool HasBody => Body.Length > 0;
 
     [ObservableProperty] private string _status = "";
 
