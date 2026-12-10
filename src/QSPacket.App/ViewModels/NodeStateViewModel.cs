@@ -566,7 +566,7 @@ public sealed partial class NodeStateViewModel : ObservableObject
     [ObservableProperty] private string _runtimeLastActive = "";
 
     /// <summary>"N / M up" for the ports heading.</summary>
-    public string PortsSummary => $"{PortsUp} / {PortsTotal} up";
+
 
     // ------------------------------------------------------------------ strip
 
@@ -714,7 +714,6 @@ public sealed partial class NodeStateViewModel : ObservableObject
         HeardLastActive = Last(Newest(_runtime.Mheard.Entries.Select(m => m.LastHeard)));
         UsersLastActive = Last(Newest(_runtime.Users.Select(u => u.ConnectedAt)));
 
-        OnPropertyChanged(nameof(PortsSummary));
         OnPropertyChanged(nameof(HasWarnings));
         OnPropertyChanged(nameof(IsNodeIdle));
     }

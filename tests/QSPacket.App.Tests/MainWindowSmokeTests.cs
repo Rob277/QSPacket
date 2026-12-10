@@ -158,6 +158,29 @@ public sealed class MainWindowSmokeTests
     });
 
     [Fact]
+    public Task Row_actions_wait_for_a_row() => RunUi(() =>
+    {
+        var vm = new MainWindowViewModel();
+        var window = new MainWindow { DataContext = vm };
+
+        window.Show();
+        vm.State.SelectTableCommand.Execute("0");
+        Dispatcher.UIThread.RunJobs();
+
+        // Nothing is selected in a table that was just opened.
+        Button Action(string content) => window.GetVisualDescendants()
+            .OfType<Button>()
+            .First(button => button.Content as string == content);
+
+        Assert.False(Action("Copy row").IsEnabled);
+        Assert.False(Action("Station").IsEnabled);
+
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public Task The_main_window_builds_shows_and_ticks() => RunUi(async () =>
     {
         var vm = new MainWindowViewModel();

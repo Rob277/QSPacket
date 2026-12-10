@@ -13,7 +13,7 @@ public sealed class StatusBarViewModelTests
     [Fact]
     public void ANodeWithNoCallSignSaysSoRatherThanLeavingAGap()
     {
-        string line = StatusBarViewModel.Describe("", "", 0, 0, 0, 0, 0, "0:00");
+        string line = StatusBarViewModel.Describe("", "", 0, 0, 0, "0:00");
 
         Assert.StartsWith("Not configured", line);
         Assert.DoesNotContain("()", line);
@@ -22,11 +22,14 @@ public sealed class StatusBarViewModelTests
     [Fact]
     public void TheBarsSentenceCarriesTheAliasWhenThereIsOne()
     {
-        string line = StatusBarViewModel.Describe("W1ABC-7", "BLU", 1, 1, 2, 1, 3, "1:02");
+        string line = StatusBarViewModel.Describe("W1ABC-7", "BLU", 2, 1, 3, "1:02");
 
         Assert.StartsWith("W1ABC-7 (BLU)", line);
-        Assert.Contains("1/1 ports up", line);
+        Assert.Contains("2 nodes", line);
         Assert.Contains("up 1:02", line);
+
+        // The port count lives in the chip, so the sentence must not repeat it.
+        Assert.DoesNotContain("ports up", line);
     }
 
     [Fact]

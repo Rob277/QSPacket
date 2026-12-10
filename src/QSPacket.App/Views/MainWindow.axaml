@@ -402,13 +402,7 @@
 
                         <!-- ports -->
                         <StackPanel Spacing="5">
-                            <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock Classes="sectionHeading" Text="PORTS" />
-                                <TextBlock Grid.Column="1"
-                                           Text="{Binding State.PortsSummary}"
-                                           Foreground="{DynamicResource MutedBrush}"
-                                           FontSize="10.5" VerticalAlignment="Center" />
-                            </Grid>
+                            <TextBlock Classes="sectionHeading" Text="PORTS" />
                             <Border Classes="card" Padding="8,6">
                                 <ItemsControl ItemsSource="{Binding State.Ports}">
                                     <ItemsControl.ItemTemplate>
@@ -952,10 +946,9 @@
                             BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="1">
                         <StackPanel Spacing="2">
+                            <!-- Who is on, in one line each. The count is the
+                                 status bar's sessions chip, not repeated here. -->
                             <TextBlock Classes="sectionHeading" Text="SESSIONS" />
-                            <TextBlock Text="{Binding State.SessionsText}"
-                                       Foreground="{DynamicResource MutedBrush}"
-                                       FontSize="11" TextWrapping="Wrap" />
                             <ItemsControl ItemsSource="{Binding State.Strips}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
@@ -1078,14 +1071,9 @@
                                 Command="{Binding State.SelectTableCommand}" CommandParameter="7"
                                 AutomationProperties.Name="Show the dashboard"
                                 ToolTip.Tip="Ports, stations, mail, traffic and faults in one place">
-                            <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock Grid.Column="0" Text="Dashboard"
-                                           FontSize="11.5" Foreground="{DynamicResource TextBrush}"
-                                           VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="1" Classes="statNote"
-                                           VerticalAlignment="Center"
-                                           Text="{Binding Dashboard.PortsText}" />
-                            </Grid>
+                            <TextBlock Text="Dashboard"
+                                       FontSize="11.5" Foreground="{DynamicResource TextBrush}"
+                                       VerticalAlignment="Center" />
                         </Button>
                         <!-- One sentence for a quiet node, in place of a note
                              on every tile. -->
@@ -1146,20 +1134,29 @@
                                 </Grid>
 
                                 <WrapPanel Orientation="Horizontal">
+                                    <!-- Four actions work on one row, so they are disabled
+                                         until a row is selected. They stay in place, so the
+                                         bar does not move. Export takes every visible row
+                                         and needs only rows. -->
                                     <Button Content="Station" FontSize="11" Margin="0,0,5,0"
                                             Command="{Binding State.OpenStationCommand}"
+                                            IsEnabled="{Binding State.VisibleTable.HasSelection}"
                                             ToolTip.Tip="Everything known about the selected call sign" />
                                     <Button Content="Connect" FontSize="11" Margin="0,0,5,0"
                                             Command="{Binding State.ConnectToSelectedCommand}"
+                                            IsEnabled="{Binding State.VisibleTable.HasSelection}"
                                             ToolTip.Tip="Open a session the same way the console C command does" />
                                     <Button Content="Send mail" FontSize="11" Margin="0,0,5,0"
                                             Command="{Binding State.ComposeToSelectedCommand}"
+                                            IsEnabled="{Binding State.VisibleTable.HasSelection}"
                                             ToolTip.Tip="Start a message to the selected station. Nothing is sent yet" />
                                     <Button Content="Copy row" FontSize="11" Margin="0,0,5,0"
                                             Command="{Binding State.CopySelectedRowCommand}"
+                                            IsEnabled="{Binding State.VisibleTable.HasSelection}"
                                             ToolTip.Tip="Copy the selected row as text" />
                                     <Button Content="Export rows" FontSize="11"
                                             Command="{Binding State.ExportVisibleRowsCommand}"
+                                            IsEnabled="{Binding !State.VisibleTable.IsEmpty}"
                                             ToolTip.Tip="Save every visible row as text" />
                                 </WrapPanel>
                             </StackPanel>

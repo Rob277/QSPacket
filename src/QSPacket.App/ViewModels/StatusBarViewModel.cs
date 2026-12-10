@@ -61,7 +61,9 @@ public sealed partial class StatusBarViewModel : ObservableObject
 
         SessionsChip = StatusChips.Sessions(sessions).Text;
         MailChip = StatusChips.Forwards(PendingMail).Text;
-        StatusLine = Describe(nodeCall, nodeAlias, portsUp, portsTotal, nodes, links, heard, uptime);
+
+        // The port count is the chip's, so the sentence leaves it out.
+        StatusLine = Describe(nodeCall, nodeAlias, nodes, links, heard, uptime);
     }
 
     /// <summary>
@@ -75,8 +77,6 @@ public sealed partial class StatusBarViewModel : ObservableObject
     public static string Describe(
         string nodeCall,
         string nodeAlias,
-        int portsUp,
-        int portsTotal,
         int nodes,
         int links,
         int heard,
@@ -93,7 +93,6 @@ public sealed partial class StatusBarViewModel : ObservableObject
             parts.Add("Not configured");
         }
 
-        parts.Add($"{portsUp}/{portsTotal} ports up");
         parts.Add($"{nodes} nodes");
         parts.Add($"{links} links");
         parts.Add($"{heard} heard");
