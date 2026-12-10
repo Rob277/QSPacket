@@ -125,6 +125,79 @@ public class SetupSearchTests
     }
 
     [Fact]
+    public void The_Start_tab_can_be_found_by_its_name()
+    {
+        var setup = Setup();
+
+        setup.SearchText = "Start";
+
+        Assert.Contains(setup.SearchResults, hit => hit.Tab == "Start" && hit.Label == "Starting points");
+        Assert.Contains(setup.SearchResults, hit => hit.Label == "Import a BPQ configuration");
+    }
+
+    /// <summary>
+    /// Every tab of the window must have at least one entry in the catalogue,
+    /// and every entry must name a tab the window has. The tabs are read from
+    /// the window itself, so a new tab cannot ship with nothing to find it by,
+    /// and a renamed one cannot leave its entries pointing at nothing.
+    /// </summary>
+    [Fact]
+    public void Every_setup_tab_is_in_the_catalogue()
+    {
+        List<string> tabs = TabHeaders();
+
+        Assert.NotEmpty(tabs);
+
+        foreach (string tab in tabs)
+        {
+            Assert.True(
+                SetupMenuViewModel.Catalogue.Any(hit => hit.Tab == tab),
+                $"Nothing in the catalogue names the {tab} tab, so the search cannot find it.");
+        }
+
+        foreach (SettingHit hit in SetupMenuViewModel.Catalogue)
+        {
+            Assert.Contains(hit.Tab, tabs);
+            Assert.False(string.IsNullOrWhiteSpace(hit.Label));
+            Assert.False(string.IsNullOrWhiteSpace(hit.Directive));
+        }
+    }
+
+    private static List<string> TabHeaders()
+    {
+        string path = Path.Combine(
+            RepoRoot(), "src", "QSPacket.App", "Views", "SetupMenuWindow.axaml");
+
+        Assert.True(File.Exists(path), $"Expected the Setup window at {path}.");
+
+        var tabs = new List<string>();
+
+        foreach (string line in File.ReadLines(path))
+        {
+            string text = line.Trim();
+            if (!text.StartsWith("<TabItem Header=\"", StringComparison.Ordinal)) continue;
+
+            int start = text.IndexOf('"') + 1;
+            int end = text.IndexOf('"', start);
+            tabs.Add(text[start..end]);
+        }
+
+        return tabs;
+    }
+
+    private static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "QSPacket.sln")))
+        {
+            dir = dir.Parent;
+        }
+
+        Assert.NotNull(dir);
+        return dir!.FullName;
+    }
+
+    [Fact]
     public void Setup_opens_in_basic_mode()
     {
         Assert.False(Setup().ShowAdvanced);

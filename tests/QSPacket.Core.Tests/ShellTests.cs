@@ -178,7 +178,8 @@ public sealed class CommandPaletteTests
     [Fact]
     public void EveryScreenKeyIsOneTheWindowKnows()
     {
-        string[] known = ["console", "setup", "mailbox", "webpage",
+        string[] known = ["console", "setup", "wizard", "applications", "mailbox", "users",
+            "log", "forwarding", "topology", "map", "statistics", "webpage",
             "table:0", "table:1", "table:2", "table:3", "table:4", "table:5", "table:6", "table:7"];
 
         foreach (PaletteItem screen in CommandPalette.Catalogue.Where(i => i.Kind == PaletteKind.Screen))
@@ -194,6 +195,19 @@ public sealed class CommandPaletteTests
 
         foreach (PaletteItem command in CommandPalette.Catalogue.Where(i => i.Kind != PaletteKind.Screen))
             Assert.Contains(command.Key, known);
+    }
+
+    /// <summary>
+    /// A sysop who knows the BBS command looks it up by that name. WP is not a
+    /// node command, so the entry is the user list the window shows, and the
+    /// word is in the detail so the search still finds it.
+    /// </summary>
+    [Fact]
+    public void TheWhitePagesAreFoundByTheBbsCommandName()
+    {
+        IReadOnlyList<PaletteItem> items = CommandPalette.Filter("WP");
+
+        Assert.Contains(items, i => i.Title == "White pages");
     }
 
     [Fact]

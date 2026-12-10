@@ -186,6 +186,34 @@ public class ShellViewTests
         Assert.False(vm.IsPaletteOpen);
     }
 
+    /// <summary>
+    /// A palette entry that opens a window must really open it: the key it
+    /// carries is the name the window switches on. A typo here would leave the
+    /// entry looking right and doing nothing.
+    /// </summary>
+    [Fact]
+    public async Task EveryWindowEntryInThePaletteOpensItsWindow()
+    {
+        string[] windows =
+            ["setup", "wizard", "applications", "users", "log", "forwarding", "topology", "map", "statistics"];
+
+        foreach (string window in windows)
+        {
+            MainWindowViewModel vm = Window(out _);
+
+            string? asked = null;
+            vm.WindowRequested += (_, which) => asked = which;
+
+            PaletteItem item = Assert.Single(CommandPalette.Filter(window),
+                i => i.Kind == PaletteKind.Screen && i.Key == window);
+
+            await vm.RunPaletteItemAsync(item);
+
+            Assert.Equal(window, asked);
+            Assert.False(vm.IsPaletteOpen);
+        }
+    }
+
     [Fact]
     public void ClosingThePaletteClearsTheSearch()
     {

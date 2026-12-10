@@ -44,8 +44,12 @@ public sealed record PaletteItem(string Title, string Detail, PaletteKind Kind, 
 /// </summary>
 public static class CommandPalette
 {
-    /// <summary>About twenty entries is a glance; more is a search problem.</summary>
-    public const int MaxResults = 40;
+    /// <summary>
+    /// Every entry is reachable with an empty box, so a sysop who does not know
+    /// the name can scroll the whole list. The window scrolls it; 60 is past
+    /// today's catalogue with room for the screens still to come.
+    /// </summary>
+    public const int MaxResults = 60;
 
     public static IReadOnlyList<PaletteItem> Catalogue { get; } = Build();
 
@@ -61,7 +65,15 @@ public static class CommandPalette
         PaletteItem.Screen("Users table", "Callers using the node", "table:4"),
         PaletteItem.Screen("Warnings table", "Configuration and runtime warnings", "table:5"),
         PaletteItem.Screen("Setup", "Change the configuration", "setup"),
+        PaletteItem.Screen("Setup wizard", "Configure a new node from nothing", "wizard"),
+        PaletteItem.Screen("Applications", "Switch the BBS, chat and other applications on or off", "applications"),
         PaletteItem.Screen("Mailbox", "Read, write and kill messages", "mailbox"),
+        PaletteItem.Screen("White pages", "Users this node knows, with notes and limits: the BBS command WP", "users"),
+        PaletteItem.Screen("Log", "Read qspacket.log, filtered by severity, category or text", "log"),
+        PaletteItem.Screen("Forwarding queue", "Mail waiting for each peer, and why it waits", "forwarding"),
+        PaletteItem.Screen("NET/ROM topology", "Routes, their next hops and how long each has left", "topology"),
+        PaletteItem.Screen("Map", "Stations with a locator, their distance and bearing", "map"),
+        PaletteItem.Screen("Statistics", "Frames, stations and messages for each day", "statistics"),
         PaletteItem.Screen("Status page", "The read-only web page, if a port is set", "webpage"),
 
         PaletteItem.Command("INFO", "Node information", "I"),

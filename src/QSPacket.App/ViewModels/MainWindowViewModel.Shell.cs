@@ -274,8 +274,42 @@ public sealed partial class MainWindowViewModel
                 SelectedTerminal = Terminals.FirstOrDefault(t => t.IsConsole) ?? SelectedTerminal;
                 break;
 
+            // The window entries go through the same commands the menu uses,
+            // so a palette entry and a menu item cannot diverge.
             case "setup":
-                OpenSetupMenu();
+                OpenSetupMenuCommand.Execute(null);
+                break;
+
+            case "wizard":
+                OpenSetupWizardCommand.Execute(null);
+                break;
+
+            case "applications":
+                OpenApplicationsCommand.Execute(null);
+                break;
+
+            case "users":
+                OpenUserDirectoryCommand.Execute(null);
+                break;
+
+            case "log":
+                OpenLogCommand.Execute(null);
+                break;
+
+            case "forwarding":
+                OpenForwardingCommand.Execute(null);
+                break;
+
+            case "topology":
+                OpenTopologyCommand.Execute(null);
+                break;
+
+            case "map":
+                OpenMapCommand.Execute(null);
+                break;
+
+            case "statistics":
+                OpenStatisticsCommand.Execute(null);
                 break;
 
             case "mailbox":

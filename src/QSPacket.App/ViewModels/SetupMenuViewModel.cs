@@ -185,7 +185,7 @@ public sealed partial class SetupMenuViewModel : ObservableObject
 
         if (query.Length > 0)
         {
-            foreach (var hit in SettingCatalogue())
+            foreach (var hit in Catalogue)
                 if (Contains(hit.Label, query) || Contains(hit.Directive, query) || Contains(hit.Tab, query))
                     SearchResults.Add(hit);
         }
@@ -199,9 +199,10 @@ public sealed partial class SetupMenuViewModel : ObservableObject
     /// <summary>
     /// The real settings of this window, by the label a sysop reads and the
     /// directive the file uses. Kept here rather than read from the XAML so the
-    /// matching is testable; tab names are the TabItem headers.
+    /// matching is testable; tab names are the TabItem headers, and a test
+    /// holds the two together.
     /// </summary>
-    private static IReadOnlyList<SettingHit> SettingCatalogue() =>
+    public static IReadOnlyList<SettingHit> Catalogue =>
     [
         new("Node callsign", "NODECALL", "Station"),
         new("Node alias", "NODEALIAS", "Station"),
@@ -210,6 +211,10 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         new("Idle timeout", "IDLETIMEOUTMINUTES", "Station"),
         new("Sysop password", "SYSOPPASSWORD", "Station"),
         new("Connect text", "CONNECTTEXT", "Station"),
+        // The Start tab is actions, not settings in the file, so it has no
+        // directive to search for; the label is the only name it has.
+        new("Starting points", "action", "Start"),
+        new("Import a BPQ configuration", "action", "Start"),
         new("Dire Wolf program", "DIREWOLFPATH", "Ports"),
         new("Port name", "ID", "Ports"),
         new("Serial port", "COMPORT", "Ports"),

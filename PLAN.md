@@ -8,10 +8,10 @@ finished is left out, and listed at the end for reference.
 
 - **Last updated:** 10 December 2026.
 - **Repository:** `Rob277/QSPacket`, branch `main`.
-- **Tests:** 1420 Core, 460 App, all passing (chunk 42).
-- **Next chunk:** 43 (search and palette coverage), then the rest of the second pass.
+- **Tests:** 1421 Core, 463 App, all passing (chunk 43).
+- **Next chunk:** 44 (menus and the small misses), then the rest of the second pass.
 - **Skipped for now:** chunk 34 needs a radio, a second station and a real CMS login. Chunks 35 and 36 were taken instead.
-- **State:** M1-M8 and chunks 35-42 done. The second pass, chunks 37-47, is new work found by looking at the finished app; do it before chunk 34.
+- **State:** M1-M8 and chunks 35-43 done. The second pass, chunks 37-47, is new work found by looking at the finished app; do it before chunk 34.
 
 To resume in a new session:
 
@@ -58,7 +58,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | [x] | M7 Bigger views | 26–29 done |
 | [x] | M8 Code health | 30–33 done |
 | [ ] | M9 On-air validation | 34 skipped: needs hardware |
-| [ ] | M10 Second pass | 37-42 done; 43-47, see the end of this file |
+| [ ] | M10 Second pass | 37-43 done; 44-47, see the end of this file |
 | [ ] | M10 Packaging and docs | 35 done, 36 next |
 | [ ] | M4 Visibility | 13–16 |
 | [ ] | M5 Console and shell | 17–20 |
@@ -798,6 +798,29 @@ it opens.
 unfindable. A second test that every window command in the palette opens its window.
 
 **Done when** the two tests pass on the current tabs and the gate is green.
+
+**Result.** The Setup search now covers every tab. The Start tab has two entries, "Starting
+points" and "Import a BPQ configuration"; both show `action` in the directive column, because
+they are things the window does, not lines in the file. `SetupMenuViewModel.Catalogue` is now
+public so a test can look at the whole list.
+
+The palette has the windows it was missing: Setup wizard, Applications, White pages (the user
+directory), Log, Forwarding queue, NET/ROM topology, Map and Statistics. Each one runs the same
+command its menu item runs, so the two cannot drift. The status page entry from chunk 39 was
+already there and is unchanged.
+
+`WP` is a BBS command, not a node command, and the palette sends node commands to the console.
+So the entry is the user directory window, titled "White pages", and the detail names the BBS
+command `WP`, which is what the search finds. It does not pretend the console answers `WP`.
+
+`CommandPalette.MaxResults` went from 40 to 60: the catalogue is 41 entries now, and an empty
+box must still list them all.
+
+Tests (4): every tab header read from `SetupMenuWindow.axaml` has an entry, and every entry
+names a header the window has (App); the Start tab is found by its name (App); every window
+entry in the palette opens its window, checked on `WindowRequested` (App); `WP` finds the White
+pages entry (Core). The palette's known-key test now lists the new keys, so a typo fails there.
+README names the new entries and the Start tab in the search.
 
 ### Chunk 44: menus and the small misses
 
