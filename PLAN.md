@@ -7,9 +7,9 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 10 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `35fbaf3`.
-- **Tests:** 1406 Core, 440 App, all passing; CI green at `1bb5552`.
-- **Next chunk:** 37 (the table toolbar at first load), then 38 and the rest of the second pass.
+- **Repository:** `Rob277/QSPacket`, branch `main`.
+- **Tests:** 1406 Core, 444 App, all passing (chunk 37); CI green at `1bb5552`.
+- **Next chunk:** 38 (Setup edits a working copy), then the rest of the second pass.
 - **Skipped for now:** chunk 34 needs a radio, a second station and a real CMS login. Chunks 35 and 36 were taken instead.
 - **State:** M1-M8 and chunks 35-36 done. The second pass, chunks 37-47, is new work found by looking at the finished app; do it before chunk 34.
 
@@ -58,7 +58,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | [x] | M7 Bigger views | 26–29 done |
 | [x] | M8 Code health | 30–33 done |
 | [ ] | M9 On-air validation | 34 skipped: needs hardware |
-| [ ] | M10 Second pass | 37-47, see the end of this file |
+| [ ] | M10 Second pass | 37 done; 38-47, see the end of this file |
 | [ ] | M10 Packaging and docs | 35 done, 36 next |
 | [ ] | M4 Visibility | 13–16 |
 | [ ] | M5 Console and shell | 17–20 |
@@ -373,15 +373,14 @@ TNC, modem or network loss; persistence after a restart.
 
 ## Noted during the work, for a later look
 
-- Seen in the chunk 36 screenshot (the first full-window, DPI-aware picture): the table area
-  shows only the grid column headers, with no table toolbar (search, count, row actions) and no
-  empty-state sentence, while the grid is empty. **Cause found (chunk 37 review):**
-  `NodeStateViewModel.VisibleTable` starts null, and only `OnSelectedTableIndexChanged` fills it.
-  `SelectedTableIndex` also starts at 0, so on first load no change event fires and the table is
-  never set. The toolbar's `IsVisible` is `State.HasVisibleTable`, and the empty sentence binds to
-  `State.VisibleTable.EmptyText`, so both vanish; every toolbar command is a no-op until a tile is
-  clicked. The Node grid still shows its headers, which is what the screenshot shows. One-line
-  fix: set the table once after the state is built (or in the constructor). (Chunk 36.)
+- ~~The table area opened with no toolbar and no empty sentence.~~ Fixed in chunk 37: the state
+  now sets its visible table in the constructor, the Sort box says "Unsorted", and a fresh
+  window shows the Find box, the row buttons and the sentence. (Chunk 36, fixed 37.)
+- `RmsSelfTestTests.The_Gateway_Passes_Its_Own_Telnet_Session` failed twice in a row in full Core
+  runs (chunk 37) with "The gateway never sent a SID", and passed alone and in the next full run.
+  The transcript shows the proposal and both messages moving, so the session is real and the
+  gateway line is late under load. Watch it; fix the wait, not the assertion, if it returns.
+  (Chunk 37.)
 - Packaging remainder: produce the `.deb` on a Linux machine, decide whether a Windows installer
   is wanted, and a macOS bundle only with a Mac, a signing identity and notarisation. The
   `package.yml` workflow has never run; push a `v*` tag to prove it. (Chunk 36.)
@@ -580,7 +579,7 @@ code before it was written here. They are ordered by risk and by what a sysop me
 Do them in order unless a chunk says it is independent. Chunk 34 stays last: it needs a
 radio.
 
-### Chunk 37: the table toolbar at first load
+### Chunk 37: the table toolbar at first load — done
 
 **Why.** On the first load the table area shows column headers only. There is no Find box,
 no Sort, no row buttons and no empty-state sentence, and a column Sort box draws empty. The

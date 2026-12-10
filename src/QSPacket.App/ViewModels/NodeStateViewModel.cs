@@ -303,6 +303,11 @@ public sealed partial class NodeStateViewModel : ObservableObject
             _ports.PortStateChanged += (_, _) => RefreshFromAnyThread();
 
         Refresh();
+
+        // The tile strip starts at 0, so no change event ever fires for the first
+        // table: point the toolbar at it here, or the window opens with no Find
+        // box, no row buttons and no empty sentence until a tile is clicked.
+        SetVisibleTable(SelectedTableIndex);
     }
 
     /// <summary>

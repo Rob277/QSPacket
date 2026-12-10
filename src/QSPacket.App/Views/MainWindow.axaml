@@ -1049,8 +1049,9 @@
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
                                         <ComboBox ItemsSource="{Binding State.VisibleTable.SortOptions}"
                                                   SelectedItem="{Binding State.VisibleTable.SortColumn, Mode=TwoWay}"
+                                                  PlaceholderText="Unsorted"
                                                   FontSize="11" MinWidth="96"
-                                                  ToolTip.Tip="Pick the column to sort by" />
+                                                  ToolTip.Tip="Pick the column to sort by. Unsorted leaves the node's own order" />
                                         <CheckBox Content="Descending"
                                                   IsChecked="{Binding State.VisibleTable.SortDescending, Mode=TwoWay}"
                                                   FontSize="11" VerticalAlignment="Center"
