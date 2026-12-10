@@ -9,8 +9,9 @@ finished is left out, and listed at the end for reference.
 - **Last updated:** 10 December 2026.
 - **Repository:** `Rob277/QSPacket`, branch `main`.
 - **Tests:** 1432 Core, 468 App, all passing (chunk 46 closed).
-- **Next chunk:** 47, release. The tag, the packaged run and the WSL install are done; the
-  Windows installer decision is still open, and so is the `v0.1.0` tag itself.
+- **Next chunk:** 47, release. The tag, the packaged run, the WSL install and the Windows offline
+  installer are done. Left: try the installer on a bare Windows VM, and decide on code signing,
+  then the `v0.1.0` tag.
 - **Skipped for now:** chunk 34 needs a radio, a second station and a real CMS login. Chunks 35 and 36 were taken instead.
 - **State:** M1-M8 and chunks 35-45 done. The second pass, chunks 37-47, is new work found by looking at the finished app; do it before chunk 34.
 
@@ -1203,6 +1204,49 @@ Two small things found and fixed or noted:
   `~/.config/QSPacket/qspacket-errors.log` from `SetupTestWindowTests.VisibleButton` (`PathIcon`
   cast to `string`). The suite passes; the exception is rethrown by a finalizer in a helper, and
   it lands in the same log file the app uses. Small, and worth a later tidy.
+
+**The Windows offline installer (10 Dec).** Built on the sysop's request that a station can be
+installed with no network at all:
+
+- `packaging/windows/qspacket.iss` packs the whole payload with Inno Setup 6: the self-contained
+  application (so no .NET install is needed), the base assistant model, and Dire Wolf with its
+  CM108 PTT helper, data files, licence and a note naming its source. Per-user by default, so no
+  administrator rights; shortcuts, an optional start-at-login entry, and an uninstall that leaves
+  `%APPDATA%\QSPacket` (settings, mail, licences) alone.
+- `packaging/windows/build-installer.ps1` assembles it: fetches the model and Dire Wolf, checks
+  each against a pinned SHA-256, publishes `win-x64` self-contained, lays out `models\` and
+  `direwolf\`, then calls ISCC. `-SkipModel` builds a small package that downloads its model from
+  inside the app instead.
+- Pinned: the model is the catalogue's own entry (`qwen2.5-1.5b-instruct-q4_k_m.gguf`,
+  `6a1a2eb6…`), so the file in the installer is the file Setup → Models would fetch. Dire Wolf is
+  `1.8.1` from `wb2osz/direwolf` (`5389257646882f8c…`), GPL-2.0, bundled unmodified.
+- `package.yml` installs Inno Setup, caches the 1.1 GB model by hash, builds the installer, and
+  fails the run if the installer is under 900 MB or the payload lacks `QSPacket.exe`,
+  `direwolf\direwolf.exe`, `direwolf\cm108.exe` or the model. Both the setup and the zip go to the
+  pre-release.
+- **The app finds its own modem.** `DireWolfLocator` looks beside the program and in `direwolf\`
+  when `DIREWOLFPATH` is empty or left at the default, and never overrules a path the sysop typed.
+  Four tests cover it.
+
+Seen locally, on this machine:
+
+1. `build-installer.ps1 -Version 0.1.0-rc2` made `out/qspacket-0.1.0-rc2-win-x64-setup.exe`,
+   **1.15 GB** (ISCC: `Successful compile`).
+2. Silent install to a temp folder: `Installer exit=0`, `Installation process succeeded`, 263 files
+   at the top level plus `direwolf\` and `models\` with the 1.1 GB GGUF in place.
+3. `direwolf\direwolf.exe -h` in the installed folder answers `Dire Wolf Release 1.8.1 … Includes
+   optional support for: cm108-ptt`, so the bundled modem and its PTT helper are complete.
+4. The installed `QSPacket.exe`, started with a config that holds one `SOUNDCARD` port, brought
+   the port up (`Port 1: up`) and launched the bundled `direwolf.exe` (a `direwolf` process, and
+   `%APPDATA%\QSPacket\direwolf-1.conf` written). Nothing was configured by hand.
+5. Uninstall removed the program folder and left `%APPDATA%\QSPacket` as it was.
+
+Not verified, and written here so it is not forgotten: the install was tried on a machine that
+has .NET and a desktop, not on a bare Windows VM; the installer is unsigned, so Windows will show
+"unknown publisher" until the file earns reputation; and Dire Wolf 1.8.1 is the newest published
+Windows binary, while the project's `CHANGES.md` lists a 1.8.2 that fixes a KISS stack overflow
+(CVE-2025-34457). Our node speaks KISS to that program on loopback, so bundle 1.8.2 as soon as a
+binary is published.
 
 **What it needed, checked before the tag:**
 - No tag exists yet (`git tag` is empty), so this is the first packaged run.

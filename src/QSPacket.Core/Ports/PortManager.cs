@@ -74,7 +74,9 @@ public sealed class PortManager : IAsyncDisposable
 
         if (string.Equals(config.Type, "SOUNDCARD", StringComparison.OrdinalIgnoreCase))
         {
-            string binaryPath = direWolfPath ?? "";
+            // A packaged install carries its own copy; a configured path still
+            // wins, because that is the sysop's decision.
+            string binaryPath = DireWolfLocator.Resolve(direWolfPath);
             if (binaryPath.Length == 0)
                 throw new InvalidOperationException($"Port {config.PortNum} ({config.Id}) is a soundcard port but no Dire Wolf path is configured.");
 
