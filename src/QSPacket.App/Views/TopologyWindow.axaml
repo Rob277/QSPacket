@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:QSPacket.App.ViewModels"
         xmlns:node="using:QSPacket.Core.Node"
+        xmlns:dg="clr-namespace:Avalonia.Controls;assembly=Avalonia.Controls.DataGrid"
         x:Class="QSPacket.App.Views.TopologyWindow"
         x:DataType="vm:TopologyWindowViewModel"
         Title="QSPacket — NET/ROM topology"
@@ -9,6 +10,14 @@
         MinWidth="700" MinHeight="440"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource SurfaceBrush}">
+
+    <Window.Styles>
+        <!-- A route with one interval left is fading, not broken: it is dimmed
+             so the eye goes to the rows with life in them. -->
+        <Style Selector="TextBlock.fading">
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+        </Style>
+    </Window.Styles>
 
     <DockPanel LastChildFill="True">
 
@@ -84,29 +93,64 @@
                 <TextBlock Text="{Binding RoutesEmpty}" Classes="body"
                            Foreground="{DynamicResource MutedBrush}"
                            IsVisible="{Binding !AnyRoutes}" />
-                <ItemsControl ItemsSource="{Binding Routes}" IsVisible="{Binding AnyRoutes}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="node:TopologyRouteRow">
-                            <TextBlock Text="{Binding Text}" Classes="body"
-                                       TextWrapping="Wrap" Margin="0,1,0,1"
-                                       Foreground="{DynamicResource TextBrush}" />
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                <!--  A grid, not sentences, so a sysop can sort by hops, quality
+                      or expiry. Text on each row is kept for copy and export.  -->
+                <dg:DataGrid ItemsSource="{Binding Routes}" IsVisible="{Binding AnyRoutes}"
+                             IsReadOnly="True" CanUserSortColumns="True"
+                             GridLinesVisibility="None" HeadersVisibility="Column"
+                             Height="270" Margin="0,0,0,4"
+                             AutomationProperties.Name="Route table">
+                    <dg:DataGrid.Columns>
+                        <dg:DataGridTextColumn Header="Dest" Binding="{Binding Destination}" Width="100" />
+                        <dg:DataGridTextColumn Header="Alias" Binding="{Binding Alias}" Width="85" />
+                        <dg:DataGridTextColumn Header="Next hop" Binding="{Binding Neighbour}" Width="100" />
+                        <dg:DataGridTextColumn Header="Port" Binding="{Binding PortLabel}" Width="110" />
+                        <dg:DataGridTemplateColumn Header="Quality" Width="110" SortMemberPath="Quality">
+                            <dg:DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="node:TopologyRouteRow">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                        <TextBlock Grid.Column="0" Text="{Binding Quality}"
+                                                   Classes="caption" VerticalAlignment="Center" />
+                                        <ProgressBar Grid.Column="1" Minimum="0" Maximum="255"
+                                                     Value="{Binding Quality}"
+                                                     Height="4" VerticalAlignment="Center" />
+                                    </Grid>
+                                </DataTemplate>
+                            </dg:DataGridTemplateColumn.CellTemplate>
+                        </dg:DataGridTemplateColumn>
+                        <dg:DataGridTextColumn Header="Hops" Binding="{Binding HopsText}" Width="85" />
+                        <dg:DataGridTextColumn Header="Source" Binding="{Binding SourceText}" Width="85" />
+                        <dg:DataGridTextColumn Header="RTT" Binding="{Binding TimeText}" Width="90" />
+                        <dg:DataGridTemplateColumn Header="Expires" Width="*" SortMemberPath="ExpiryText">
+                            <dg:DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="node:TopologyRouteRow">
+                                    <TextBlock Text="{Binding ExpiryText}"
+                                               Classes.fading="{Binding InObsolescence}"
+                                               TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center" />
+                                </DataTemplate>
+                            </dg:DataGridTemplateColumn.CellTemplate>
+                        </dg:DataGridTemplateColumn>
+                    </dg:DataGrid.Columns>
+                </dg:DataGrid>
 
                 <TextBlock Classes="sectionHeading" Text="NEXT HOPS AND NEIGHBOURS" Margin="0,8,0,0" />
                 <TextBlock Text="{Binding NeighboursEmpty}" Classes="body"
                            Foreground="{DynamicResource MutedBrush}"
                            IsVisible="{Binding !AnyNeighbours}" />
-                <ItemsControl ItemsSource="{Binding Neighbours}" IsVisible="{Binding AnyNeighbours}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="node:TopologyNeighbourRow">
-                            <TextBlock Text="{Binding Text}" Classes="body"
-                                       TextWrapping="Wrap" Margin="0,1,0,1"
-                                       Foreground="{DynamicResource TextBrush}" />
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                <dg:DataGrid ItemsSource="{Binding Neighbours}" IsVisible="{Binding AnyNeighbours}"
+                             IsReadOnly="True" CanUserSortColumns="True"
+                             GridLinesVisibility="None" HeadersVisibility="Column"
+                             Height="150"
+                             AutomationProperties.Name="Neighbours table">
+                    <dg:DataGrid.Columns>
+                        <dg:DataGridTextColumn Header="Call" Binding="{Binding Call}" Width="110" />
+                        <dg:DataGridTextColumn Header="Port" Binding="{Binding PortLabel}" Width="130" />
+                        <dg:DataGridTextColumn Header="Quality" Binding="{Binding QualityText}" Width="85" />
+                        <dg:DataGridTextColumn Header="RTT" Binding="{Binding TimeText}" Width="140" />
+                        <dg:DataGridTextColumn Header="Heard" Binding="{Binding HeardText}" Width="*" />
+                    </dg:DataGrid.Columns>
+                </dg:DataGrid>
 
                 <TextBlock Classes="sectionHeading" Text="ROUTE CHANGES, LAST HOUR" Margin="0,8,0,0" />
                 <TextBlock Text="{Binding ChangesEmpty}" Classes="body"
