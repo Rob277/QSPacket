@@ -7,8 +7,8 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `fb5030a`.
-- **Tests:** 1402 Core, 440 App, all passing.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `4d85dc2`.
+- **Tests:** 1402 Core, 440 App, all passing, and CI green on both systems.
 - **Next chunk:** 36 (packaging). Milestone M10.
 - **Skipped:** chunk 34 (on-air validation) at the user's direction: it needs a radio, a second station and a real CMS login, none of which are here. Chunk 35 was taken instead.
 - **State:** M1-M8 and chunk 35 done; chunk 34 open until there is hardware.
@@ -359,11 +359,7 @@ TNC, modem or network loss; persistence after a restart.
 - Real changes: the README's Setup step list now names the tabs that exist (Station, Start, Ports, Beacons, Network, Callsigns, Models, Theme) and says there is no Review tab, the test counts are 1402 and 440, and the command section links to the new `docs/commands.md`.
 - `docs/commands.md` is generated from two new public lists on `NodeCommandServer` (`HelpBeforeApps`, `HelpAfterApps`), and `CommandsDocTests` fails when the file and the code differ. Regenerate with `QSPACKET_WRITE_DOCS=1 dotnet test --filter CommandsDoc`. The file is LF, and the test writes LF too, so Windows and Linux agree.
 - Windows and macOS have no installer, as the README now states in "What it doesn't do yet" alongside what does exist for each platform.
-- Spec: remove "Not yet built: outbound NET/ROM connects".
-- README: remove "Completed Tasks (Task 4-6)"; fix `KH` (own vs any); fix "Setup →
-  Assistant" for the Dire Wolf path; refresh "What it doesn't do yet" and the test counts.
-- State that Windows and macOS have no installer.
-- Add a command reference generated from the command server.
+- CI found two real races while this chunk was in review, and both are fixed in `4d85dc2`, where the run is green on Windows and Linux: the DX cluster feed published "connected" before it had a writer, and the RMS self-test test waited 20 s on a two-core runner that needed more. The failed-test annotation added in chunk 33 named both, which is why they could be fixed without log access.
 
 ### Chunk 36. Packaging [M]
 - `/usr/bin/qspacket` entry in the `.deb`.
