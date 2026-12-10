@@ -1,4 +1,4 @@
-# QSPacket: work plan
+﻿# QSPacket: work plan
 
 Built 9 December 2026 from five independent reviews (Claude, Perplexity, Gemini, Grok, GPT).
 Every item was checked against the code before it was kept here. Work that was already
@@ -1454,7 +1454,13 @@ Setup port row and VARA panel show the words live. The same line goes into the r
 status, so the Dashboard rows, `PORTS`/`STATUS` and the port details read it too.
 
 Checked: build 0 errors; full gate passes (1498 Core, 489 App; 9 new Core tests for the choice
-rules and state words, 3 new App tests for the row). Not checked: no real Mercury or Data2G was
+rules and state words, 3 new App tests for the row).
+
+Reviewed the same day. The record, the describe helper and an unused channel list were cut for one
+`VaraStateText` accessor. A faulted channel used to be dropped before the window saw it and now
+reaches the row and the feed with its reason. The console bridge stays apart from the circuit
+bridge because they drive different layers. Still unproven: the setup row on screen, and any of
+this on a real modem. Not checked: no real Mercury or Data2G was
 run, so busy/listening transitions are proved only against the stub modem; the Setup panel was
 not viewed on screen. A station that is also reachable on VHF now answers on HF when an ACTIVE
 VARA channel is listening, which is the preference the spec asked for; a port override on `C`
