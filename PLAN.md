@@ -1334,6 +1334,20 @@ line flag) is not offered; FT8/WSPR are deliberately absent because they carry n
 cannot move mail; and QSPacket still does not frame IL2P itself, because a KISS port's layer 2
 belongs to the TNC it talks to.
 
+### Chunk 49: HF packet preset in the wizard (10 Dec, done)
+
+Chunk 48 put the 300 baud modem, IL2P and the HF band in the port editor, but a sysop who
+wanted an HF port had to change three boxes and know that they belong together. The wizard's
+port page now has a starting-point box beside **Add port**: **Standard - 1200 baud, VHF/UHF**
+keeps the old row, and **HF packet - 300 baud, IL2P, HF band** makes a soundcard port with
+`MODEMSPEED 300`, `IL2PTX 1` and `BAND HF`. The preset lives in `PortEditRow.NewWithPreset`,
+so the values are one object, and two tests check that the HF preset gives all three and that
+the standard preset changes nothing. Setup -> Ports keeps the plain Add button: the preset is
+a first-run choice, and a port already in use should not be rebuilt by a preset.
+
+Checked: build 0 errors; both suites pass (2 new App tests). Not checked: the wizard page was
+not opened on screen, so the box and the new row are unseen.
+
 ### Then: chunk 34, on-air validation
 
 Do it when a radio, a serial PTT line, a second station and a CMS login exist. It uses the

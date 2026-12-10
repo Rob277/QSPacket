@@ -58,6 +58,39 @@ public sealed class PortModemChoiceTests
         Assert.Equal(0, row.Il2pTx);
     }
 
+    /// <summary>
+    /// The HF packet preset must set all three settings together: a port with
+    /// the 300 baud modem but the VHF/UHF band would pass the licence check for
+    /// the wrong band, and one without IL2P would be a plain AX.25 HF port.
+    /// </summary>
+    [Fact]
+    public void TheHfPacketPreset_SetsModemIl2pAndBand()
+    {
+        var row = PortEditRow.NewWithPreset(2, PortEditRow.HfPacketPreset);
+
+        Assert.Equal(300, row.ModemSpeed);
+        Assert.Equal(1, row.Il2pTx);
+        Assert.Equal(QSPacket.Core.Config.PortBand.Hf, row.Band);
+        Assert.Equal(PortKind.SoundCard, row.Kind);
+
+        var config = row.ToConfig();
+        Assert.Equal("SOUNDCARD", config.Type);
+        Assert.Equal(300, config.ModemSpeed);
+        Assert.Equal(1, config.Il2pTx);
+        Assert.Equal(QSPacket.Core.Config.PortBand.Hf, config.Band);
+    }
+
+    [Fact]
+    public void TheStandardPreset_LeavesTheDefaultsAlone()
+    {
+        var row = PortEditRow.NewWithPreset(3, PortEditRow.PresetOptions[0]);
+
+        Assert.Equal(1200, row.ModemSpeed);
+        Assert.Equal(0, row.Il2pTx);
+        Assert.Equal(QSPacket.Core.Config.PortBand.VhfUhf, row.Band);
+        Assert.Equal(PortKind.Serial, row.Kind);
+    }
+
     [Fact]
     public void TheRoundTripThroughConfigKeepsBothChoices()
     {

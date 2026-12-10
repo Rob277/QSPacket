@@ -122,10 +122,17 @@
                                TextWrapping="Wrap" />
 
                     <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ComboBox ItemsSource="{x:Static vm:PortEditRow.PresetOptions}"
+                                  SelectedItem="{Binding NewPortPreset, Mode=TwoWay}"
+                                  MinWidth="280"
+                                  ToolTip.Tip="The starting point for the next port added." />
                         <Button Content="Add port" Command="{Binding AddPortCommand}" />
                         <Button Content="Remove" Command="{Binding RemovePortCommand}"
                                 IsEnabled="{Binding HasSelectedPort}" />
                     </StackPanel>
+                    <TextBlock Text="The HF packet preset makes a soundcard port with the 300 baud modem, IL2P on and the band set to HF. It launches Dire Wolf, and only stations that also use IL2P can read it."
+                               Foreground="{DynamicResource MutedBrush}" FontSize="11"
+                               TextWrapping="Wrap" />
 
                     <Grid ColumnDefinitions="200,*" ColumnSpacing="12">
                         <ListBox Grid.Column="0"

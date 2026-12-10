@@ -145,11 +145,18 @@ public sealed partial class SetupWizardViewModel : ObservableObject
 
     public bool HasSelectedPort => SelectedPort is not null;
 
+    /// <summary>
+    /// The kind of port the Add button makes. The HF packet preset sets the
+    /// modem, the error correction and the band together, because a port that
+    /// gets only some of those is a port that will not work.
+    /// </summary>
+    [ObservableProperty] private string _newPortPreset = PortEditRow.PresetOptions[0];
+
     [RelayCommand]
     private void AddPort()
     {
         int next = Ports.Count == 0 ? 1 : Ports.Max(p => p.PortNum) + 1;
-        var row = PortEditRow.New(next);
+        var row = PortEditRow.NewWithPreset(next, NewPortPreset);
         Ports.Add(row);
         SelectedPort = row;
     }
@@ -379,6 +386,15 @@ public sealed partial class PortEditRow : ObservableObject
         "On - weaker, older FEC",
     ];
 
+    /// <summary>The preset a new port starts from, as a sysop reads it.</summary>
+    public const string HfPacketPreset = "HF packet - 300 baud, IL2P, HF band";
+
+    public static IReadOnlyList<string> PresetOptions { get; } =
+    [
+        "Standard - 1200 baud, VHF/UHF",
+        HfPacketPreset,
+    ];
+
     public string ModemSpeedText
     {
         get => ModemSpeed switch
@@ -475,6 +491,25 @@ public sealed partial class PortEditRow : ObservableObject
         AudioDevice = "0.0.0.0",
         ModemSpeed = 1200,
     };
+
+    /// <summary>
+    /// A new row from a named preset. The HF packet preset is a soundcard port
+    /// with the 300 baud modem, IL2P on the recommended FEC, and the band set to
+    /// HF: three settings that must agree, made in one choice.
+    /// </summary>
+    public static PortEditRow NewWithPreset(int portNum, string preset)
+    {
+        var row = New(portNum);
+
+        if (preset != HfPacketPreset) return row;
+
+        row.Kind = PortKind.SoundCard;
+        row.Id = $"HF packet {portNum}";
+        row.ModemSpeed = 300;
+        row.Il2pTx = 1;
+        row.Band = PortBand.Hf;
+        return row;
+    }
 
     public static PortEditRow From(PortConfig config)
     {
