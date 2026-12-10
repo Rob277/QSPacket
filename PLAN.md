@@ -6,12 +6,12 @@ finished is left out, and listed at the end for reference.
 
 ## Resume here
 
-- **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `aeab3cf`.
-- **Tests:** 1406 Core, 440 App, all passing; CI green at `4d85dc2`.
-- **Next chunk:** 34 (on-air validation) when there is hardware. Otherwise the packaging remainder in chunk 36.
+- **Last updated:** 10 December 2026.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `35fbaf3`.
+- **Tests:** 1406 Core, 440 App, all passing; CI green at `1bb5552`.
+- **Next chunk:** 37 (the table toolbar at first load), then 38 and the rest of the second pass.
 - **Skipped for now:** chunk 34 needs a radio, a second station and a real CMS login. Chunks 35 and 36 were taken instead.
-- **State:** M1-M8 and chunks 35-36 done; chunk 34 open until there is hardware.
+- **State:** M1-M8 and chunks 35-36 done. The second pass, chunks 37-47, is new work found by looking at the finished app; do it before chunk 34.
 
 To resume in a new session:
 
@@ -58,6 +58,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | [x] | M7 Bigger views | 26–29 done |
 | [x] | M8 Code health | 30–33 done |
 | [ ] | M9 On-air validation | 34 skipped: needs hardware |
+| [ ] | M10 Second pass | 37-47, see the end of this file |
 | [ ] | M10 Packaging and docs | 35 done, 36 next |
 | [ ] | M4 Visibility | 13–16 |
 | [ ] | M5 Console and shell | 17–20 |
@@ -571,3 +572,209 @@ confirmation bar; rotating log; mailbox window; backup and restore; password red
 diagnostics file; ARDOP "Windows only" note; Dire Wolf restart counter; `NodeHost` in Core;
 licence lookups off the UI thread; forwarding start bug; `FORWARDINTERVAL` and
 `DIREWOLFPATH` mapping; `.gitattributes`; CI hang timeout and results artifact.
+
+## M10 Second pass: chunks 37 to 47
+
+These chunks come from the notes taken during M1 to M8. Each one was checked against the
+code before it was written here. They are ordered by risk and by what a sysop meets first.
+Do them in order unless a chunk says it is independent. Chunk 34 stays last: it needs a
+radio.
+
+### Chunk 37: the table toolbar at first load
+
+**Why.** On the first load the table area shows column headers only. There is no Find box,
+no Sort, no row buttons and no empty-state sentence, and a column Sort box draws empty. The
+cause is known: `NodeStateViewModel.VisibleTable` starts null and only
+`OnSelectedTableIndexChanged` fills it, but `SelectedTableIndex` also starts at 0, so no
+change fires. The toolbar binds to `HasVisibleTable` and the sentence to
+`VisibleTable.EmptyText`, so both vanish until a tile is clicked.
+
+**Do.**
+1. Set the table once after the state is built, for the default index. Use `SetVisibleTable`
+in the constructor, not a property assignment, so a later tile click still works. Change
+nothing else in the tile path.
+2. Give the Sort box a default: pick the first sort column when a table is built, or a
+placeholder word. An empty dropdown reads as a fault.
+3. A test that fails today: a fresh state has `HasVisibleTable` true, the Node table as
+`VisibleTable`, and the empty sentence not empty. One more test that a tile click still
+moves the table, so the fix does not pin it.
+
+**Files.** `ViewModels/NodeStateViewModel.cs`, `ViewModels/TableViewModel.cs`,
+`tests/QSPacket.App.Tests/`.
+
+**Done when.** A fresh window shows the toolbar and "no rows yet" sentence, the gate is
+green, and `docs/screenshot.png` is replaced with a new capture that shows them.
+
+### Chunk 38: Setup edits a working copy
+
+**Why.** `SetupMenuViewModel._working` is the same object as `main.Config`, so every
+keystroke reaches the live config. Cancel does not undo a change; only Apply is supposed to
+matter.
+
+**Do.**
+1. Find out which settings the running node reads live and which it reads only on a reload.
+Write the answer in a comment and in the plan, so the next reader does not have to guess.
+2. Give Setup its own deep copy. Edit the copy. Apply copies it into the live config and
+saves; Cancel throws it away. Fill in the fields again from the live config on Cancel.
+3. Tests: a field typed and cancelled leaves the config byte-identical; Apply changes it
+once; the pre-save summary still reads the copy.
+
+**Risk.** The config object is large and some parts are shared by reference (port lists,
+peers). A shallow copy would still let an edit through. Use a copy that is proven by test,
+or copy the fields the window edits.
+
+**Done when.** A typed change plus Cancel leaves both the saved file and the live config
+alone, the gate is green, and `README.md` says what Cancel does.
+
+### Chunk 39: the web status page in Setup
+
+**Why.** `WEBPORT`, `WEBBIND` and `WEBTOKEN` exist only in the file. There is no Setup field,
+no search hit and no palette entry, while every other network service is set in the window.
+
+**Do.**
+1. Add the three fields to Setup > Network, under Internet services, next to RMS and telnet.
+Each gets the help text the README already has: off at 0, loopback by default, a token is
+required outside loopback.
+2. Validate as the parser does: port 0 to 65535; a bind outside loopback with no token is a
+warning, not a block, because the node already refuses it at start.
+3. Add the page to the Setup search catalogue and the Ctrl+K palette, with a way to open it
+at `http://127.0.0.1:<port>/` when a port is set.
+4. Tests: the fields write the three directives on Apply; search finds them by name and by
+directive; the open action is disabled at port 0.
+
+**Done when.** A sysop can set up and open the page without touching the file, and the gate
+is green.
+
+### Chunk 40: one write path for configuration changes
+
+**Why.** A bpq32.cfg import writes the config as soon as the preview is confirmed. Setup says
+unsaved edits are discarded, and Apply is the only path that should save. Two paths disagree.
+
+**Do.**
+1. Decide: import fills the working copy (chunk 38) and needs Apply, or import writes and the
+dialog says so. Prefer the first: one path, and Cancel then means what it says. If the first
+would make an import too slow to undo, say so in the chunk and take the second.
+2. Change the dialog text, the code and the README to match the choice.
+3. A test that an import that is cancelled writes nothing, or that the text says it wrote
+when it did.
+
+**Depends on** chunk 38. **Done when** the code and the text agree, the gate is green.
+
+### Chunk 41: one settings file beside the config
+
+**Why.** The config now has five small files beside it: `shell.json`, `theme.json`,
+`qspacket.notes.json`, `forward-state.json` and `stats.json`. The chunk 19 rule was to fold
+them when a fourth appeared.
+
+**Do.**
+1. Fold the three settings files (`shell`, `theme`, `notes`) into one `qspacket.settings.json`,
+with a section for each. Leave `forward-state.json` and `stats.json` out: those are runtime
+data the node writes, not window layout.
+2. Read the old files once on start and move their contents in, so no sysop loses a theme or
+a panel layout. Delete an old file only after the new one is written.
+3. Tests: an old-file set is migrated; a missing new file with no old files gives defaults; a
+bad file does not stop the node.
+4. Update the README's "files beside the config" list.
+
+**Done when** the node starts on a folder with the old files and keeps its theme and layout,
+and the gate is green.
+
+### Chunk 42: one restart path for a port
+
+**Why.** A manual port Restart calls `PortManager.ClosePortAsync` then `OpenPortAsync`
+directly, so it can race a port that is already restarting after a fault.
+
+**Do.**
+1. Add one entry point, `RestartPortAsync(portNum, reason)`, that holds `_gate`, cancels any
+pending automatic restart for that port, and reopens once. Point the menu button, the port
+tile and the fault handler at it.
+2. A test with a fake transport: ask for a manual restart while an automatic one is pending,
+and show the port ends open once with one open call, not two.
+3. Keep the log and console lines as they are, or say what changed.
+
+**Done when** the race cannot happen by code path and the gate is green.
+
+### Chunk 43: search and palette coverage
+
+**Why.** The Start tab, `WP` and the web page are missing from the Setup search and the
+Ctrl+K palette. A sysop who knows a name and cannot find it assumes the feature is gone.
+
+**Do.**
+1. Add the missing entries. Give each a label, a directive or command, and the tab or window
+it opens.
+2. A test that every Setup tab is represented in the catalogue, so a new tab cannot ship
+unfindable. A second test that every window command in the palette opens its window.
+
+**Done when** the two tests pass on the current tabs and the gate is green.
+
+### Chunk 44: menus and the small misses
+
+**Why.** Several small notes point the same way: the menus were never settled, and three
+controls are hard or impossible to reach.
+
+**Do, in this order:**
+1. Settle the menus in one pass: the topology, the user directory and the statistics sit in
+File with the read-only windows. Move what belongs in View, keep what is a file action, and
+write the rule down in `README.md` so it does not drift again.
+2. The console history bar has a Ctrl+R and no button, and a posted Ctrl+R never reached it.
+Add a button in the console header beside Find, and check the shortcut by hand.
+3. The console right-click menu lists line tokens but is not anchored to the word under the
+pointer. Either use the text-layout hit test or say in the tooltip that it copies the line.
+4. A log entry with no time reads `--:--:--`; the folder button does nothing when no file
+manager exists. Hide the button when there is no handler, and print `no time`.
+
+**Done when** each item is either fixed or written down as a choice, the gate is green.
+
+### Chunk 45: look at the windows nobody has seen
+
+**Why.** Several windows are covered by tests but were never seen on screen: the map, the
+topology, the user directory with its blocking question, the mailbox housekeeping plan, the
+forwarding view, the log, the statistics and the web status page.
+
+**Do.**
+1. Start the app with a config that has data in it: a few users, a held message, a route or
+two, a log with entries. Open each window and take a DPI-aware capture with the recipe in
+this plan (`SetProcessDpiAwareness(2)` first, then `PrintWindow` flag 2).
+2. Open the web page in a browser at loopback once and read it.
+3. Make a checklist: one line per window, what was seen, and anything wrong. Fix what is
+wrong in the same chunk if it is small; if it is not, add a note here.
+4. Keep the captures out of the repository. Only `docs/screenshot.png` stays.
+
+**Done when** every window on the list has a seen-or-not line, and the gate is green.
+
+### Chunk 46: a real file and a real peer
+
+**Why.** The FORWARD line gained parts, the forwarding loop and the mailbox housekeeping were
+never run against a real peer, and no real bpq32.cfg has been imported.
+
+**Needs.** A real bpq32.cfg file, and either a second node or a loopback peer that holds a
+session. No radio is needed for the file import.
+
+**Do.**
+1. Import two real LinBPQ configs, one plain and one with extra trailing parts, and check the
+preview and the result against the file by hand.
+2. With a peer, run one forward and one housekeeping preview, and check the spared lines and
+the counts against the log.
+3. Write down what the files showed. Widen the parser only where a real file needs it.
+
+**Done when** both real files import correctly and one forward and one preview were observed.
+
+### Chunk 47: release
+
+**Why.** The packaging work is written but never run.
+
+**Do.**
+1. Push a `v0.1.0` tag and let `package.yml` build the `.deb` and the Windows zip. Read the
+run and the artifacts. Fix what fails.
+2. Install the `.deb` on a Linux machine, or in a container with `dpkg`, and start the launcher
+once. Check the desktop entry.
+3. Decide the Windows installer: ask whether it is wanted, and write the answer here. Do not
+build one speculatively.
+4. Keep the macOS line as it is: it needs a Mac, a signing identity and notarisation.
+
+**Done when** a tagged run produced both artifacts and the `.deb` was started once.
+
+### Then: chunk 34, on-air validation
+
+Do it when a radio, a serial PTT line, a second station and a CMS login exist. It uses the
+validation matrix already in chunk 34 and feeds its findings back into this list.
