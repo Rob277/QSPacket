@@ -487,10 +487,18 @@ public sealed partial class ConfigParser
                     if (app is null) break;
 
                     emittedApps.Add(app.ApplNum);
-                    string canonical = ApplicationLine(app);
+
+                    // The comparison leaves out the sysop's trailing note, so a
+                    // line that only carries one is written back exactly as it
+                    // stood, tabs and note and all.
+                    string bare = ApplicationLine(app, includeComment: false);
                     bool unchanged = string.Equals(
-                        entry.OriginalValue?.Trim(), canonical, StringComparison.OrdinalIgnoreCase);
-                    sb.Append(unchanged && entry.RawText is not null ? entry.RawText : canonical).Append(nl);
+                        StripTrailingComment(entry.OriginalValue ?? "").Trim(),
+                        bare,
+                        StringComparison.OrdinalIgnoreCase);
+                    sb.Append(unchanged && entry.RawText is not null
+                        ? entry.RawText
+                        : ApplicationLine(app)).Append(nl);
                     break;
                 }
             }
@@ -1116,6 +1124,19 @@ public sealed partial class ConfigParser
     {
         var app = new ApplicationConfig();
         string rest = line["APPLICATION".Length..].Trim();
+
+        // BPQ's own example files end the line with a description after a
+        // semicolon: "...,255 ;A1ABC BPQMail on this machine". Left in place it
+        // is read as another field, and the quality is never seen. It is kept,
+        // because it is the sysop's own note and not ours to delete.
+        int semi = rest.IndexOf(';');
+
+        if (semi >= 0)
+        {
+            app.Comment = rest[semi..].TrimEnd();
+            rest = rest[..semi].TrimEnd();
+        }
+
         var parts = rest.Split(',', StringSplitOptions.TrimEntries);
 
         if (parts.Length == 0 || !int.TryParse(parts[0], out int num))
@@ -1126,6 +1147,48 @@ public sealed partial class ConfigParser
         else
         {
             app.ApplNum = num;
+        }
+
+        // BPQ's own form is APPLICATION n,CMD,New Command,Call,Alias,Quality:
+        // the second field is the word a station types and never holds a digit,
+        // while QSPacket's shorter form puts a callsign there, which always has
+        // one. A real bpq32.cfg keeps its own form, or a save would move the
+        // command into the callsign field and lose the address with it.
+        bool bpqForm = parts.Length >= 3 &&
+                       parts[1].Length > 0 &&
+                       !parts[1].Any(char.IsAsciiDigit);
+
+        if (bpqForm)
+        {
+            app.UsesBpqForm = true;
+            app.Alias = parts[1];
+            app.Expansion = parts[2];
+
+            if (parts.Length > 3) app.Callsign = parts[3];
+            if (parts.Length > 4) app.AdvertisedAlias = parts[4];
+
+            // Everything after the advertised alias is not ours to rewrite: a
+            // number is the quality, and whatever else is there is kept as it
+            // was written.
+            for (int i = 5; i < parts.Length; i++)
+            {
+                string field = parts[i].Trim();
+                if (field.Length == 0) continue;
+
+                if (app.Quality is null && int.TryParse(field, out int quality))
+                {
+                    app.Quality = quality;
+                    continue;
+                }
+
+                app.Extra = app.Extra.Length == 0 ? field : $"{app.Extra},{field}";
+            }
+
+            // A blank call means the application is reached by typing its name,
+            // never by dialling a callsign.
+            app.AnswersOnSsid = app.Callsign.Length > 0;
+
+            return app;
         }
 
         if (parts.Length > 1) app.Callsign = parts[1];
@@ -1190,12 +1253,49 @@ public sealed partial class ConfigParser
     /// written when the application does not answer on its own callsign, so an
     /// ordinary BPQ line is left exactly as it was written.
     /// </summary>
-    private static string ApplicationLine(ApplicationConfig app)
+    /// <summary>
+    /// True for a port that never reaches a radio: a loopback or a telnet
+    /// server. Such a port has no band, and asking for one is noise.
+    /// </summary>
+    private static bool IsOffAirPort(PortConfig port) =>
+        port.Type.Equals("INTERNAL", StringComparison.OrdinalIgnoreCase) ||
+        port.Type.Equals("TELNET", StringComparison.OrdinalIgnoreCase);
+
+    private static string ApplicationLine(ApplicationConfig app, bool includeComment = true)
     {
+        string note = includeComment && app.Comment.Length > 0 ? $" {app.Comment}" : "";
+
+        // A file that arrived in BPQ's own form goes back out in it, field for
+        // field, so an import and a save cannot change what a station dials.
+        if (app.UsesBpqForm)
+        {
+            var fields = new List<string>
+            {
+                app.ApplNum.ToString(CultureInfo.InvariantCulture),
+                app.Alias,
+                app.Expansion,
+                app.Callsign,
+                app.AdvertisedAlias,
+            };
+
+            if (app.Quality is { } bpqQuality)
+                fields.Add(bpqQuality.ToString(CultureInfo.InvariantCulture));
+
+            if (app.Extra.Length > 0) fields.Add(app.Extra);
+
+            // A short line that stops before the call stays short: the empty
+            // fields it never had are not added, so a command-only line is
+            // written exactly as BPQ wrote it.
+            while (fields.Count > 0 && fields[^1].Length == 0) fields.RemoveAt(fields.Count - 1);
+
+            return $"APPLICATION {string.Join(',', fields)}" + note;
+        }
+
         var sb = new StringBuilder($"APPLICATION {app.ApplNum},{app.Callsign},{app.Alias}");
         if (app.Quality is { } quality) sb.Append(',').Append(quality);
         if (!app.AnswersOnSsid) sb.Append(",NODEONLY");
         if (!app.ShowsOnMainScreen) sb.Append(",NOBUTTON");
+        sb.Append(note);
         return sb.ToString();
     }
 
@@ -1528,7 +1628,10 @@ public sealed partial class ConfigParser
 
         // HF ports are the ones that carry the licence-class restriction, so an
         // unstated band is worth flagging rather than assuming.
-        foreach (var port in config.Ports.Where(p => p.Band == PortBand.Unknown))
+        // A loopback or telnet port is not on the air at all, so a band means
+        // nothing there and saying so eight times buries the ports it is about.
+        foreach (var port in config.Ports.Where(p => p.Band == PortBand.Unknown &&
+                                                     !IsOffAirPort(p)))
         {
             port.Diagnostics.Add(new ConfigDiagnostic(
                 DiagnosticSeverity.Warning,

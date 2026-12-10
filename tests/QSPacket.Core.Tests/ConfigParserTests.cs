@@ -873,6 +873,128 @@ public class ConfigParserTests
             d => d.Severity == DiagnosticSeverity.Warning);
     }
 
+    // ------------------------------------------------- BPQ's long APPLICATION form
+
+    /// <summary>
+    /// A real bpq32.cfg writes APPLICATION n,CMD,New Command,Call,Alias,Quality.
+    /// Read in QSPacket's shorter shape, the command would land in the callsign
+    /// field and a save would delete the address stations dial.
+    /// </summary>
+    [Fact]
+    public void ARealBpqApplicationLine_KeepsItsCallsignAndAlias()
+    {
+        const string text = "APPLICATION 1,BBS,,W4RSW-1,BLUBBS,255";
+
+        var config = _parser.Parse(text);
+        var app = config.Applications[0];
+
+        Assert.True(app.UsesBpqForm);
+        Assert.Equal("BBS", app.Alias);
+        Assert.Equal("W4RSW-1", app.Callsign);
+        Assert.Equal("BLUBBS", app.AdvertisedAlias);
+        Assert.Equal(255, app.Quality);
+        Assert.True(app.AnswersOnSsid);
+        Assert.Equal(Normalize(text), Normalize(_parser.Serialize(config)));
+    }
+
+    [Fact]
+    public void AnApplicationThatRunsANodeCommand_KeepsTheCommand()
+    {
+        const string text = "APPLICATION 2,RMS,C 2 CMS,W4RSW-10,BLURMS,255";
+
+        var config = _parser.Parse(text);
+
+        Assert.Equal("C 2 CMS", config.Applications[0].Expansion);
+        Assert.Equal("W4RSW-10", config.Applications[0].Callsign);
+        Assert.Equal(Normalize(text), Normalize(_parser.Serialize(config)));
+    }
+
+    /// <summary>A blank call means the name is typed, never dialled.</summary>
+    [Fact]
+    public void ABpqApplicationWithNoCall_IsTypedOnlyAndIsNotAWarning()
+    {
+        const string text = "APPLICATION 3,DX,C DXCLUS";
+
+        var config = _parser.Parse(text);
+        var app = config.Applications[0];
+
+        Assert.Equal("DX", app.Alias);
+        Assert.Equal("C DXCLUS", app.Expansion);
+        Assert.Equal("", app.Callsign);
+        Assert.False(app.AnswersOnSsid);
+        Assert.DoesNotContain(app.Diagnostics, d => d.Severity == DiagnosticSeverity.Warning);
+        Assert.Equal(Normalize(text), Normalize(_parser.Serialize(config)));
+    }
+
+    /// <summary>
+    /// BPQ's manual names an L2 alias after the quality. Whatever sits there is
+    /// not ours to understand, but it is not ours to delete either.
+    /// </summary>
+    [Fact]
+    public void AnExtraBpqApplicationField_IsWrittenBack()
+    {
+        const string text = "APPLICATION 4,FBB,C 3 BBS s,W4RSW-4,BLUFBB,255,BLUFB2";
+
+        var config = _parser.Parse(text);
+
+        Assert.Equal("BLUFB2", config.Applications[0].Extra);
+        Assert.Equal(Normalize(text), Normalize(_parser.Serialize(config)));
+    }
+
+    /// <summary>
+    /// BPQ's own example files put a description after a semicolon on the same
+    /// line. It is not a field, and the quality before it must still be read.
+    /// </summary>
+    [Fact]
+    public void AnApplicationLineWithATrailingComment_StillGivesItsQuality()
+    {
+        var config = _parser.Parse(
+            "APPLICATION 4,BBS,,A1ABC-3,ABCBBS,255\t\t;A1ABC-3 BPQMail on this machine");
+        var app = config.Applications[0];
+
+        Assert.Equal(255, app.Quality);
+        Assert.Equal("ABCBBS", app.AdvertisedAlias);
+        Assert.Empty(app.Extra);
+        Assert.Empty(app.Diagnostics);
+        Assert.Equal(";A1ABC-3 BPQMail on this machine", app.Comment);
+
+        // The line is written back as it stood, note and spacing included.
+        const string text =
+            "APPLICATION 4,BBS,,A1ABC-3,ABCBBS,255\t\t;A1ABC-3 BPQMail on this machine";
+        Assert.Equal(text, _parser.Serialize(_parser.Parse(text)).TrimEnd());
+    }
+
+    /// <summary>
+    /// An edited application keeps the note the sysop wrote after it: the note
+    /// belongs to the line, not to the values that changed.
+    /// </summary>
+    [Fact]
+    public void AnEditedApplication_KeepsTheSysopsNote()
+    {
+        var config = _parser.Parse(
+            "APPLICATION 1,BBS,,W4RSW-1,BLUBBS,255 ; the mailbox");
+        config.Applications[0].Quality = 200;
+
+        Assert.Contains(
+            "APPLICATION 1,BBS,,W4RSW-1,BLUBBS,200 ; the mailbox",
+            _parser.Serialize(config));
+    }
+
+    /// <summary>
+    /// A loopback or telnet port is not on the air, so it has no band to set and
+    /// asking for one buries the ports that do.
+    /// </summary>
+    [Fact]
+    public void AnOffAirPort_IsNotAskedForABand()
+    {
+        var config = _parser.Parse(
+            "PORT\nPORTNUM=1\nID=LOOPBACK\nTYPE=INTERNAL\nENDPORT\n" +
+            "PORT\nPORTNUM=2\nID=Telnet\nTYPE=TELNET\nENDPORT");
+
+        Assert.All(config.Ports, p => Assert.DoesNotContain(p.Diagnostics,
+            d => d.Message.Contains("no BAND set")));
+    }
+
     // ------------------------------------------------------------------ comments
 
     [Fact]

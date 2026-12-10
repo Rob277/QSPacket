@@ -253,13 +253,58 @@ public enum PortBand
 }
 
 /// <summary>
-/// An application attached to the node (BBS, CHAT, etc.), in BPQ's
-/// <c>APPLICATION n,CALL,ALIAS</c> form.
+/// An application attached to the node, in BPQ's
+/// <c>APPLICATION n,CMD,New Command,Call,Alias,Quality</c> form or in
+/// QSPacket's shorter <c>APPLICATION n,CALL,ALIAS</c> form.
+/// <para>
+/// A real <c>bpq32.cfg</c> uses the long form: the second field is the word a
+/// station types (BBS), the fourth is the callsign it answers on, and the fifth
+/// is the alias advertised in the NODES list. Rewriting such a line in the short
+/// form would move the command into the callsign field and lose the address, so
+/// the form is remembered and written back as it was read.
+/// </para>
 /// </summary>
 public sealed class ApplicationConfig
 {
     public int ApplNum { get; set; }
+
+    /// <summary>
+    /// The service name, and the word a station types at the node prompt. In
+    /// BPQ's long form this is the CMD field; in the short form it is the alias.
+    /// </summary>
     public string Callsign { get; set; } = "";
+
+    /// <summary>
+    /// True when the line uses BPQ's long form, so it is written back that way.
+    /// False for QSPacket's own <c>n,CALL,ALIAS</c> form.
+    /// </summary>
+    public bool UsesBpqForm { get; set; }
+
+    /// <summary>
+    /// BPQ's "New Command" field: the node command the CMD expands to, such as
+    /// <c>C 2 CMS</c>. Empty for an application that is reached on its callsign.
+    /// Kept because it may contain spaces and is not ours to rewrite.
+    /// </summary>
+    public string Expansion { get; set; } = "";
+
+    /// <summary>
+    /// The alias BPQ advertises in the NODES list for this application, when
+    /// the line carries one. Separate from <see cref="Alias"/>, which is the
+    /// service name a station types.
+    /// </summary>
+    public string AdvertisedAlias { get; set; } = "";
+
+    /// <summary>
+    /// A note the sysop put after a semicolon on the same line, with its
+    /// semicolon. Kept so a save does not delete the sysop's own words.
+    /// </summary>
+    public string Comment { get; set; } = "";
+
+    /// <summary>
+    /// Any field after the ones above, written back unchanged. BPQ's own manual
+    /// names an L2 alias here; older and newer files may hold something else.
+    /// </summary>
+    public string Extra { get; set; } = "";
     public string Alias { get; set; } = "";
 
     /// <summary>Optional quality override, BPQ's QUALITY on an APPLICATION line.</summary>
@@ -284,10 +329,14 @@ public sealed class ApplicationConfig
     public List<ConfigDiagnostic> Diagnostics { get; set; } = [];
 
     public override string ToString() =>
-        $"APPLICATION {ApplNum},{Callsign},{Alias}" +
-        (Quality is { } quality ? $",{quality}" : "") +
-        (AnswersOnSsid ? "" : ",NODEONLY") +
-        (ShowsOnMainScreen ? "" : ",NOBUTTON");
+        UsesBpqForm
+            ? $"APPLICATION {ApplNum},{Alias},{Expansion},{Callsign},{AdvertisedAlias}" +
+              (Quality is { } q ? $",{q}" : "") +
+              (Extra.Length > 0 ? $",{Extra}" : "")
+            : $"APPLICATION {ApplNum},{Callsign},{Alias}" +
+              (Quality is { } quality ? $",{quality}" : "") +
+              (AnswersOnSsid ? "" : ",NODEONLY") +
+              (ShowsOnMainScreen ? "" : ",NOBUTTON");
 }
 
 /// <summary>

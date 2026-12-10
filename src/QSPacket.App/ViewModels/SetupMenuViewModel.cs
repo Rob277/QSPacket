@@ -1376,6 +1376,11 @@ public sealed partial class SetupMenuViewModel : ObservableObject
                     Quality = app.Quality,
                     AnswersOnSsid = app.AnswersOnSsid,
                     ShowsOnMainScreen = app.ShowsOnMainScreen,
+                    UsesBpqForm = app.UsesBpqForm,
+                    Expansion = app.Expansion,
+                    AdvertisedAlias = app.AdvertisedAlias,
+                    Extra = app.Extra,
+                    Comment = app.Comment,
                 })
                 .ToList();
         }
@@ -1993,6 +1998,11 @@ public sealed partial class SetupMenuViewModel : ObservableObject
                     Quality = app.Quality,
                     AnswersOnSsid = app.AnswersOnSsid,
                     ShowsOnMainScreen = app.ShowsOnMainScreen,
+                    UsesBpqForm = app.UsesBpqForm,
+                    Expansion = app.Expansion,
+                    AdvertisedAlias = app.AdvertisedAlias,
+                    Extra = app.Extra,
+                    Comment = app.Comment,
                 });
             }
         }

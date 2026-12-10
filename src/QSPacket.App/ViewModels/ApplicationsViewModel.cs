@@ -735,6 +735,15 @@ public sealed partial class ApplicationEditRow : ObservableObject
     /// <summary>The callsign filled in for the sysop, while it is still untouched.</summary>
     private string _suggestedCall = "";
 
+    // The parts of BPQ's long APPLICATION form that this window does not edit.
+    // They are carried through a save untouched: this window changes who may
+    // dial the application, not what the line means in the file.
+    private bool _usesBpqForm;
+    private string _expansion = "";
+    private string _advertisedAlias = "";
+    private string _extra = "";
+    private string _comment = "";
+
     public static ApplicationEditRow New(int applNum, string nodeCall)
     {
         var row = new ApplicationEditRow
@@ -762,6 +771,11 @@ public sealed partial class ApplicationEditRow : ObservableObject
             Alias = config.Alias,
             AnswerOnSsid = config.AnswersOnSsid,
             ShowsOnMainScreen = config.ShowsOnMainScreen,
+            _usesBpqForm = config.UsesBpqForm,
+            _expansion = config.Expansion,
+            _advertisedAlias = config.AdvertisedAlias,
+            _extra = config.Extra,
+            _comment = config.Comment,
         };
 
         row._nodeCall = nodeCall;
@@ -831,6 +845,11 @@ public sealed partial class ApplicationEditRow : ObservableObject
         Alias = Alias.Trim().ToUpperInvariant(),
         AnswersOnSsid = AnswerOnSsid,
         ShowsOnMainScreen = ShowsOnMainScreen,
+        UsesBpqForm = _usesBpqForm,
+        Expansion = _expansion,
+        AdvertisedAlias = _advertisedAlias,
+        Extra = _extra,
+        Comment = _comment,
     };
 
     /// <summary>
