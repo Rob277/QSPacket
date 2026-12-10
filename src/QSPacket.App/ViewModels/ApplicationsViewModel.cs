@@ -521,6 +521,36 @@ public sealed partial class ApplicationTabViewModel : ObservableObject
     /// <summary>True while the application is on; a switched-off tab's panel is dimmed.</summary>
     public bool IsEditable => IsOn || IsNode;
 
+    /// <summary>The lamp beside the tab name: green when on, quiet when off.</summary>
+    public string LampBrush => IsOn ? "UpBrush" : "MutedBrush";
+
+    /// <summary>A switched-off panel is dimmed, not hidden: its tabs stay in place.</summary>
+    public double ContentOpacity => IsEditable ? 1.0 : 0.55;
+
+    /// <summary>
+    /// The sentence under "Reached on", built from the same call sign and alias
+    /// the node answers on. Empty when the application is off or has no slot.
+    /// </summary>
+    public string ReachPreview
+    {
+        get
+        {
+            if (!IsOn || IsNode) return "";
+
+            string alias = Slot.Alias.Trim().ToUpperInvariant();
+
+            if (Slot.AnswerOnSsid && Slot.Callsign.Length > 0)
+            {
+                string call = Slot.Callsign.Trim().ToUpperInvariant();
+                return alias.Length > 0
+                    ? $"Stations connect to {call} or type {alias}."
+                    : $"Stations connect to {call}.";
+            }
+
+            return alias.Length > 0 ? $"Stations type {alias} at the node prompt." : "";
+        }
+    }
+
     /// <summary>
     /// True when this application has a callsign on the air. A command-only
     /// application has none, so its panel must not show one: an SSID nothing
@@ -675,6 +705,9 @@ public sealed partial class ApplicationTabViewModel : ObservableObject
         OnPropertyChanged(nameof(MenuNote));
         OnPropertyChanged(nameof(Summary));
         OnPropertyChanged(nameof(IsEditable));
+        OnPropertyChanged(nameof(LampBrush));
+        OnPropertyChanged(nameof(ContentOpacity));
+        OnPropertyChanged(nameof(ReachPreview));
         OnPropertyChanged(nameof(ShowsCallsign));
         OnPropertyChanged(nameof(SetupLinkLabel));
         OnPropertyChanged(nameof(ShowsSetupLink));

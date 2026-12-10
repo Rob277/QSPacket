@@ -50,6 +50,27 @@ public class ApplicationToggleTests
     }
 
     [Fact]
+    public void TheReachLineIsBuiltFromTheCallsignAndAlias()
+    {
+        var (window, _) = Open("GB7TST-7");
+        var chat = Tab(window, "CHAT");
+
+        Assert.Equal("", chat.ReachPreview);
+        Assert.Equal("MutedBrush", chat.LampBrush);
+
+        chat.IsOn = true;
+
+        Assert.Equal("Stations connect to GB7TST-4 or type CHAT.", chat.ReachPreview);
+        Assert.Equal("UpBrush", chat.LampBrush);
+        Assert.Equal(1.0, chat.ContentOpacity);
+
+        chat.IsOn = false;
+
+        Assert.Equal("", chat.ReachPreview);
+        Assert.True(chat.ContentOpacity < 1.0, "a switched-off tab is dimmed, not hidden");
+    }
+
+    [Fact]
     public void AnApplicationUsesTheBaseCall_NotTheNodeSsid()
     {
         var (window, main) = Open("GB7TST-7");

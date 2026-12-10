@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:QSPacket.App.ViewModels"
+        xmlns:conv="using:QSPacket.App.Converters"
         x:Class="QSPacket.App.Views.ApplicationsWindow"
         x:DataType="vm:ApplicationsViewModel"
         Title="QSPacket — Applications"
@@ -8,6 +9,10 @@
         MinWidth="620" MinHeight="460"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource SurfaceBrush}">
+
+    <Window.Resources>
+        <conv:PaletteBrushConverter x:Key="PaletteBrush" />
+    </Window.Resources>
 
     <DockPanel LastChildFill="True">
 
@@ -74,10 +79,15 @@
                     SelectedItem="{Binding SelectedTab}"
                     Margin="8">
 
-            <!--   Tab labels: the alias, and whether the application is on.   -->
+            <!--   Tab labels: a lamp for the state, then the alias. The strip
+                   answers "what is on" without opening a tab.   -->
             <TabControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:ApplicationTabViewModel">
-                    <TextBlock Text="{Binding Header}" />
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Ellipse Width="7" Height="7" VerticalAlignment="Center"
+                                 Fill="{Binding LampBrush, Converter={StaticResource PaletteBrush}}" />
+                        <TextBlock Text="{Binding Header}" VerticalAlignment="Center" />
+                    </StackPanel>
                 </DataTemplate>
             </TabControl.ItemTemplate>
 
@@ -100,6 +110,10 @@
                                            Foreground="{DynamicResource MutedBrush}" />
                             </Grid>
 
+                            <!--  Everything an application owns is dimmed while
+                                  it is off; the switch above stays bright.  -->
+                            <StackPanel Spacing="14" Opacity="{Binding ContentOpacity}">
+
                             <TextBlock Text="{Binding Description}"
                                        Classes="body" TextWrapping="Wrap"
                                        Foreground="{DynamicResource MutedBrush}" />
@@ -116,6 +130,8 @@
                                               HorizontalAlignment="Left" MinWidth="150" />
                                     <TextBlock Classes="hint"
                                                Text="Command only keeps the application off the air; stations type its alias at the node prompt. Choosing a suffix makes the node answer on that callsign." />
+                                    <TextBlock Text="{Binding ReachPreview}" Classes="hint"
+                                               IsVisible="{Binding !IsNode}" />
                                     <StackPanel Orientation="Horizontal" Spacing="6"
                                                 IsVisible="{Binding ShowsCallsign}">
                                         <TextBlock Text="Callsign" Classes="caption"
@@ -371,6 +387,7 @@
                                     </ContentControl.DataTemplates>
                                 </ContentControl>
                             </Border>
+                            </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
                 </DataTemplate>
