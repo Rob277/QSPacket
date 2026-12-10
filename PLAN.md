@@ -8,8 +8,8 @@ finished is left out, and listed at the end for reference.
 
 - **Last updated:** 10 December 2026.
 - **Repository:** `Rob277/QSPacket`, branch `main`.
-- **Tests:** 1407 Core, 444 App, all passing (chunk 37); CI green at `1bb5552`.
-- **Next chunk:** 38 (Setup edits a working copy), then the rest of the second pass.
+- **Tests:** 1409 Core, 449 App, all passing (chunk 38); CI green at `1bb5552`.
+- **Next chunk:** 39 (the web status page in Setup), then the rest of the second pass.
 - **Skipped for now:** chunk 34 needs a radio, a second station and a real CMS login. Chunks 35 and 36 were taken instead.
 - **State:** M1-M8 and chunks 35-36 done. The second pass, chunks 37-47, is new work found by looking at the finished app; do it before chunk 34.
 
@@ -58,7 +58,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | [x] | M7 Bigger views | 26–29 done |
 | [x] | M8 Code health | 30–33 done |
 | [ ] | M9 On-air validation | 34 skipped: needs hardware |
-| [ ] | M10 Second pass | 37 done; 38-47, see the end of this file |
+| [ ] | M10 Second pass | 37-38 done; 39-47, see the end of this file |
 | [ ] | M10 Packaging and docs | 35 done, 36 next |
 | [ ] | M4 Visibility | 13–16 |
 | [ ] | M5 Console and shell | 17–20 |
@@ -373,6 +373,14 @@ TNC, modem or network loss; persistence after a restart.
 
 ## Noted during the work, for a later look
 
+- The canonical writer (`SerializeCanonical`, used when a config has no source layout,
+  which is every first-run config) did not write `DIREWOLFPATH`, so a path typed in the
+  wizard was lost on the first save. Found in chunk 38 while the working copy lost the
+  path; fixed with a round-trip test. Look for other globals the canonical writer skips.
+  (Chunk 38.)
+- Setup's port rows now show the parser's own diagnostics, because the window edits a parsed
+  copy. A port with no `BAND` shows its warning at once; that is the same warning the node
+  would give. (Chunk 38.)
 - ~~The table area opened with no toolbar and no empty sentence.~~ Fixed in chunk 37: the state
   now sets its visible table in the constructor, the Sort box says "Unsorted", and a fresh
   window shows the Find box, the row buttons and the sentence. (Chunk 36, fixed 37.)
@@ -604,7 +612,7 @@ moves the table, so the fix does not pin it.
 **Done when.** A fresh window shows the toolbar and "no rows yet" sentence, the gate is
 green, and `docs/screenshot.png` is replaced with a new capture that shows them.
 
-### Chunk 38: Setup edits a working copy
+### Chunk 38: Setup edits a working copy — done
 
 **Why.** `SetupMenuViewModel._working` is the same object as `main.Config`, so every
 keystroke reaches the live config. Cancel does not undo a change; only Apply is supposed to

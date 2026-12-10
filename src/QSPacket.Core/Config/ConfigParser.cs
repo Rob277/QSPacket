@@ -629,6 +629,14 @@ public sealed partial class ConfigParser
         sb.Append($"LLMENABLED={Bool(config.LlmEnabled)}").Append(nl);
         if (config.LlmModelPath.Length > 0)
             sb.Append($"LLMMODEL={config.LlmModelPath}").Append(nl);
+
+        // A soundcard port with no name on PATH finds Dire Wolf only if this is
+        // here, and a first-run config is written canonically: without the line
+        // a path chosen in the wizard was silently lost on the first save.
+        if (config.DireWolfPath.Length > 0 &&
+            !string.Equals(config.DireWolfPath, "direwolf", StringComparison.Ordinal))
+            sb.Append($"DIREWOLFPATH={config.DireWolfPath}").Append(nl);
+
         sb.Append(nl);
 
         foreach (var preserved in config.PreservedLines.Where(p => !p.IsCommentOrBlank))

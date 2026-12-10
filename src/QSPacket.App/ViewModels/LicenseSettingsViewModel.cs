@@ -324,12 +324,17 @@ public sealed partial class LicenseSettingsViewModel : ObservableObject
         });
     }
 
-    /// <summary>Applies the chosen settings to the live configuration.</summary>
-    public void ApplyToConfig()
+    /// <summary>
+    /// Applies the chosen settings to a configuration. The live one is the
+    /// default; Setup passes its working copy, so Cancel has nothing to undo.
+    /// </summary>
+    public void ApplyToConfig(QspacketConfig? target = null)
     {
-        _main.Config.CallsignDbMode = Mode;
-        _main.Config.CallsignDbRefreshIntervalDays = RefreshIntervalDays;
-        _main.Config.CallsignDbOnDemandLookupEnabled = OnDemandLookup;
+        target ??= _main.Config;
+
+        target.CallsignDbMode = Mode;
+        target.CallsignDbRefreshIntervalDays = RefreshIntervalDays;
+        target.CallsignDbOnDemandLookupEnabled = OnDemandLookup;
     }
 
     /// <summary>

@@ -24,12 +24,19 @@ namespace QSPacket.App.ViewModels;
 public sealed partial class SetupMenuViewModel : ObservableObject
 {
     private readonly MainWindowViewModel _main;
+
+    /// <summary>
+    /// The configuration this window is editing. It is a copy: the fields on
+    /// screen are separate values, and the copy is the only object this window
+    /// writes, so no keystroke can reach the live config and Cancel has nothing
+    /// to undo. Apply writes the copy to the file; the reload then reads it back.
+    /// </summary>
     private readonly QspacketConfig _working;
 
     public SetupMenuViewModel(MainWindowViewModel main)
     {
         _main = main;
-        _working = main.Config;
+        _working = CopyOf(main.Config);
 
         NodeCall = _working.NodeCall;
         NodeAlias = _working.NodeAlias;
@@ -1714,13 +1721,38 @@ public sealed partial class SetupMenuViewModel : ObservableObject
             }
         }
 
+        // The copy takes the fields, then the copy goes to the file. The live
+        // config is only replaced by the reload below, so a failed write leaves
+        // the running node exactly as it was.
         ApplyToConfig(_working);
         _pendingApplications = null;
         Theme.Save();
-        await _main.SaveConfigAsync();
+
+        try
+        {
+            await _main.SaveConfigAsync(_working);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            SaveMessage = $"Nothing was saved: the file could not be written ({ex.Message})";
+            return;
+        }
+
         await _main.ReloadConfigAsync();
         Licenses.RefreshStatus();
         SaveMessage = "";
+    }
+
+    /// <summary>
+    /// A deep copy of a configuration, made through the parser's own text - the
+    /// same way the preview and the diff make one. A shallow copy would share
+    /// the port and application lists, and an edit would reach the live config
+    /// through them.
+    /// </summary>
+    private static QspacketConfig CopyOf(QspacketConfig config)
+    {
+        var parser = new ConfigParser();
+        return parser.Parse(parser.Serialize(config));
     }
 
     [RelayCommand]
@@ -1844,7 +1876,7 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         target.NetRomOnHfEnabled = NetRomOnHf;
         target.Inp3Enabled = Inp3;
 
-        if (includeLicenses) Licenses.ApplyToConfig();
+        if (includeLicenses) Licenses.ApplyToConfig(target);
 
         target.LlmEnabled = LlmEnabled;
         target.LlmModelPath = LlmModelPath.Trim();

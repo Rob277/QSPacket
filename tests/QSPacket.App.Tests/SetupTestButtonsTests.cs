@@ -221,8 +221,11 @@ public class SetupTestButtonsTests
     [Fact]
     public void A_port_with_no_problems_shows_no_warning()
     {
+        // The band is named on purpose: a port with no band is a real warning
+        // (it is treated as HF), and the row now shows the parser's own
+        // diagnostics because the window edits a parsed copy of the config.
         var setup = Setup(config => config.Ports.Add(
-            new PortConfig { PortNum = 1, Id = "vhf", Type = "ASYNC" }));
+            new PortConfig { PortNum = 1, Id = "vhf", Type = "ASYNC", Band = PortBand.VhfUhf }));
 
         Assert.False(Assert.Single(setup.Ports).HasValidation);
     }

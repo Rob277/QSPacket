@@ -1638,12 +1638,22 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// interrupted save cannot leave a half-written config that would fail to
     /// parse on the next start.
     /// </summary>
-    public async Task SaveConfigAsync()
+    public async Task SaveConfigAsync() => await SaveConfigAsync(Config);
+
+    /// <summary>
+    /// Writes a configuration that is not the one the node is running. Setup
+    /// saves its working copy this way: a failed write then leaves the running
+    /// node and its own settings untouched, and the caller reloads to pick up
+    /// what reached the file.
+    /// </summary>
+    public async Task SaveConfigAsync(QspacketConfig config)
     {
+        ArgumentNullException.ThrowIfNull(config);
+
         string? dir = Path.GetDirectoryName(ConfigPath);
         if (dir is not null) Directory.CreateDirectory(dir);
 
-        string text = _parser.Serialize(Config);
+        string text = _parser.Serialize(config);
         string temp = ConfigPath + ".tmp";
 
         // The previous file is kept, named by the time. A save that loses a
