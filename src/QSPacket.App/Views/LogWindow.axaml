@@ -18,19 +18,19 @@
                 Padding="10,7">
             <StackPanel Spacing="6">
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
-                    <TextBlock Grid.Column="0" Text="Severity" FontSize="11.5"
+                    <TextBlock Grid.Column="0" Text="Severity" Classes="body"
                                Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                     <ComboBox Grid.Column="1" ItemsSource="{Binding Severities}"
                               SelectedItem="{Binding SelectedSeverity}" MaxWidth="160"
                               HorizontalAlignment="Left" />
-                    <TextBlock Grid.Column="2" Text="Follow" FontSize="11.5"
+                    <TextBlock Grid.Column="2" Text="Follow" Classes="body"
                                Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                     <CheckBox Grid.Column="3" IsChecked="{Binding Follow}"
                               ToolTip.Tip="Read the file again every second" />
                 </Grid>
 
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
-                    <TextBlock Grid.Column="0" Text="Category" FontSize="11.5"
+                    <TextBlock Grid.Column="0" Text="Category" Classes="body"
                                Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                     <ComboBox Grid.Column="1" ItemsSource="{Binding Categories}"
                               SelectedItem="{Binding SelectedCategory}" MaxWidth="200"
@@ -41,7 +41,7 @@
                             FontSize="11" />
                 </Grid>
 
-                <TextBlock Text="{Binding Status}" FontSize="11" TextWrapping="Wrap"
+                <TextBlock Text="{Binding Status}" Classes="caption" TextWrapping="Wrap"
                            Foreground="{DynamicResource MutedBrush}" />
             </StackPanel>
         </Border>
@@ -52,7 +52,7 @@
                 BorderThickness="0,1,0,0"
                 Padding="10,7">
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                <TextBlock Grid.Column="0" Text="{Binding LogPath}" FontSize="10.5"
+                <TextBlock Grid.Column="0" Text="{Binding LogPath}" Classes="caption"
                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                            Foreground="{DynamicResource MutedBrush}" />
                 <!--  Hidden when this machine has no file manager to open: the
