@@ -42,18 +42,6 @@ public sealed class BbsForwardingExchange
     /// <summary>When bytes last moved in either direction.</summary>
     private DateTimeOffset _lastActivity = DateTimeOffset.UtcNow;
 
-    /// <summary>The block last taken in, to spot a second delivery of it.</summary>
-    private ReadOnlyMemory<byte> _lastChunk = ReadOnlyMemory<byte>.Empty;
-    private DateTimeOffset _lastChunkAt = DateTimeOffset.MinValue;
-    private int _repeatedChunks;
-
-    /// <summary>
-    /// How soon the same block counts as a repeat rather than new text. A
-    /// replayed block follows the live one at once; a peer that really sends
-    /// the same proposal again has usually waited for an answer first.
-    /// </summary>
-    private static readonly TimeSpan RepeatWindow = TimeSpan.FromSeconds(2);
-
     public BbsForwardingService.BbsForwardSession ForwardSession => _forward;
     public Task<BbsForwardResult> Completion => _done.Task;
 
@@ -132,21 +120,7 @@ public sealed class BbsForwardingExchange
 
         if (signal is DataLinkDataIndication data)
         {
-            // A block that came in before the listener attached is replayed and
-            // also delivered live, so the same bytes arrive twice and every
-            // proposal is answered twice. Take each block once.
-            DateTimeOffset now = DateTimeOffset.UtcNow;
-            if (now - _lastChunkAt < RepeatWindow &&
-                data.Info.Span.SequenceEqual(_lastChunk.Span))
-            {
-                _repeatedChunks++;
-                return;
-            }
-
-            // Copied: the session may hand the same buffer out again.
-            _lastChunk = data.Info.ToArray();
-            _lastChunkAt = now;
-            _lastActivity = now;
+            _lastActivity = DateTimeOffset.UtcNow;
             _ = FeedInnerAsync(data.Info, CancellationToken.None);
         }
         else if (signal is DataLinkDisconnectIndication or DataLinkErrorIndication)
@@ -207,13 +181,6 @@ public sealed class BbsForwardingExchange
             });
 
             return;
-        }
-
-        if (_repeatedChunks > 0)
-        {
-            _log?.Invoke(
-                $"Forwarding with {_forward.Peer}: ignored {_repeatedChunks} block(s) that " +
-                "arrived twice, once live and once from the session's replay buffer.");
         }
 
         _done.TrySetResult(_forward.Result);
