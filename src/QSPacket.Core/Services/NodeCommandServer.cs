@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Text;
 using Packet.Ax25;
 using Packet.Ax25.Session;
@@ -936,7 +936,7 @@ public sealed partial class NodeCommandServer : IAsyncDisposable
         "  L            connected links",
         "  U            stations using the node",
         "  S            node status",
-        "  C <call>     connect to another station",
+        "  C <call>     connect; C <port> <call> forces that port",
     ];
 
     /// <summary>The lines HELP prints after the application aliases.</summary>

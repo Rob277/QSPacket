@@ -1,4 +1,4 @@
-using Packet.Ax25.Session;
+﻿using Packet.Ax25.Session;
 using Packet.Core;
 using QSPacket.Core.Bbs;
 using QSPacket.Core.Config;
@@ -1286,6 +1286,37 @@ public class NodeCommandServerTests : IAsyncDisposable
         // server rejects before the async path. That's fine; the async path
         // test is in the bridge tests.
         Assert.Contains("NET/ROM is not running", reply);
+    }
+
+    /// <summary>
+    /// "C 7 GB7AAA" names a port that does not exist. The station is told, and
+    /// no call is made.
+    /// </summary>
+    [Fact]
+    public async Task ForcedConnectOnAnUnknownPort_SaysSo()
+    {
+        await ConnectStationAsync();
+
+        string reply = await SendAsync("C 7 GB7AAA");
+
+        Assert.Contains("No port 7. Use PORTS to list them.", reply);
+    }
+
+    /// <summary>
+    /// The port exists in the configuration but is not open: the station is
+    /// told why, and the call is not dialled.
+    /// </summary>
+    [Fact]
+    public async Task ForcedConnectOnAPortThatIsNotRunning_SaysSo()
+    {
+        _config.Ports.Add(new PortConfig { PortNum = 3, Id = "HF 300" });
+
+        await ConnectStationAsync();
+
+        string reply = await SendAsync("C 3 GB7AAA");
+
+        Assert.Contains("Port 3 is not running:", reply);
+        Assert.DoesNotContain("Connecting to GB7AAA", reply);
     }
 
     [Fact]

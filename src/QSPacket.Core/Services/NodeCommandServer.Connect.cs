@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Text;
 using Packet.Ax25;
 using Packet.Ax25.Session;
@@ -22,18 +22,26 @@ public sealed partial class NodeCommandServer
     {
         if (parts.Length < 2)
         {
-            Send(context, "Usage: C <callsign>");
+            Send(context, "Usage: C <callsign>, or C <port> <callsign> to use one port.");
             SendPrompt(context);
             return;
         }
 
-        string target = parts[1].ToUpperInvariant();
+        // "C 3 GB7AAA" forces the call onto port 3. Plain "C GB7AAA" keeps
+        // the NET/ROM route, then the ACTIVE VARA channel.
+        bool forced = parts.Length > 2 && int.TryParse(parts[1], out _);
 
-        if (NetRom is null)
+        int forcedPort = 0;
+        string target;
+
+        if (forced)
         {
-            Send(context, "NET/ROM is not running on this node.");
-            SendPrompt(context);
-            return;
+            forcedPort = int.Parse(parts[1]);
+            target = parts[2].ToUpperInvariant();
+        }
+        else
+        {
+            target = parts[1].ToUpperInvariant();
         }
 
         if (context.Mode != StationMode.Node)
@@ -43,26 +51,64 @@ public sealed partial class NodeCommandServer
             return;
         }
 
+        PortConfig? only = null;
+
+        if (forced)
+        {
+            only = _config().Ports.FirstOrDefault(p => p.PortNum == forcedPort);
+
+            if (only is null)
+            {
+                Send(context, $"No port {forcedPort}. Use PORTS to list them.");
+                SendPrompt(context);
+                return;
+            }
+
+            if (Ports is null || !Ports.IsPortRunning(forcedPort))
+            {
+                string why = _runtime.FindPort(forcedPort)?.StatusMessage ?? "no reason given";
+                Send(context, $"Port {forcedPort} is not running: {why}.");
+                SendPrompt(context);
+                return;
+            }
+        }
+        else if (NetRom is null)
+        {
+            Send(context, "NET/ROM is not running on this node.");
+            SendPrompt(context);
+            return;
+        }
+
         // Transition to connecting immediately so the station can type BYE
         // to cancel. The actual connect runs in the background.
         context.Mode = StationMode.Connecting;
         context.ConnectCts = new CancellationTokenSource();
-        Send(context, $"Connecting to {target}...");
+        Send(context, forced
+            ? $"Connecting to {target} on {only!.Id} (port {only.PortNum})..."
+            : $"Connecting to {target}...");
         SendPrompt(context);
 
-        _ = ConnectAndBridgeAsync(context, target);
+        _ = ConnectAndBridgeAsync(context, target, only);
     }
 
-    private async Task ConnectAndBridgeAsync(StationContext context, string target)
+    private async Task ConnectAndBridgeAsync(StationContext context, string target, PortConfig? forced = null)
     {
-        if (NetRom is null) return;
-
         try
         {
+            // A forced call uses the named port and neither NET/ROM nor the
+            // VARA ACTIVE choice, so a local station can be called on VHF while
+            // an HF channel is listening.
+            if (forced is not null)
+            {
+                await ConnectOnPortAsync(context, target, forced,
+                        $"Calling {target} on {forced.Id} (port {forced.PortNum}).").ConfigureAwait(false);
+                return;
+            }
+
             // A station with no NET/ROM route may still be reachable on a VARA
             // channel. The ACTIVE channel is preferred; a listening STANDBY is
             // used when the ACTIVE one is busy or down.
-            if (!NetRom.HasRoute(target))
+            if (NetRom is not null && !NetRom.HasRoute(target))
             {
                 PortConfig? channel = VaraChannels.ChooseForOutbound(
                     _config().Ports,
@@ -71,9 +117,19 @@ public sealed partial class NodeCommandServer
 
                 if (channel is not null)
                 {
-                    await ConnectOverVaraAsync(context, target, channel, why).ConfigureAwait(false);
+                    string whyLine = $"No NET/ROM route to {target}. Calling on {channel.Id} " +
+                                      $"(port {channel.PortNum}): {why}.";
+                    await ConnectOnPortAsync(context, target, channel, whyLine).ConfigureAwait(false);
                     return;
                 }
+            }
+
+            if (NetRom is null)
+            {
+                Send(context, "NET/ROM is not running on this node.");
+                context.Mode = StationMode.Node;
+                SendPrompt(context);
+                return;
             }
 
             var circuit = await NetRom
@@ -120,15 +176,14 @@ public sealed partial class NodeCommandServer
     }
 
     /// <summary>
-    /// Calls a station on one VARA channel and bridges the console to the
-    /// AX.25 session. The modem's own ARQ keeps the link; the session layer is
-    /// the same one every other port uses, so the station can type normally.
+    /// Calls a station on one port and bridges the console to the AX.25
+    /// session. Either way in - a forced port or a chosen VARA channel - the
+    /// session layer is the same one every other port uses.
     /// </summary>
-    private async Task ConnectOverVaraAsync(
-        StationContext context, string target, PortConfig channel, string why)
+    private async Task ConnectOnPortAsync(
+        StationContext context, string target, PortConfig channel, string whyLine)
     {
-        Send(context, $"No NET/ROM route to {target}. Calling on {channel.Id} " +
-                      $"(port {channel.PortNum}): {why}.");
+        Send(context, whyLine);
 
         Ax25Session session = await _sessions
             .ConnectAsync(channel.PortNum, target, context.ConnectCts?.Token ?? CancellationToken.None)

@@ -1463,8 +1463,10 @@ bridge because they drive different layers. Still unproven: the setup row on scr
 this on a real modem. Not checked: no real Mercury or Data2G was
 run, so busy/listening transitions are proved only against the stub modem; the Setup panel was
 not viewed on screen. A station that is also reachable on VHF now answers on HF when an ACTIVE
-VARA channel is listening, which is the preference the spec asked for; a port override on `C`
-is not offered yet.
+VARA channel is listening, which is the preference the spec asked for. `C <port> <call>`
+forces one port and skips both NET/ROM and the VARA choice, so the local call still works;
+unknown or closed ports are refused with the reason. Tested: the two refusals. Not tested:
+a forced call to a live station on a named port.
 
 ### Then: chunk 34, on-air validation
 

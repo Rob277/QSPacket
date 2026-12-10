@@ -18,7 +18,7 @@ Commands:
   L            connected links
   U            stations using the node
   S            node status
-  C <call>     connect to another station
+  C <call>     connect; C <port> <call> forces that port
 Apps: <the aliases you configure>
   B            connect to the BBS, if one is configured
   CHAT         join the chat room, if one is configured
