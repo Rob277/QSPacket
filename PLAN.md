@@ -7,11 +7,11 @@ finished is left out, and listed at the end for reference.
 ## Resume here
 
 - **Last updated:** 9 December 2026.
-- **Repository:** `Rob277/QSPacket`, branch `main`, commit `4d85dc2`.
-- **Tests:** 1402 Core, 440 App, all passing, and CI green on both systems.
-- **Next chunk:** 36 (packaging). Milestone M10.
-- **Skipped:** chunk 34 (on-air validation) at the user's direction: it needs a radio, a second station and a real CMS login, none of which are here. Chunk 35 was taken instead.
-- **State:** M1-M8 and chunk 35 done; chunk 34 open until there is hardware.
+- **Repository:** `Rob277/QSPacket`, branch `main`, commit `aeab3cf`.
+- **Tests:** 1406 Core, 440 App, all passing; CI green at `4d85dc2`.
+- **Next chunk:** 34 (on-air validation) when there is hardware. Otherwise the packaging remainder in chunk 36.
+- **Skipped for now:** chunk 34 needs a radio, a second station and a real CMS login. Chunks 35 and 36 were taken instead.
+- **State:** M1-M8 and chunks 35-36 done; chunk 34 open until there is hardware.
 
 To resume in a new session:
 
@@ -361,11 +361,12 @@ TNC, modem or network loss; persistence after a restart.
 - Windows and macOS have no installer, as the README now states in "What it doesn't do yet" alongside what does exist for each platform.
 - CI found two real races while this chunk was in review, and both are fixed in `4d85dc2`, where the run is green on Windows and Linux: the DX cluster feed published "connected" before it had a writer, and the RMS self-test test waited 20 s on a two-core runner that needed more. The failed-test annotation added in chunk 33 named both, which is why they could be fixed without log access.
 
-### Chunk 36. Packaging [M]
-- `/usr/bin/qspacket` entry in the `.deb`.
-- Windows installer, and a macOS bundle if wanted.
-- CI pre-releases with built packages, and screenshots in the README.
-- Callsign database auto-update with a last-updated stamp.
+### Chunk 36. Packaging [M] — done, with the installer and the Mac bundle still open
+- `.deb`: `packaging/build-deb.sh` now adds a `/usr/bin/qspacket` launcher (`exec /usr/share/qspacket/QSPacket "$@"`, 755) and the desktop entry calls it. The launcher was checked with `sh -n` and the tree was built against a stub `dpkg-deb`; **the real package has never been produced here** (no `dpkg-deb` on Windows).
+- `.github/workflows/package.yml`: on a `v*` tag or by hand, publishes per OS, assembles the `.deb` (control, desktop file, launcher, no `.pdb`), makes a Windows zip, uploads both and creates a pre-release. **Never run**; push a tag to prove it.
+- Windows installer: not built, and the README says so, naming the published folder as what exists. macOS: no bundle, needs a Mac, a signing identity and notarisation.
+- Callsign database: the manual `Update now` with the last-updated stamp already existed (`LicenseSettingsViewModel` drives `FccDownloader`, off until pressed, busy-guarded, `.part` download then move, size check, import before save, tests for a truncated archive). New here: a `licence-db-old` banner note that names the database's age and says the node will not fetch it on its own, plus a fix to a note that pointed at an Assistant tab.
+- Screenshot: `docs/screenshot.png`, a real 1518x1022 capture of the running window (default theme, 9 December 2026), linked near the top of the README.
 
 ---
 
