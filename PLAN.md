@@ -372,6 +372,15 @@ TNC, modem or network loss; persistence after a restart.
 
 ## Noted during the work, for a later look
 
+- Seen in the chunk 36 screenshot (the first full-window, DPI-aware picture): the table area
+  shows only the grid column headers, with no table toolbar (search, count, row actions) and no
+  empty-state sentence, while the grid is empty. Chunk 16 says both exist and its tests pass on
+  the view model, so this is a layout or visibility fault in the window, not in the tables. Look
+  at it before calling the table area done. (Chunk 36.)
+- Packaging remainder: produce the `.deb` on a Linux machine, decide whether a Windows installer
+  is wanted, and a macOS bundle only with a Mac, a signing identity and notarisation. The
+  `package.yml` workflow has never run; push a `v*` tag to prove it. (Chunk 36.)
+
 - CI is green on `ubuntu-latest` and `windows-latest` at `b2c47e6`. Job logs still need admin
   (403 without it), so use the failed-test annotation or the job summary, both of which are
   readable through the public API. (Chunk 33.)
