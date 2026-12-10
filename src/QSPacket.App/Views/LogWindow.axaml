@@ -55,7 +55,10 @@
                 <TextBlock Grid.Column="0" Text="{Binding LogPath}" FontSize="10.5"
                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                            Foreground="{DynamicResource MutedBrush}" />
+                <!--  Hidden when this machine has no file manager to open: the
+                      path on the left is then the whole answer.  -->
                 <Button Grid.Column="1" Content="Open the folder" Click="OnOpenFolderClick"
+                        IsVisible="{Binding CanOpenFolder}"
                         FontSize="11"
                         ToolTip.Tip="Show qspacket.log in the file manager, to send it to someone" />
                 <Button Grid.Column="2" Content="Refresh" Click="OnRefreshClick"

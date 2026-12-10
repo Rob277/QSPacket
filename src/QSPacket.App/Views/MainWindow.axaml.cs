@@ -426,25 +426,40 @@ public partial class MainWindow : Window
         AddHandler(KeyDownEvent, OnConsoleShortcut, RoutingStrategies.Tunnel);
     }
 
-    /// <summary>Ctrl+F opens the find bar, Ctrl+R the history search.</summary>
+    /// <summary>
+    /// Ctrl+F opens the find bar, Ctrl+R the history search. The window handles
+    /// them on the way down; the command box asks the same method as it bubbles,
+    /// so a key event posted straight at the box still reaches the bar.
+    /// </summary>
     private void OnConsoleShortcut(object? sender, KeyEventArgs e)
     {
-        if (e.KeyModifiers != KeyModifiers.Control) return;
-        if (ViewModel is not { } vm) return;
+        if (TryConsoleShortcut(e)) e.Handled = true;
+    }
+
+    /// <summary>
+    /// True when the key was one of the console's own. Any combination that
+    /// includes Ctrl works, so Ctrl+Shift+R is not a key that does nothing.
+    /// </summary>
+    private bool TryConsoleShortcut(KeyEventArgs e)
+    {
+        if (!e.KeyModifiers.HasFlag(KeyModifiers.Control)) return false;
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Alt)) return false;
+        if (ViewModel is not { } vm) return false;
 
         switch (e.Key)
         {
             case Key.F:
-                e.Handled = true;
                 if (!vm.Console.IsFindOpen) vm.Console.ToggleFindCommand.Execute(null);
                 else this.FindControl<TextBox>("FindBox")?.Focus();
-                break;
+                return true;
 
             case Key.R:
-                e.Handled = true;
                 if (!vm.Console.IsHistoryOpen) vm.Console.ToggleHistorySearchCommand.Execute(null);
                 else this.FindControl<TextBox>("HistoryBox")?.Focus();
-                break;
+                return true;
+
+            default:
+                return false;
         }
     }
 
@@ -500,8 +515,10 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// Offers the station and port a console line names. The menu lists every
-    /// token in the line with its name in the item, so what will open is never
-    /// a guess even though the menu is not anchored to one word.
+    /// token in the line with its name in the item, and says so in its first
+    /// entry: this Avalonia has no hit test that turns a pointer position into
+    /// a character, so the menu is the line, not the word under the pointer.
+    /// The tooltip on the output says the same thing before the click.
     /// </summary>
     private void OnConsoleOutputPointerPressed(object? sender, PointerPressedEventArgs e)
     {
@@ -513,7 +530,12 @@ public partial class MainWindow : Window
         var tokens = ConsoleTokens.Find(line.Text);
         if (tokens.Count == 0) return;
 
-        var menu = new ContextMenu();
+        var menu = new ContextMenu
+        {
+            // A disabled first line names what the menu is: reading it is
+            // cheaper than learning it from a click that opened the wrong port.
+            Items = { new MenuItem { Header = "In this line:", IsEnabled = false } },
+        };
 
         foreach (var token in tokens)
         {
@@ -785,6 +807,14 @@ public partial class MainWindow : Window
     {
         var vm = ViewModel;
         if (vm is null) return;
+
+        // The window handles these on the way down. Asking again here means a
+        // key event that never made that trip still opens the bar.
+        if (TryConsoleShortcut(e))
+        {
+            e.Handled = true;
+            return;
+        }
 
         // A waiting assistant action owns Enter and Escape until it is answered,
         // so a decision cannot be made by accident.

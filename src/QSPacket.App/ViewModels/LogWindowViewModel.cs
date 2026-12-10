@@ -54,6 +54,13 @@ public sealed partial class LogWindowViewModel : ObservableObject
 
     [ObservableProperty] private string _status = "";
 
+    /// <summary>
+    /// True when this machine has something that can open a folder. The window
+    /// works it out when it opens; the button is hidden while it is false, so
+    /// a button that cannot do anything is not offered at all.
+    /// </summary>
+    [ObservableProperty] private bool _canOpenFolder;
+
     partial void OnSelectedSeverityChanged(string value) => Apply();
 
     partial void OnSelectedCategoryChanged(string value) => Apply();

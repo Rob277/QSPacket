@@ -53,6 +53,9 @@ public sealed class LogViewTests : IDisposable
         Assert.NotNull(entry);
         Assert.Null(entry!.At);
         Assert.Equal("BBS", entry.Category);
+
+        // Words, not a row of dashes: a dash row reads as a broken column.
+        Assert.Equal("no time", entry.Time);
     }
 
     [Fact]

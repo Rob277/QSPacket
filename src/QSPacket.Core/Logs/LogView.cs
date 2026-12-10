@@ -9,7 +9,11 @@ namespace QSPacket.Core.Logs;
 /// </summary>
 public sealed record LogEntry(DateTimeOffset? At, string Severity, string Text, string Category)
 {
-    public string Time => At is { } when ? when.LocalDateTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture) : "--:--:--";
+    /// <summary>
+    /// The time of day, or the words `no time` for a line written without one.
+    /// A row of dashes reads as a broken column; the words say what happened.
+    /// </summary>
+    public string Time => At is { } when ? when.LocalDateTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture) : "no time";
 }
 
 /// <summary>The log as read, with the reason when it could not be.</summary>

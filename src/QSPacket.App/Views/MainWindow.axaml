@@ -61,7 +61,9 @@
     <LayoutTransformControl LayoutTransform="{Binding UiTransform}">
     <DockPanel LastChildFill="True">
 
-        <!--   menu -->
+        <!--   menu: File is the settings and the files the node reads, writes
+               or is set up from; View is the windows you look at and the
+               arrangement of this one. The rule is in README.md.   -->
         <Menu DockPanel.Dock="Top" Background="{DynamicResource PanelBrush}">
             <MenuItem Header="_File">
                 <MenuItem Header="_Setup Wizard…" Command="{Binding OpenSetupWizardCommand}"
@@ -75,17 +77,19 @@
                 <MenuItem Header="Reload Configuration" Click="OnReloadClick" />
                 <MenuItem Header="Save D_iagnostics…" Command="{Binding SaveDiagnosticsCommand}"
                           ToolTip.Tip="Write a support file beside the configuration: this build, this machine, the configuration with the Winlink password removed, and the last console lines" />
-                <Separator />
-                <MenuItem Header="E_xit" Click="OnExitClick" />
-            </MenuItem>
-
-            <MenuItem Header="_View">
                 <MenuItem Header="Save Console _Log…" Click="OnSaveConsoleClick"
                           ToolTip.Tip="Write the whole console to a text file" />
                 <MenuItem Header="Back Up _Node Data…" Click="OnBackUpDataClick"
                           ToolTip.Tip="Write the configuration, the mailbox and the licence cache to one zip" />
                 <MenuItem Header="_Restore Node Data…" Click="OnRestoreDataClick"
                           ToolTip.Tip="Put the files in a backup back, then reload the configuration" />
+                <Separator />
+                <MenuItem Header="E_xit" Click="OnExitClick" />
+            </MenuItem>
+
+            <!--  Read-only windows and how this window is arranged. Nothing here
+                  writes a file.  -->
+            <MenuItem Header="_View">
                 <MenuItem Header="Mail_box…" Command="{Binding ShowMailboxCommand}"
                           ToolTip.Tip="Read, write and kill messages in the mailbox" />
                 <MenuItem Header="Show the _log…" Command="{Binding OpenLogCommand}"
@@ -565,7 +569,7 @@
                             BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="0,0,0,1"
                             Padding="8,4">
-                        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto">
+                        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto">
                             <TextBlock Text="Console"
                                        VerticalAlignment="Center"
                                        Foreground="{DynamicResource MutedBrush}"
@@ -592,6 +596,10 @@
                                     Command="{Binding Console.ToggleFindCommand}"
                                     Classes="tab"
                                     ToolTip.Tip="Find text in the console (Ctrl+F)" />
+                            <Button Grid.Column="6" Content="History"
+                                    Command="{Binding Console.ToggleHistorySearchCommand}"
+                                    Classes="tab"
+                                    ToolTip.Tip="Search the commands already typed, and put one back in the box (Ctrl+R)" />
                         </Grid>
                     </Border>
 
@@ -807,6 +815,7 @@
                          line is selectable, so a diagnostic can be copied. -->
                     <ListBox x:Name="ConsoleOutput"
                              AutomationProperties.Name="Console output"
+                             ToolTip.Tip="Right-click a line for the stations and ports it names"
                              PointerPressed="OnConsoleOutputPointerPressed"
                              Classes="trace"
                              IsVisible="{Binding SelectedTerminal.IsConsole}"

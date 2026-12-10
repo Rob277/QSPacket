@@ -18,6 +18,13 @@ public partial class LogWindow : Window
     {
         InitializeComponent();
 
+        // The folder button is offered only when this machine has something to
+        // open a folder with; otherwise it would be a button that does nothing.
+        DataContextChanged += (_, _) =>
+        {
+            if (DataContext is LogWindowViewModel vm) vm.CanOpenFolder = HasFileManager();
+        };
+
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _timer.Tick += (_, _) =>
         {
@@ -26,6 +33,21 @@ public partial class LogWindow : Window
 
         _timer.Start();
         Closed += (_, _) => _timer.Stop();
+    }
+
+    /// <summary>
+    /// True when the desktop can show a folder: Windows and macOS always have
+    /// one, and a Linux desktop needs xdg-open on the path. Probed once, not by
+    /// starting anything, so no window appears from looking at a button.
+    /// </summary>
+    private static bool HasFileManager()
+    {
+        if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()) return true;
+
+        string path = Environment.GetEnvironmentVariable("PATH") ?? "";
+
+        return path.Split(Path.PathSeparator)
+            .Any(dir => dir.Length > 0 && File.Exists(Path.Combine(dir, "xdg-open")));
     }
 
     private void OnRefreshClick(object? sender, RoutedEventArgs e) =>

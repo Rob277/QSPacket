@@ -34,6 +34,38 @@ public sealed class LogWindowViewModelTests : IDisposable
         Assert.Contains("3 of 3 line", vm.Status);
     }
 
+    /// <summary>
+    /// The folder button is hidden until the window says this machine has a file
+    /// manager, so a button that could do nothing is never shown.
+    /// </summary>
+    [Fact]
+    public void TheFolderButtonIsHiddenUntilTheWindowFindsAFileManager()
+    {
+        var vm = new LogWindowViewModel(Config());
+
+        Assert.False(vm.CanOpenFolder);
+
+        vm.CanOpenFolder = true;
+
+        Assert.True(vm.CanOpenFolder);
+    }
+
+    /// <summary>A line with no time says so in words.</summary>
+    [Fact]
+    public void ALineWithoutATimeReadsAsNoTime()
+    {
+        string config = Path.Combine(_dir, "qspacket.cfg");
+        File.WriteAllText(config, "");
+        File.WriteAllText(Path.Combine(_dir, "qspacket.log"),
+            "2026-12-09 14:00:00 INFO    Port 1: up\n" +
+            "BBS started: W4RSW-1\n");
+
+        var vm = new LogWindowViewModel(config);
+
+        Assert.Contains(vm.Lines, line => line.Time == "no time");
+        Assert.DoesNotContain(vm.Lines, line => line.Time.StartsWith("--"));
+    }
+
     [Fact]
     public void TheSeverityFilterNarrowsTheList()
     {

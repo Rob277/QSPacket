@@ -8,10 +8,10 @@ finished is left out, and listed at the end for reference.
 
 - **Last updated:** 10 December 2026.
 - **Repository:** `Rob277/QSPacket`, branch `main`.
-- **Tests:** 1421 Core, 463 App, all passing (chunk 43).
-- **Next chunk:** 44 (menus and the small misses), then the rest of the second pass.
+- **Tests:** 1421 Core, 465 App, all passing (chunk 44).
+- **Next chunk:** 45 (look at the windows nobody has seen), then 46 and 47.
 - **Skipped for now:** chunk 34 needs a radio, a second station and a real CMS login. Chunks 35 and 36 were taken instead.
-- **State:** M1-M8 and chunks 35-43 done. The second pass, chunks 37-47, is new work found by looking at the finished app; do it before chunk 34.
+- **State:** M1-M8 and chunks 35-44 done. The second pass, chunks 37-47, is new work found by looking at the finished app; do it before chunk 34.
 
 To resume in a new session:
 
@@ -58,7 +58,7 @@ dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-b
 | [x] | M7 Bigger views | 26–29 done |
 | [x] | M8 Code health | 30–33 done |
 | [ ] | M9 On-air validation | 34 skipped: needs hardware |
-| [ ] | M10 Second pass | 37-43 done; 44-47, see the end of this file |
+| [ ] | M10 Second pass | 37-44 done; 45-47, see the end of this file |
 | [ ] | M10 Packaging and docs | 35 done, 36 next |
 | [ ] | M4 Visibility | 13–16 |
 | [ ] | M5 Console and shell | 17–20 |
@@ -493,8 +493,9 @@ TNC, modem or network loss; persistence after a restart.
   guess. (Chunk 20.)
 - In the table toolbar the Sort box draws empty when a table has no rows (chunk 16). Set a
   placeholder or a default sort name. (Seen in a capture.)
-- A log entry with no time reads "--:--:--"; the folder button does nothing on a machine
-  with no file manager. (Chunk 20.)
+- ~~A log entry with no time reads "--:--:--"; the folder button does nothing on a machine
+  with no file manager.~~ Closed by chunk 44: the line reads `no time`, and the button is hidden
+  when the machine has nothing to open a folder with. (Chunk 20.)
 
 - The text-size setting scales the whole window content through a
   `LayoutTransformControl`, so spacing and tiles grow with the text. A true text-only
@@ -839,6 +840,34 @@ pointer. Either use the text-layout hit test or say in the tooltip that it copie
 manager exists. Hide the button when there is no handler, and print `no time`.
 
 **Done when** each item is either fixed or written down as a choice, the gate is green.
+
+**Result.** The menus are settled and the rule is in README: **File** holds the setup windows
+and everything that reads, writes or replaces a file (Save Configuration, Reload
+Configuration, Save Diagnostics, Save Console Log, Back Up Node Data, Restore Node Data) and
+Exit. **View** holds the windows you look at (mailbox, log, forwarding, topology, map,
+statistics, user directory) and the arrangement of this window (panels, focus, palette, text
+size, notices). The three file actions that were buried in View — Save Console Log, Back Up,
+Restore — moved to File, where the other file actions are. Nothing in View writes a file.
+
+The console header has a **History** button after Find, with the same command as Ctrl+R. The
+shortcut now lives in one method, `TryConsoleShortcut`: the window calls it on the way down and
+the command box calls it as the key bubbles, so a key event that skips the tunnel still opens
+the bar. Ctrl with Shift is accepted; Ctrl with Alt is not.
+
+The right-click menu on a console line keeps the whole-line token list, because this Avalonia
+(12.2.1) has no hit test from a pointer position to a character — `TextLayout` offers only
+`HitTestTextPosition(charIndex)`. So the menu says what it is: its first entry, disabled, reads
+`In this line:`, and the output's tooltip says the same before the click. No anchoring claim is
+left.
+
+A log line with no time now reads `no time` in place of `--:--:--`. The log window's folder
+button is hidden unless the window finds a file manager: Windows and macOS always have one, a
+Linux desktop needs `xdg-open` on the path, and the probe never starts anything. The old note
+about both is closed.
+
+Tests (2 new): a line with no time reads `no time`, in Core and in the window's list; the
+folder button starts hidden and follows the window's answer. The shortcut change and the menu
+move were not seen on screen; they need a look with chunk 45.
 
 ### Chunk 45: look at the windows nobody has seen
 
