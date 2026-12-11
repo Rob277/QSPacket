@@ -25,8 +25,16 @@ namespace QSPacket.App.Tests;
 /// </para>
 /// </summary>
 [Collection(AvaloniaUiCollection.Name)]
+[Trait("Category", "Captures")]
 public sealed class CaptureTests
 {
+    /// <summary>
+    /// A picture with fewer colours than this is a blank frame. A real window
+    /// at the design size has hundreds; the blank renders seen when the suite
+    /// ran this test in parallel had one.
+    /// </summary>
+    private const int MinimumColours = 24;
+
     private const double BaseWidth = 1200;
     private const double BaseHeight = 780;
 
@@ -94,8 +102,27 @@ public sealed class CaptureTests
         Settle(window);
         Shot(window, folder, "focus-paper");
 
-        // Back to the shipped palette for the 150% set.
+        // A gateway that answers, and an HF half that failed: the Services card
+        // and its Attention row in one picture, for a check by eye.
         ApplyTheme("Default");
+        vm.Config.WinlinkRmsEnabled = true;
+        vm.Config.ArdopEnabled = true;
+        vm.Config.ArdopCallsign = "W1ABC-7";
+        vm.RmsStatus = "running";
+        vm.HfState = "Failed: ARDOPCALL is empty.";
+        vm.RefreshServices(force: true);
+        vm.ShowDashboardCommand.Execute(null);
+        vm.RefreshDashboard();
+        Shot(window, folder, "dashboard-services-failure");
+
+        // Off the fixture, so the later pictures show a quiet node again.
+        vm.HfState = "Off";
+        vm.RmsStatus = "stopped";
+        vm.Config.ArdopEnabled = false;
+        vm.Config.ArdopCallsign = "";
+        vm.Config.WinlinkRmsEnabled = false;
+        vm.RefreshServices(force: true);
+        vm.RefreshDashboard();
         Settle(window);
 
         // 150%: the minimum window is the design size times the text size.
@@ -145,10 +172,44 @@ public sealed class CaptureTests
         Dispatcher.UIThread.RunJobs();
     }
 
+    /// <summary>
+    /// Saves one picture and refuses to accept a blank one.
+    /// <para>
+    /// A headless render that fails halfway still returns a frame, so the test
+    /// used to pass while writing an empty image. Counting the colours in the
+    /// frame catches that: a blank or half-painted window has almost none.
+    /// </para>
+    /// </summary>
     private static void Shot(Window window, string folder, string name)
     {
         Settle(window);
-        window.CaptureRenderedFrame()?.Save(Path.Combine(folder, name + ".png"));
+
+        using var frame = window.CaptureRenderedFrame();
+
+        Assert.True(frame is not null, $"the window did not render at all for {name}");
+
+        frame!.Save(Path.Combine(folder, name + ".png"));
+
+        AssertHasContent(frame, name);
+    }
+
+    private static void AssertHasContent(Avalonia.Media.Imaging.WriteableBitmap frame, string name)
+    {
+        using var locked = frame.Lock();
+
+        int stride = locked.RowBytes;
+        var pixels = new byte[stride * locked.Size.Height];
+        System.Runtime.InteropServices.Marshal.Copy(locked.Address, pixels, 0, pixels.Length);
+
+        var colours = new HashSet<int>();
+
+        for (int y = 0; y < locked.Size.Height; y++)
+        for (int x = 0; x < locked.Size.Width * 4; x += 4)
+            colours.Add(BitConverter.ToInt32(pixels, y * stride + x));
+
+        Assert.True(
+            colours.Count >= MinimumColours,
+            $"{name} rendered {colours.Count} colour(s): the picture is blank.");
     }
 
     /// <summary>The repository's capture folder, found from the test binary upwards.</summary>

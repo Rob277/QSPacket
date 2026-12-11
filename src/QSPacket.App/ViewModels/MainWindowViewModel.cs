@@ -885,10 +885,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// second and the row never redraws more often than a sysop can read it.
     /// </para>
     /// </summary>
-    public void RefreshServices()
+    public void RefreshServices(bool force = false)
     {
         DateTimeOffset now = DateTimeOffset.Now;
-        if (now - _servicesAt < TimeSpan.FromSeconds(1)) return;
+        if (!force && now - _servicesAt < TimeSpan.FromSeconds(1)) return;
 
         _servicesAt = now;
 

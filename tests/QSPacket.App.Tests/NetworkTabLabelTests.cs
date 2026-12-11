@@ -37,7 +37,9 @@ public sealed class NetworkTabLabelTests
             if (e.PropertyName == nameof(NodeStateViewModel.NodesTabLabel)) published++;
         };
 
-        var start = new DateTimeOffset(2026, 12, 11, 12, 0, 0, TimeSpan.Zero);
+        // Ahead of the real clock, because the state's own refresh has already
+        // stamped a time and a fixed date would fall behind it during the day.
+        DateTimeOffset start = DateTimeOffset.Now.AddHours(1);
 
         state.NodeCount = 1;
         state.PublishTabLabels(start);
