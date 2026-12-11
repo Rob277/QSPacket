@@ -1,7 +1,10 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             x:Class="QSPacket.App.App"
-             RequestedThemeVariant="Dark">
+             x:Class="QSPacket.App.App">
+
+    <!--  The light or dark variant follows the palette's surface, and
+          AppTheme.Apply sets it on every change: a light page under dark
+          fields and scroll bars is not a theme, it is a mistake.  -->
 
     <Application.Styles>
         <FluentTheme />

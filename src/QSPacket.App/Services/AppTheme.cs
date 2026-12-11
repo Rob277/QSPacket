@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Media;
+using Avalonia.Styling;
 using QSPacket.Core.Settings;
 
 namespace QSPacket.App.Services;
@@ -64,7 +65,10 @@ public sealed class ThemePalette
             ["CardBrush"] = Mix(surface, panel, 0.5),
 
             // Fields and headers are recessed into the panel they belong to.
-            ["InsetBrush"] = Mix(surface, Colors.Black, 0.25),
+            // A dark page can take a quarter of the way to black; a light one
+            // takes far less, or the recess becomes a grey slab on a white
+            // page.
+            ["InsetBrush"] = Mix(surface, Colors.Black, Luminance(surface) > 0.5 ? 0.06 : 0.25),
 
             // A selected tab is the surface tinted with the accent.
             ["SelectedBrush"] = Mix(surface, accent, 0.35),
@@ -109,9 +113,10 @@ public sealed class ThemePalette
     /// <summary>
     /// Raises a colour until it reads on every background it can be drawn on.
     /// <para>
-    /// A field edge sits on the canvas, on a card and on a raised row, and a
-    /// shade that passes on the darkest of them can still vanish on the
-    /// lightest. The hardest background decides, so one call covers all three.
+    /// A field edge sits on the canvas, on a card, on a raised row and against
+    /// the recessed fill of the field itself, and a shade that passes on one of
+    /// them can still vanish on another. The hardest background decides, so one
+    /// call covers them all.
     /// </para>
     /// </summary>
     private static Color AtLeastOn(Color colour, double target, params Color[] backgrounds)
@@ -233,8 +238,8 @@ public sealed class ThemePalette
         Color card = Mix(surface, panel, 0.5);
         Color raised = Mix(panel, text, 0.08);
 
-        // The three shades below already follow the palette; the tokens name
-        // them so a view can ask for the job rather than for the recipe.
+        // The shades below already follow the palette; the tokens name them so
+        // a view can ask for the job rather than for the recipe.
         IReadOnlyDictionary<string, Color> derived = Derived();
 
         Color selection = AtLeast(SelectionStart, raised, 3.0);
@@ -249,7 +254,10 @@ public sealed class ThemePalette
             ["PrimarySurface"] = card,
             ["RaisedSurface"] = raised,
             ["SubtleSeparator"] = Mix(surface, border, 0.55),
-            ["ControlBorder"] = AtLeastOn(Mix(border, text, 0.35), 3.0, surface, card, raised),
+            // A field's edge sits against the card outside it and against its
+            // own recessed fill inside it, so it has to read on both.
+            ["ControlBorder"] = AtLeastOn(
+                Mix(border, text, 0.35), 3.0, surface, card, raised, derived["InsetBrush"]),
             ["MainText"] = text,
             ["MutedText"] = AtLeast(muted, surface, 4.5),
             ["AccentTeal"] = accent,
@@ -273,6 +281,146 @@ public sealed class ThemePalette
             // A card edge is decoration: it groups, and it says nothing about
             // whether something can be used. It has no contrast floor.
             ["CardBorder"] = border,
+        };
+    }
+
+    /// <summary>
+    /// True when the page is light, so the framework's own controls have to be
+    /// drawn light as well.
+    /// <para>
+    /// A light page under dark buttons and dark scroll bars is not a theme, it
+    /// is a mistake: a field that is nearly black on a warm white card reads as
+    /// a hole. The page colour decides, because that is what the sysop sees
+    /// most of.
+    /// </para>
+    /// </summary>
+    public bool IsLight => Luminance(Parse(Surface, "#14191F")) > 0.5;
+
+    /// <summary>
+    /// The framework's own controls ask their theme for a few dozen colours by
+    /// name. These answer those names with this palette's tokens, so a plain
+    /// button, field, list, scroll bar or colour picker belongs to the window
+    /// instead of to the theme it shipped with.
+    /// </summary>
+    public IReadOnlyDictionary<string, Color> FrameworkBrushes()
+    {
+        IReadOnlyDictionary<string, Color> token = Tokens();
+        Color selectedHover = Derived()["SelectedHoverBrush"];
+
+        return new Dictionary<string, Color>(StringComparer.Ordinal)
+        {
+            // A plain button is a raised shape with an edge that can be used.
+            ["ButtonBackground"] = token["PrimarySurface"],
+            ["ButtonBackgroundPointerOver"] = token["RaisedSurface"],
+            ["ButtonBackgroundPressed"] = token["RaisedSurface"],
+            ["ButtonBackgroundDisabled"] = token["NavSurface"],
+            ["ButtonForeground"] = token["MainText"],
+            ["ButtonForegroundPointerOver"] = token["MainText"],
+            ["ButtonForegroundPressed"] = token["MainText"],
+            ["ButtonForegroundDisabled"] = token["HintText"],
+            ["ButtonBorderBrush"] = token["ControlBorder"],
+            ["ButtonBorderBrushPointerOver"] = token["ControlBorder"],
+            ["ButtonBorderBrushPressed"] = token["ControlBorder"],
+
+            // An accent button carries the accent, and its word the opposite
+            // shade, exactly as the class in the styles does.
+            ["AccentButtonBackground"] = token["AccentTeal"],
+            ["AccentButtonBackgroundPointerOver"] = token["AccentTeal"],
+            ["AccentButtonBackgroundPressed"] = token["AccentTeal"],
+            ["AccentButtonForeground"] = token["OnPrimaryText"],
+            ["AccentButtonForegroundPointerOver"] = token["OnPrimaryText"],
+            ["AccentButtonForegroundPressed"] = token["OnPrimaryText"],
+            ["AccentButtonBorderBrush"] = token["AccentTeal"],
+
+            // A field is recessed into the card it sits on.
+            ["TextControlBackground"] = token["RecessedSurface"],
+            ["TextControlBackgroundPointerOver"] = token["RecessedSurface"],
+            ["TextControlBackgroundFocused"] = token["RecessedSurface"],
+            ["TextControlBackgroundDisabled"] = token["NavSurface"],
+            ["TextControlBorderBrush"] = token["ControlBorder"],
+            ["TextControlBorderBrushPointerOver"] = token["ControlBorder"],
+            ["TextControlBorderBrushFocused"] = token["FocusRing"],
+            ["TextControlBorderBrushDisabled"] = token["ControlBorder"],
+            ["TextControlForeground"] = token["MainText"],
+            ["TextControlForegroundPointerOver"] = token["MainText"],
+            ["TextControlForegroundFocused"] = token["MainText"],
+            ["TextControlForegroundDisabled"] = token["HintText"],
+            ["TextControlPlaceholderForeground"] = token["HintText"],
+            ["TextControlSelectionHighlightColor"] = token["SelectedSurface"],
+            ["TextControlButtonForeground"] = token["MainText"],
+
+            // A drop-down is a field until it opens, and a card when it does.
+            ["ComboBoxBackground"] = token["RecessedSurface"],
+            ["ComboBoxBackgroundPointerOver"] = token["RaisedSurface"],
+            ["ComboBoxBackgroundPressed"] = token["RaisedSurface"],
+            ["ComboBoxBackgroundDisabled"] = token["NavSurface"],
+            ["ComboBoxBackgroundUnfocused"] = token["RecessedSurface"],
+            ["ComboBoxBorderBrush"] = token["ControlBorder"],
+            ["ComboBoxBorderBrushPointerOver"] = token["ControlBorder"],
+            ["ComboBoxBorderBrushPressed"] = token["ControlBorder"],
+            ["ComboBoxBorderBrushDisabled"] = token["ControlBorder"],
+            ["ComboBoxForeground"] = token["MainText"],
+            ["ComboBoxForegroundFocused"] = token["MainText"],
+            ["ComboBoxForegroundFocusedPressed"] = token["MainText"],
+            ["ComboBoxForegroundDisabled"] = token["HintText"],
+            ["ComboBoxPlaceHolderForeground"] = token["HintText"],
+            ["ComboBoxDropDownBackground"] = token["PrimarySurface"],
+            ["ComboBoxDropDownBorderBrush"] = token["ControlBorder"],
+            ["ComboBoxDropDownGlyphForeground"] = token["MutedText"],
+            ["ComboBoxItemBackgroundPointerOver"] = token["RaisedSurface"],
+            ["ComboBoxItemBackgroundSelected"] = token["SelectedSurface"],
+            ["ComboBoxItemBackgroundSelectedPointerOver"] = selectedHover,
+            ["ComboBoxItemForeground"] = token["MainText"],
+            ["ComboBoxItemForegroundSelected"] = token["MainText"],
+
+            // A tick is an accent fill with a word cut out of it.
+            ["CheckBoxCheckBackgroundFillChecked"] = token["AccentTeal"],
+            ["CheckBoxCheckBackgroundFillCheckedPointerOver"] = token["AccentTeal"],
+            ["CheckBoxCheckBackgroundFillCheckedPressed"] = token["AccentTeal"],
+            ["CheckBoxCheckGlyphForegroundChecked"] = token["OnPrimaryText"],
+            ["CheckBoxCheckBackgroundFillUnchecked"] = token["RecessedSurface"],
+            ["CheckBoxCheckBackgroundFillUncheckedPointerOver"] = token["RecessedSurface"],
+            ["CheckBoxCheckBackgroundStrokeUnchecked"] = token["ControlBorder"],
+            ["CheckBoxCheckBackgroundStrokeUncheckedPointerOver"] = token["ControlBorder"],
+            ["CheckBoxForegroundUnchecked"] = token["MainText"],
+            ["CheckBoxForegroundChecked"] = token["MainText"],
+
+            // A scroll bar is a quiet strip until it is used.
+            ["ScrollBarTrackFill"] = token["NavSurface"],
+            ["ScrollBarThumbFillPointerOver"] = token["MutedText"],
+            ["ScrollBarThumbFillPressed"] = token["MainText"],
+
+            // Tables: a header band, a hairline, and a selected row in the same
+            // tint as a selected tab.
+            ["DataGridRowBackgroundBrush"] = Colors.Transparent,
+            ["DataGridCellBackgroundBrush"] = Colors.Transparent,
+            ["DataGridColumnHeaderBackgroundBrush"] = token["NavSurface"],
+            ["DataGridColumnHeaderForegroundBrush"] = token["MutedText"],
+            ["DataGridRowHoveredBackgroundColor"] = token["RaisedSurface"],
+            ["DataGridRowSelectedBackgroundBrush"] = token["SelectedSurface"],
+            ["DataGridRowSelectedHoveredBackgroundBrush"] = selectedHover,
+            ["DataGridRowSelectedUnfocusedBackgroundBrush"] = token["SelectedSurface"],
+            ["DataGridRowSelectedHoveredUnfocusedBackgroundBrush"] = selectedHover,
+            ["DataGridGridLinesBrush"] = token["SubtleSeparator"],
+            ["DataGridCellFocusVisualPrimaryBrush"] = token["FocusRing"],
+            ["DataGridRowInvalidBrush"] = token["FaultRed"],
+            ["DataGridCellInvalidBrush"] = token["FaultRed"],
+        };
+    }
+
+    /// <summary>
+    /// The few framework names that hold a colour rather than a brush. They
+    /// are kept apart because a brush written into a colour key stops the
+    /// control drawing at all.
+    /// </summary>
+    public IReadOnlyDictionary<string, Color> FrameworkColours()
+    {
+        IReadOnlyDictionary<string, Color> token = Tokens();
+
+        return new Dictionary<string, Color>(StringComparer.Ordinal)
+        {
+            ["ScrollBarThumbBackgroundColor"] = token["MutedText"],
+            ["ScrollBarPanningThumbBackgroundColor"] = token["MutedText"],
         };
     }
 
@@ -426,5 +574,18 @@ public static class AppTheme
             application.Resources[alias] = new SolidColorBrush(colour);
             application.Resources[alias.Replace("Brush", "Color")] = colour;
         }
+
+        // The controls the framework draws itself take the palette too. The
+        // variant decides which of Fluent's own shades are left underneath,
+        // and these names cover what the palette must own: a dark field on a
+        // light page, a scroll bar in the system colour, a selected row in a
+        // stray accent.
+        application.RequestedThemeVariant = palette.IsLight ? ThemeVariant.Light : ThemeVariant.Dark;
+
+        foreach (var (key, colour) in palette.FrameworkBrushes())
+            application.Resources[key] = new SolidColorBrush(colour);
+
+        foreach (var (key, colour) in palette.FrameworkColours())
+            application.Resources[key] = colour;
     }
 }

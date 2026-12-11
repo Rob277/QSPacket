@@ -50,12 +50,14 @@ public class TokenAliasTests
         Avalonia.Media.Color raised = tokens["RaisedSurface"];
         Avalonia.Media.Color surface = tokens["AppBackground"];
 
-        // The field edge sits on the canvas, on a card and on a raised row.
+        // The field edge sits on the canvas, on a card, on a raised row and
+        // against the recessed fill of the field itself.
         double border = new[]
         {
             ThemePalette.Contrast(tokens["ControlBorder"], surface),
             ThemePalette.Contrast(tokens["ControlBorder"], tokens["PrimarySurface"]),
             ThemePalette.Contrast(tokens["ControlBorder"], raised),
+            ThemePalette.Contrast(tokens["ControlBorder"], tokens["RecessedSurface"]),
         }.Min();
 
         Assert.True(border >= 3.0, $"{preset}: ControlBorder is {border:0.00}:1.");
@@ -83,6 +85,57 @@ public class TokenAliasTests
         // A card edge is decoration, so it has no floor, but it must exist:
         // a missing token would fall back to the shipped dark shade.
         Assert.True(Palette(preset).Tokens().ContainsKey("CardBorder"), preset);
+    }
+
+    [Fact]
+    public void OnlyTheLightPageAsksForTheLightVariant()
+    {
+        // The framework's own controls follow the page's brightness, because a
+        // dark field on a warm white card reads as a hole.
+        Assert.True(Palette("Paper").IsLight, "Paper is a light page.");
+
+        foreach (var preset in ThemePresets.All.Where(p => p.Name != "Paper"))
+            Assert.False(preset.Palette.IsLight, $"{preset.Name} is a dark page.");
+    }
+
+    [Theory]
+    [MemberData(nameof(Presets))]
+    public void TheFrameworkControlsTakeThePalette(string preset)
+    {
+        ThemePalette palette = Palette(preset);
+        IReadOnlyDictionary<string, Avalonia.Media.Color> brushes = palette.FrameworkBrushes();
+        IReadOnlyDictionary<string, Avalonia.Media.Color> colours = palette.FrameworkColours();
+
+        // The six the window promises to own: a button, a field, a drop-down,
+        // a tick, a scroll bar, a table and the colour picker's field.
+        string[] promised =
+        [
+            "ButtonBackground", "ButtonForeground", "AccentButtonBackground",
+            "TextControlBackground", "TextControlForeground", "TextControlBorderBrush",
+            "ComboBoxBackground", "ComboBoxDropDownBackground",
+            "CheckBoxCheckBackgroundFillChecked", "CheckBoxCheckGlyphForegroundChecked",
+            "ScrollBarTrackFill", "ScrollBarThumbFillPointerOver",
+            "DataGridRowSelectedBackgroundBrush", "DataGridColumnHeaderBackgroundBrush",
+            "DataGridGridLinesBrush",
+        ];
+
+        foreach (string key in promised)
+            Assert.True(brushes.ContainsKey(key), $"{preset}: {key} is not answered.");
+
+        // The names that hold a colour rather than a brush, which the scroll
+        // bar asks for by name and would stop drawing if given a brush.
+        Assert.True(colours.ContainsKey("ScrollBarThumbBackgroundColor"), preset);
+
+        // A word on a field is readable, and so is a word on a button.
+        double field = ThemePalette.Contrast(brushes["TextControlForeground"], brushes["TextControlBackground"]);
+        Assert.True(field >= 4.5, $"{preset}: field text is {field:0.00}:1.");
+
+        double button = ThemePalette.Contrast(brushes["ButtonForeground"], brushes["ButtonBackground"]);
+        Assert.True(button >= 4.5, $"{preset}: button text is {button:0.00}:1.");
+
+        // A selected row carries the text colour, so it has to stay readable.
+        double row = ThemePalette.Contrast(brushes["ButtonForeground"], brushes["DataGridRowSelectedBackgroundBrush"]);
+        Assert.True(row >= 4.5, $"{preset}: selected row text is {row:0.00}:1.");
     }
 
     [Theory]

@@ -1,7 +1,10 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
 using Avalonia.Media;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using QSPacket.App.Services;
 using Xunit;
 
@@ -51,6 +54,39 @@ public sealed class ThemeWindowTests
 
         await Task.CompletedTask;
     });
+
+    [Fact]
+    public Task APlainButtonTakesThePalette() => RunUi(async () =>
+    {
+        try
+        {
+            AppTheme.Apply(Application.Current, ThemePresets.All.First(p => p.Name == "Paper").Palette);
+
+            var button = new Button { Content = "Send" };
+            var window = new Window { Content = button };
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            Color background = Presenter(button).Background is SolidColorBrush brush
+                ? brush.Color
+                : Colors.Transparent;
+
+            Color expected = ThemePresets.All.First(p => p.Name == "Paper").Palette
+                .Tokens()["PrimarySurface"];
+
+            Assert.True(background == expected, $"the button is {background}, not {expected}.");
+        }
+        finally
+        {
+            AppTheme.Apply(Application.Current, ThemePalette.Default);
+        }
+
+        await Task.CompletedTask;
+    });
+
+    private static ContentPresenter Presenter(Control control) =>
+        control.GetVisualDescendants().OfType<ContentPresenter>()
+            .First(p => p.Name == "PART_ContentPresenter");
 
     [Fact]
     public Task AChangedAccent_RepaintsASelectedTab() => RunUi(async () =>
