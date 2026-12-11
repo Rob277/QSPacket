@@ -794,7 +794,7 @@ public sealed partial class NodeStateViewModel : ObservableObject
         string signature = string.Join('\u001F', rows.Select(r =>
             $"{r.PortNum}|{r.Id}|{r.State}|{r.StatusMessage}|{r.Quality}|"
             + $"{r.FramesTx}|{r.FramesRx}|{r.FramesBad}|{r.IsTransmitting}|{r.IsReceiving}|{r.StationLine}|{r.Spark}|"
-            + $"{r.LastFrameLine}|"
+            + $"{r.LastFrameLine}|{r.AudioLine}|"
             + $"{r.IsDetailsOpen}|{r.CanRestart}|{string.Join('~', r.Diagnostics?.Lines.Select(l => $"{l.Label}={l.Value}") ?? [])}"));
 
         if (signature == _portsSignature) return;
@@ -1065,6 +1065,14 @@ public sealed record PortRow(
     public string Spark { get; init; } = "";
 
     public bool HasSpark => Spark.Length > 0;
+
+    /// <summary>
+    /// Dire Wolf's own audio level, when this is a soundcard port and the
+    /// program has reported one. Empty otherwise, so no port invents a level.
+    /// </summary>
+    public string AudioLine => Diagnostics?.AudioLevelText ?? "";
+
+    public bool HasAudioLine => AudioLine.Length > 0;
 
     /// <summary>Age of the last frame, e.g. "last frame 2 min ago". Empty while down.</summary>
     public string LastFrameLine { get; init; } = "";

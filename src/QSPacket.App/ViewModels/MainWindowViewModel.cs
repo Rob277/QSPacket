@@ -1726,7 +1726,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             _host?.Events.Snapshot() ?? [],
             rate?.FramesOutPerMinute ?? 0,
             rate?.FramesInPerMinute ?? 0,
-            Config.DireWolfPath);
+            Config.DireWolfPath,
+            Ports?.AudioLevel(portNum));
     }
 
     /// <summary>

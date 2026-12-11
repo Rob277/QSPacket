@@ -502,6 +502,16 @@
                                                            AutomationProperties.Name="How long since this port carried a frame"
                                                            ToolTip.Tip="When this port last carried a frame, in either direction" />
 
+                                                <!-- Dire Wolf's own reading of the received
+                                                     audio: the number a sysop needs when a
+                                                     station is heard but does not decode. -->
+                                                <TextBlock Classes="caption" Text="{Binding AudioLine}"
+                                                           IsVisible="{Binding HasAudioLine}"
+                                                           Foreground="{DynamicResource MutedBrush}"
+                                                           Margin="15,0,0,0"
+                                                           AutomationProperties.Name="Audio level on this port"
+                                                           ToolTip.Tip="Dire Wolf's last audio level for this port. It is relative, not a signal report." />
+
                                                 <!-- a down port names the link that failed, so
                                                      the cable, the modem program and the config
                                                      are not all suspects at once -->

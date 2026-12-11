@@ -339,6 +339,17 @@ public class PortDiagnosticsTests
     }
 
     [Fact]
+    public void The_audio_level_Dire_Wolf_reported_is_on_the_panel()
+    {
+        var diagnostics = PortDiagnostics.Build(
+            Serial(up: true, PortFailureStage.None), SerialConfig(), [], 0, 0, null, 42);
+
+        Assert.Contains("42", diagnostics.AudioLevelText);
+        Assert.Contains("relative", diagnostics.AudioLevelText);
+        Assert.Contains(diagnostics.Lines, line => line.Label == "Level" && line.Value.Contains("42"));
+    }
+
+    [Fact]
     public void An_up_port_has_no_advice()
     {
         var chain = PortFaultChain.Build(

@@ -35,7 +35,8 @@ public sealed record PortDiagnostics(
     string Ptt,
     string BadFrames,
     string LastError,
-    PortFaultChain? Chain = null)
+    PortFaultChain? Chain = null,
+    int? AudioLevel = null)
 {
     /// <summary>How many error events the log keeps for matching, newest first.</summary>
     public const int ErrorScanLimit = 200;
@@ -46,7 +47,8 @@ public sealed record PortDiagnostics(
         IEnumerable<RuntimeEvent> events,
         double txPerMinute,
         double rxPerMinute,
-        string? direWolfPath = null)
+        string? direWolfPath = null,
+        int? audioLevel = null)
     {
         ArgumentNullException.ThrowIfNull(status);
         ArgumentNullException.ThrowIfNull(events);
@@ -68,7 +70,8 @@ public sealed record PortDiagnostics(
                 ? "none"
                 : status.FramesBad == 1 ? "1 bad frame" : $"{status.FramesBad} bad frames",
             LastErrorFor(status, config, events),
-            PortFaultChain.Build(status, config, direWolfPath));
+            PortFaultChain.Build(status, config, direWolfPath),
+            audioLevel);
     }
 
     /// <summary>The rows the details panel shows, in the order a fault is read.</summary>
@@ -85,6 +88,7 @@ public sealed record PortDiagnostics(
             lines.Add(new("Rate", $"in {RxRate}, out {TxRate}"));
             lines.Add(new("Link", Transport));
             lines.Add(new("Audio", AudioDevice));
+            if (AudioLevelText.Length > 0) lines.Add(new("Level", AudioLevelText));
             lines.Add(new("PTT", Ptt));
             lines.Add(new("Bad frames", BadFrames));
             lines.Add(new("Last error", LastError));
@@ -92,6 +96,14 @@ public sealed record PortDiagnostics(
             return lines;
         }
     }
+
+    /// <summary>
+    /// The last audio level Dire Wolf reported. Relative, not a signal report,
+    /// so the line says where the number comes from.
+    /// </summary>
+    public string AudioLevelText => AudioLevel is { } level
+        ? $"{level} (relative, from Dire Wolf)"
+        : "";
 
     /// <summary>One line for a tooltip or a compact list.</summary>
     public string Summary => IsActive

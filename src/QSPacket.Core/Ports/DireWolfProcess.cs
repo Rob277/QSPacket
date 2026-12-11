@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.RegularExpressions;
 using QSPacket.Core.Config;
 
 namespace QSPacket.Core.Ports;
@@ -32,6 +33,29 @@ public sealed class DireWolfProcess : IPortTransport
 
     /// <summary>The KISS port Dire Wolf listens on. Defaults to 8001.</summary>
     public const int DefaultKissPort = 8001;
+
+    /// <summary>
+    /// Dire Wolf's own reading of the received audio, from its line
+    /// <c>audio level = 12 [....] ||||____</c>. It is relative and not
+    /// calibrated, so the card shows the number and says where it came from.
+    /// </summary>
+    private int _audioLevel = -1;
+
+    /// <summary>The last audio level Dire Wolf reported, or null until it says.</summary>
+    public int? AudioLevel => Volatile.Read(ref _audioLevel) is var value and >= 0 ? value : null;
+
+    private static readonly Regex AudioLevelPattern =
+        new(@"audio level\s*=\s*(\d+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>The level in one line of Dire Wolf output, or null when it is not that line.</summary>
+    public static int? ParseAudioLevel(string? line)
+    {
+        if (string.IsNullOrEmpty(line)) return null;
+
+        var match = AudioLevelPattern.Match(line);
+
+        return match.Success && int.TryParse(match.Groups[1].Value, out int level) ? level : null;
+    }
 
     /// <summary>Marks the start of the settings QSPacket owns and rewrites.</summary>
     public const string ManagedBlockStart =
@@ -293,9 +317,19 @@ public sealed class DireWolfProcess : IPortTransport
         {
             try { _process!.StandardOutput.ReadToEnd(); } catch { }
         });
+        // The error stream is read line by line because Dire Wolf reports the
+        // received audio level there. Reading it to the end would keep the
+        // number hidden behind a pipe that is never drained.
         _ = Task.Run(() =>
         {
-            try { _process!.StandardError.ReadToEnd(); } catch { }
+            try
+            {
+                while (_process!.StandardError.ReadLine() is { } line)
+                {
+                    if (ParseAudioLevel(line) is { } level) Volatile.Write(ref _audioLevel, level);
+                }
+            }
+            catch { }
         });
 
         // Allow time for it to open its KISS port, then connect.

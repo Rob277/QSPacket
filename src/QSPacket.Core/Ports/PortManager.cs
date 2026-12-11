@@ -398,6 +398,15 @@ public sealed class PortManager : IAsyncDisposable
         });
     }
 
+    /// <summary>
+    /// Dire Wolf's last audio level for a soundcard port, or null when the port
+    /// is not a soundcard port or Dire Wolf has not reported yet.
+    /// </summary>
+    public int? AudioLevel(int portNum) =>
+        _ports.TryGetValue(portNum, out var managed) && managed.Transport is DireWolfProcess wolf
+            ? wolf.AudioLevel
+            : null;
+
     /// <summary>True when the port's transport is open and receiving.</summary>
     public bool IsPortRunning(int portNum) =>
         _ports.TryGetValue(portNum, out var managed) && managed.IsRunning;
