@@ -197,6 +197,100 @@ public sealed class CaptureTests
     });
 
     /// <summary>
+    /// A busy node and a small screen: eight ports at the design size, four
+    /// faults so Attention overflows, a safe-mode run, a node that is not
+    /// running, and the same Dashboard at 820 wide, where Attention stacks.
+    /// </summary>
+    [Fact]
+    public Task CaptureCrowdedAndNarrowDashboards() => RunUi(async () =>
+    {
+        string folder = CaptureFolder();
+        Directory.CreateDirectory(folder);
+
+        // Eight ports, four of them failed, so the compact port rows and the
+        // "and N more" line are both in the picture.
+        string dir = Path.Combine(Path.GetTempPath(), "qspacket-capture-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+
+        await using (var vm = new MainWindowViewModel { ConfigPath = Path.Combine(dir, "qspacket.cfg") })
+        {
+            vm.State.NodeCall = "W1ABC-7";
+            vm.State.NodeAlias = "GREEN HILL";
+            vm.State.Locator = "FN42AA";
+
+            for (int n = 1; n <= 8; n++)
+            {
+                bool down = n <= 4;
+                vm.State.Ports.Add(new PortRow(
+                    n, n <= 5 ? "VHF" : "HF", "Dire Wolf", "AX.25",
+                    down ? "DOWN" : "UP",
+                    down ? "audio device not found" : "1200 baud",
+                    0, n * 111, n * 47, 0, 0, 0, []));
+            }
+
+            vm.ShowDashboardCommand.Execute(null);
+            vm.RefreshDashboard();
+
+            var window = new MainWindow
+            {
+                DataContext = vm,
+                Width = vm.StartWindowWidth,
+                Height = 1100,
+            };
+
+            window.Show();
+            Shot(window, folder, "dashboard-eight-ports");
+
+            // 820 wide: below 900, so Attention goes under the node card.
+            window.MinWidth = 700;
+            window.Width = 820;
+            Settle(window);
+            Shot(window, folder, "dashboard-narrow");
+
+            // The minimum window at 150% text, still with eight ports: the case
+            // a small screen at 150% really produces.
+            for (int step = 0; step < 10 && vm.UiScale < 1.5; step++) vm.ZoomInCommand.Execute(null);
+
+            window.MinWidth = vm.MinWindowWidth;
+            window.Width = vm.MinWindowWidth;
+            window.Height = 1200;
+            Settle(window);
+            Shot(window, folder, "dashboard-eight-ports-150pct");
+
+            window.Close();
+        }
+
+        // A safe-mode run: the marker the last run left, and a real start.
+        string safeDir = Path.Combine(Path.GetTempPath(), "qspacket-capture-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(safeDir);
+        string safePath = Path.Combine(safeDir, "qspacket.cfg");
+        File.WriteAllText(safePath, new ConfigParser().Serialize(new QspacketConfig
+        {
+            NodeCall = "W1ABC-7", NodeAlias = "GREEN HILL", Locator = "FN42AA",
+        }));
+        SafeModeMarker.Set(safeDir);
+
+        await using (var vm = new MainWindowViewModel { ConfigPath = safePath })
+        {
+            await vm.StartAsync();
+            vm.ShowDashboardCommand.Execute(null);
+            vm.RefreshDashboard();
+
+            var window = new MainWindow
+            {
+                DataContext = vm,
+                Width = vm.StartWindowWidth,
+                Height = vm.StartWindowHeight,
+            };
+
+            window.Show();
+            Shot(window, folder, "dashboard-safe-mode");
+            window.Close();
+        }
+
+    });
+
+    /// <summary>
     /// The selected surfaces next to a healthy marker, in the three presets
     /// where the accent tint is most likely to be confused with one.
     /// <para>

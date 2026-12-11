@@ -248,6 +248,13 @@ public partial class MainWindow : Window
 
         DataContextChanged += (_, _) => HookMonitor();
 
+        // The Dashboard reads the width it has, not the width the design asks
+        // for, so two columns can become one on a small screen.
+        SizeChanged += (_, e) =>
+        {
+            if (DataContext is MainWindowViewModel vm) vm.WindowWidth = e.NewSize.Width;
+        };
+
         // YAPP's engine is sans-I/O, so its inactivity timer has to be driven
         // from somewhere. A tick with no transfer running does nothing.
         _yappTimer = new DispatcherTimer(

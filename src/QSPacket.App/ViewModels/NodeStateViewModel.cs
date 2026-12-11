@@ -820,7 +820,11 @@ public sealed partial class NodeStateViewModel : ObservableObject
                     .OrderBy(c => c, StringComparer.OrdinalIgnoreCase)
                     .ToList());
 
+        // Configuration order: the port numbers are what the sysop typed, and a
+        // list that reorders itself as ports come and go is a list to re-read
+        // each time.
         return _runtime.Ports
+            .OrderBy(p => p.PortNum)
             .Select(p =>
             {
                 var config = _config.Ports.FirstOrDefault(c => c.PortNum == p.PortNum);
@@ -863,10 +867,21 @@ public sealed partial class NodeStateViewModel : ObservableObject
         Reconcile(Ports, rows, p => p.PortNum);
 
         OnPropertyChanged(nameof(HasPorts));
+        OnPropertyChanged(nameof(ManyPorts));
     }
 
     /// <summary>False when the node has no radio path at all, for the empty state.</summary>
     public bool HasPorts => Ports.Count > 0;
+
+    /// <summary>
+    /// Seven ports is a column, not a wall of cards. Past six the Dashboard uses
+    /// one line per port instead of a card, so eight ports still fit on a page
+    /// without scrolling to find the last one.
+    /// </summary>
+    public bool ManyPorts => UsesCompactRows(Ports.Count);
+
+    /// <summary>The rule, so a test can read it without six ports to open.</summary>
+    public static bool UsesCompactRows(int ports) => ports > 6;
 
     /// <summary>
     /// Starts the short tick that lets the TX and RX lamps go dark again.

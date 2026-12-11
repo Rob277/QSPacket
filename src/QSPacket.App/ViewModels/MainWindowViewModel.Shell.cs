@@ -57,6 +57,35 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void ToggleSidebar() => IsSidebarCollapsed = !IsSidebarCollapsed;
 
+    // ------------------------------------------------------------ dashboard
+
+    /// <summary>
+    /// Below this width the Dashboard stacks: the node card, then Attention
+    /// under it. Two columns of 320 beside each other need about 900 layout
+    /// units to stay readable, and a small screen at 150% has fewer.
+    /// </summary>
+    public const double NarrowDashboardWidth = 900;
+
+    /// <summary>The window's width in layout units, written by the view.</summary>
+    [ObservableProperty] private double _windowWidth;
+
+    /// <summary>Zero before the window has been measured, so it is not narrow.</summary>
+    public bool IsNarrowDashboard => WindowWidth > 0 && WindowWidth < NarrowDashboardWidth;
+
+    /// <summary>
+    /// The content's own floor. It is the design width, except on a screen too
+    /// small for it: there the window itself is lowered to the screen and the
+    /// content must be allowed to be narrower than the design, or it would be
+    /// cut off at the right edge instead of stacking.
+    /// </summary>
+    public double ContentMinWidth => IsNarrowDashboard ? 640 : BaseWindowWidth;
+
+    partial void OnWindowWidthChanged(double value)
+    {
+        OnPropertyChanged(nameof(IsNarrowDashboard));
+        OnPropertyChanged(nameof(ContentMinWidth));
+    }
+
     /// <summary>
     /// Reading mode: the console takes the room and the sidebar becomes a rail.
     /// The sidebar stays reachable, so this is not a state a sysop can get lost in.

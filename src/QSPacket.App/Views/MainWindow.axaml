@@ -86,7 +86,7 @@
          text size above 100% the transform would otherwise let the content
          grow past the window and draw its right edge outside it. -->
     <DockPanel LastChildFill="True"
-               MinWidth="{Binding BaseWindowWidth}"
+               MinWidth="{Binding ContentMinWidth}"
                MinHeight="{Binding BaseWindowHeight}">
         <DockPanel.MaxWidth>
             <MultiBinding Converter="{StaticResource ScaleDivide}">
@@ -465,11 +465,16 @@
                                     ToolTip.Tip="{Binding ConnectReason}" />
                         </Grid>
 
-                        <Grid ColumnDefinitions="*,320" ColumnSpacing="16">
+                        <!--  Two columns when there is room, one when there is not:
+                              below 900 the Attention card goes under the node, so
+                              neither is squeezed to unreadable.  -->
+                        <Grid ColumnDefinitions="*,320" RowDefinitions="Auto,Auto" ColumnSpacing="16">
                             <!--  The node, as one card. The call sign is the largest
                                   thing on the page because it is what the operator
                                   is looking for.  -->
-                            <Border Grid.Column="0" Classes="workspaceCard" Padding="16">
+                            <Border Grid.Column="0" Classes="workspaceCard dashNode"
+                                    Classes.narrow="{Binding IsNarrowDashboard}"
+                                    Padding="16">
                                 <StackPanel Spacing="12">
                                     <Grid ColumnDefinitions="Auto,*,Auto">
                                         <Border Grid.Column="0"
@@ -591,7 +596,9 @@
 
                             <!--  Attention: the faults the Dashboard already holds,
                                   with the one action that shows their detail.  -->
-                            <Border Grid.Column="1" Classes="workspaceCard" Padding="16">
+                            <Border Classes="workspaceCard dashAttention"
+                                    Classes.narrow="{Binding IsNarrowDashboard}"
+                                    Padding="16">
                                 <StackPanel Spacing="8">
                                     <TextBlock Classes="metricLabel" Text="ATTENTION" />
                                     <TextBlock Classes="subhead"
@@ -687,7 +694,8 @@
                                 </StackPanel>
                             </Border>
 
-                            <ItemsControl ItemsSource="{Binding State.Ports}">
+                            <ItemsControl ItemsSource="{Binding State.Ports}"
+                                          IsVisible="{Binding !State.ManyPorts}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
                                         <WrapPanel Orientation="Horizontal" />
@@ -773,7 +781,7 @@
                                                             Command="{Binding $parent[ItemsControl].DataContext.State.TogglePortDetailsCommand}"
                                                             CommandParameter="{Binding PortNum}"
                                                             ToolTip.Tip="Show what this port is linked to, when it last worked, and its last error" />
-                                                    <Button Classes="tab" Content="Traffic" Padding="7,1"
+                                                    <Button Classes="tab" Content="Traffic" Padding="7,1" MinWidth="58"
                                                             Command="{Binding $parent[ItemsControl].DataContext.ShowPortTrafficFromDashboardCommand}"
                                                             CommandParameter="{Binding PortNum}"
                                                             ToolTip.Tip="Open the traffic monitor filtered to this port" />
@@ -828,6 +836,71 @@
                                                     </StackPanel>
                                                 </Border>
                                             </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <!--  Seven ports or more: one line each, in the order the
+                                  configuration lists them. A wall of cards would be
+                                  a page of scrolling to find port 8.  -->
+                            <ItemsControl ItemsSource="{Binding State.Ports}"
+                                          IsVisible="{Binding State.ManyPorts}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Classes="workspaceCard" Padding="10,7"
+                                                Margin="0,0,0,4">
+                                            <!--  The summary takes whatever is left, so a
+                                                  long reason is trimmed before a button
+                                                  is.  -->
+                                            <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*"
+                                                  ColumnSpacing="10">
+                                                <Border Width="8" Height="8"
+                                                        CornerRadius="{Binding Lamp, Converter={StaticResource MarkerShape}}"
+                                                        Background="{Binding Lamp, Converter={StaticResource StateFill}}"
+                                                        BorderBrush="{Binding Lamp, Converter={StaticResource StateBrush}}"
+                                                        BorderThickness="1.5"
+                                                        VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Classes="body"
+                                                           Text="{Binding Id}"
+                                                           FontFamily="Cascadia Mono,Consolas,monospace"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextBrush}"
+                                                           VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="2" Classes="caption"
+                                                           Text="{Binding StateWord}"
+                                                           Foreground="{DynamicResource TextBrush}"
+                                                           VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="3" Classes="caption"
+                                                           Text="{Binding FramesRx, StringFormat='RX {0}'}"
+                                                           Foreground="{DynamicResource MutedBrush}"
+                                                           VerticalAlignment="Center" />
+                                                <StackPanel Grid.Column="4" Orientation="Horizontal"
+                                                            Spacing="4" VerticalAlignment="Center">
+                                                    <!--  Fixed width: a short row must not pare
+                                                          the buttons down to an ellipsis.  -->
+                                                    <Button Classes="tab" Content="Details" Padding="7,1" Width="80"
+                                                            Command="{Binding $parent[ItemsControl].DataContext.State.TogglePortDetailsCommand}"
+                                                            CommandParameter="{Binding PortNum}"
+                                                            ToolTip.Tip="Show what this port is linked to, when it last worked, and its last error" />
+                                                    <Button Classes="tab" Content="Traffic" Padding="7,1" Width="80"
+                                                            Command="{Binding $parent[ItemsControl].DataContext.ShowPortTrafficFromDashboardCommand}"
+                                                            CommandParameter="{Binding PortNum}"
+                                                            ToolTip.Tip="Open the traffic monitor filtered to this port" />
+                                                    <Button Classes="tab" Content="Try again" Padding="7,1" Width="86"
+                                                            IsVisible="{Binding IsFault}"
+                                                            IsEnabled="{Binding CanRestart}"
+                                                            AutomationProperties.Name="Try this port again"
+                                                            Command="{Binding $parent[ItemsControl].DataContext.State.RestartPortCommand}"
+                                                            CommandParameter="{Binding PortNum}"
+                                                            ToolTip.Tip="Close and reopen this port now. It is down, so no station is dropped." />
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="5" Classes="caption"
+                                                           Text="{Binding SummaryText}"
+                                                           Foreground="{DynamicResource MutedBrush}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           VerticalAlignment="Center" />
+                                            </Grid>
                                         </Border>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>

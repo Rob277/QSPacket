@@ -374,6 +374,27 @@
         <Setter Property="CornerRadius" Value="8" />
     </Style>
 
+    <!-- Attention sits beside the node card while there is room. Below 900 the
+         card goes under it, full width: three faults are worth the height, and
+         a 320 column squeezed into what is left is not worth reading. -->
+    <Style Selector="Border.dashAttention">
+        <Setter Property="Grid.Row" Value="0" />
+        <Setter Property="Grid.Column" Value="1" />
+    </Style>
+
+    <!-- The node card takes the whole row when the two cards are stacked. -->
+    <Style Selector="Border.dashNode.narrow">
+        <Setter Property="Grid.ColumnSpan" Value="2" />
+        <Setter Property="Margin" Value="0,0,0,12" />
+    </Style>
+
+    <Style Selector="Border.dashAttention.narrow">
+        <Setter Property="Grid.Row" Value="1" />
+        <Setter Property="Grid.Column" Value="0" />
+        <Setter Property="Grid.ColumnSpan" Value="2" />
+        <Setter Property="Margin" Value="0,12,0,0" />
+    </Style>
+
     <!-- Sidebar entries: a quiet row, a tinted row when it is the workspace on
          screen, and the accent for its word. The word carries the state, so a
          sysop who cannot tell the tint still reads where they are. -->

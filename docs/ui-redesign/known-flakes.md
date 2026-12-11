@@ -25,6 +25,8 @@ Two more tests failed once each earlier in the redesign work:
 - `KissTcpTransportTests.TcpTransport_ReportsACorruptFrameRatherThanDeliveringIt`
 - `PortRestartTests.AManualRestartDuringAPendingFaultRestartOpensThePortOnce`
   (3 opens against the expected 2)
+- `CaptureTests.CaptureTheShell` (`network-1200x780` rendered 1 colour once,
+  the blank-frame guard working; passed on its own the same minute)
 - `TrafficMonitorTests.Frames_crossing_a_loopback_port_reach_the_trace`
   (`NullReferenceException` at `TrafficMonitorViewModel.cs:117`, seen once
   while the two suites ran back to back; it passed alone)
