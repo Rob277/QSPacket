@@ -457,14 +457,24 @@ cover new mail, an inbound connect and a port going down.
 **Done when:** each rule has a test with the facts that should fire it and the facts that
 should not, and no path from a rule to a write skips `CONFIRM`.
 
-**Done, 11 December 2026.** Three rules live in Core `AssistantRules`, all over facts the
+**Done, 11 December 2026.** Four rules live in Core `AssistantRules`, all over facts the
 node already has and with no model call: a port down for a minute (the sentence repeats
 the reason and names the link N8 recorded), a port that went down three times in ten
-minutes (flapping), and a node that has sent no frame for an hour while a port is up.
-Each suggestion arrives as a notice of its own kind, on by default and switched in
-View → Notices, with a sentence and at most one button: **Show port** opens the dashboard
-and that port's details, **Show log** opens the log. A suggestion that only explains has
-no button at all.
+minutes (flapping), a node that has sent no frame for an hour while a port is up, and a
+port whose `TXDELAY` is 0, which proposes the usual 300 ms for 1200 baud. Each suggestion
+arrives as a notice of its own kind, on by default and switched in View → Notices, with a
+sentence and at most one button: **Show port** opens the dashboard and that port's
+details, **Show log** opens the log, **Propose change** puts the change in the bar. A
+suggestion that only explains has no button at all.
+
+The `TXDELAY` rule is the one that uses the existing proposal and `CONFIRM` path. Its
+button fills the same bar the assistant's own proposals use, reading `TXDELAY=300 (port
+1, was 0)`: the directive, the old value and the new value, so nothing is hidden. Enter
+in the bar applies it exactly as Enter applies a proposed command; Escape drops it and
+writes nothing. The rule itself never writes: the value is set only in the confirmed
+handler, checked against the port and a sane range, saved to the configuration, and the
+console says the value took effect when the port next opens. It is a single value on a
+single port; there is no path from a rule to a second change or to a file.
 
 Deviations from the steps, all deliberate:
 
@@ -472,25 +482,26 @@ Deviations from the steps, all deliberate:
   connects and no record of "a licence check was asked for while the database had no
   records", so a rule over either would invent the fact or scrape a log line. Adding a
   counter is a small chunk of its own; until then those two rules are not written.
-- **No rule proposes a change.** No fact the node keeps comes with a value the node can
-  prove is right, and a suggestion that is wrong is worse than none. So the existing
-  proposal and `CONFIRM` path is not used here: a change stays the sysop's own action in
-  Setup, which shows the summary and asks before it applies. There is no path from a rule
-  to a write, because rules cannot write.
+- **Only one change is proposed, and only one value can be proven.** `TXDELAY` 0 is
+  wrong for every mode: the modem starts data before it is on the air. The rule names the
+  one value the packet standard uses at 1200 baud and nothing else. No other fact the node
+  keeps comes with a value the node can prove is right, so no other rule proposes one.
 - **The hourly cap is silent.** The same suggestion about the same port is held back for
   an hour, but no sentence counts down to the next one: the cap is there to keep a fault
   that stays true from talking every second, not to be content.
 
-Twelve tests: seven on the rules (a port down a minute names the reason and the failed
+Twenty tests: ten on the rules (a port down a minute names the reason and the failed
 link, a port already down at the first reading is not news, the same port speaks once an
 hour, three downs make a flap and it does not repeat, a silent hour with a port up fires,
-a quiet node with no port up does not, and the notice setting defaults to on), and five in
-the App on the notice adapter (one sentence with one button, the button runs the window
-action and dismisses, the setting turns suggestions off, a silent-hour suggestion carries
-Show log, and the View → Notices line names the kind). The menu test that counts computed
-headers now expects eight. Not verified: no suggestion was looked at on a screen, and the
-silent-hour rule was only tested with a supplied quiet time, not by leaving a node alone
-for an hour.
+a quiet node with no port up does not, a `TXDELAY` of 0 proposes `TXDELAY=300` with both
+values named, a usual or absent value proposes nothing, the proposal is held to once an
+hour, and the notice setting defaults to on), and ten in the App (five on the notice
+adapter, and five on the bar: it names the directive and both values and writes nothing
+until Enter, Enter writes the one value and says so, Escape writes nothing, a value that
+does not parse is refused, and a port the config does not have is refused).
+The menu test that counts computed headers now expects eight. Not verified: no suggestion
+or bar was looked at on a screen, and the silent-hour rule was only tested with a supplied
+quiet time, not by leaving a node alone for an hour.
 
 ---
 

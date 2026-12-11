@@ -8,11 +8,14 @@ public enum AssistantAction
 
     /// <summary>Open the log.</summary>
     ShowLog,
+
+    /// <summary>Put one change in the confirmation bar. Nothing is written until it is confirmed.</summary>
+    ProposeChange,
 }
 
 /// <summary>One port as the rules see it: state, reason, and the link that failed.</summary>
 public sealed record AssistantPortFact(
-    int PortNum, string Id, bool IsUp, string Reason, string FailedLink);
+    int PortNum, string Id, bool IsUp, string Reason, string FailedLink, int? TxDelay = null);
 
 /// <summary>What the whole node looks like to the rules.</summary>
 public sealed record AssistantNodeFact(TimeSpan SilentFor, int PortsUp);
@@ -22,9 +25,20 @@ public sealed record AssistantNodeFact(TimeSpan SilentFor, int PortsUp);
 /// stable for the condition, so the hourly guard can hold the same one back.
 /// </summary>
 public sealed record AssistantSuggestion(
-    string Id, string Text, AssistantAction Action, int PortNum)
+    string Id,
+    string Text,
+    AssistantAction Action,
+    int PortNum,
+    string Directive = "",
+    string OldValue = "",
+    string NewValue = "")
 {
-    public string ActionLabel => Action == AssistantAction.ShowPort ? "Show port" : "Show log";
+    public string ActionLabel => Action switch
+    {
+        AssistantAction.ShowPort => "Show port",
+        AssistantAction.ShowLog => "Show log",
+        _ => "Propose change",
+    };
 }
 
 /// <summary>
@@ -78,6 +92,24 @@ public sealed class AssistantRules
 
         foreach (var port in ports)
         {
+            // A port with TXDELAY 0 starts sending the moment it keys up. The
+            // usual value at 1200 baud is 300 ms, and that is the single change
+            // a rule may propose. Nothing is written: the suggestion goes into
+            // the confirmation bar and waits for a yes. State does not matter
+            // here, so this is checked before the up/down work.
+            if (port.TxDelay == 0)
+            {
+                Add(found, now, $"port-txdelay-{port.PortNum}", new AssistantSuggestion(
+                    $"port-txdelay-{port.PortNum}",
+                    $"Port {Name(port)} has TXDELAY 0: the modem goes on the air with no key-up delay, " +
+                    "so the start of each frame can be lost. The usual value at 1200 baud is 300.",
+                    AssistantAction.ProposeChange,
+                    port.PortNum,
+                    "TXDELAY",
+                    "0",
+                    "300"));
+            }
+
             bool firstReading = !_wasUp.TryGetValue(port.PortNum, out bool wasUp);
             _wasUp[port.PortNum] = port.IsUp;
 

@@ -67,18 +67,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         State = new NodeStateViewModel(_runtime, statusBar: StatusBar);
         Notices = new NoticesViewModel(() => _shell.Notices, SaveShell, () => ShowMailbox());
 
-        // A suggestion's one button either opens the port it names or the log.
-        // It never changes a setting: that stays the sysop's decision in Setup.
+        // A suggestion's one button opens the port it names, opens the log, or
+        // puts a single change in the confirmation bar. A change still waits
+        // for Enter: the rule proposes, the sysop confirms.
         Notices.RunSuggestion = suggestion =>
         {
-            if (suggestion.Action == AssistantAction.ShowPort)
+            switch (suggestion.Action)
             {
-                State.ShowTable(7);
-                State.ShowPortDetails(suggestion.PortNum);
-            }
-            else
-            {
-                WindowRequested?.Invoke(this, "log");
+                case AssistantAction.ShowPort:
+                    State.ShowTable(7);
+                    State.ShowPortDetails(suggestion.PortNum);
+                    break;
+
+                case AssistantAction.ProposeChange:
+                    ProposeAssistantChange(suggestion);
+                    break;
+
+                default:
+                    WindowRequested?.Invoke(this, "log");
+                    break;
             }
         };
         State.AppStatusProvider = ApplicationStatus;
@@ -303,7 +310,27 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
     public string AssistantBarText => IsAssistantBusy
         ? "The assistant is working on this line..."
-        : $"The assistant wants to run: {PendingAction}";
+        : _pendingChange is null
+            ? $"The assistant wants to run: {PendingAction}"
+            : $"The assistant suggests: {PendingAction}";
+
+    /// <summary>
+    /// A change a rule proposed and the bar is waiting on. Null when the bar is
+    /// showing a command, so Enter still runs a command the old way.
+    /// </summary>
+    private AssistantSuggestion? _pendingChange;
+
+    /// <summary>
+    /// Puts one proposed change in the bar, naming the directive and the old and
+    /// new value. Nothing is written here: Enter in the bar applies it.
+    /// </summary>
+    internal void ProposeAssistantChange(AssistantSuggestion suggestion)
+    {
+        _pendingChange = suggestion;
+        PendingAction = $"{suggestion.Directive}={suggestion.NewValue} " +
+                        $"(port {suggestion.PortNum}, was {suggestion.OldValue})";
+        OnPropertyChanged(nameof(AssistantBarText));
+    }
 
     partial void OnIsAssistantBusyChanged(bool value) => SendCommandCommand.NotifyCanExecuteChanged();
 
@@ -1003,6 +1030,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     {
         if (!HasPendingAction || IsAssistantBusy) return;
 
+        // A rule's proposed change runs through the same bar and the same
+        // Enter, but writes one value into the configuration instead of
+        // handing a command to the processor.
+        if (_pendingChange is { } change)
+        {
+            await ApplyAssistantChangeAsync(change);
+            return;
+        }
+
         string command = PendingAction;
 
         // Only the bar is cleared here. The processor keeps the action until
@@ -1044,8 +1080,41 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
     private void ClearPendingAction()
     {
+        _pendingChange = null;
         if (PendingAction.Length > 0) PendingAction = "";
         _commands.DiscardPendingCommand();
+    }
+
+    /// <summary>
+    /// Applies one confirmed change: the directive names the field, and the new
+    /// value is checked here rather than trusted. The file is saved at once; a
+    /// running port picks the value up when it next opens.
+    /// </summary>
+    private async Task ApplyAssistantChangeAsync(AssistantSuggestion change)
+    {
+        var port = Config.Ports.FirstOrDefault(p => p.PortNum == change.PortNum);
+
+        if (port is null
+            || !change.Directive.Equals("TXDELAY", StringComparison.OrdinalIgnoreCase)
+            || !int.TryParse(change.NewValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out int txDelay)
+            || txDelay < 0 || txDelay > 6000)
+        {
+            ClearPendingAction();
+            AppendLine(ConsoleLineKind.Error,
+                $"The suggested change ({change.Directive} on port {change.PortNum}) cannot be applied.");
+            return;
+        }
+
+        ClearPendingAction();
+
+        string oldValue = port.TxDelay?.ToString(CultureInfo.InvariantCulture) ?? "not set";
+        port.TxDelay = txDelay;
+
+        await SaveConfigAsync();
+
+        AppendLine(ConsoleLineKind.Info,
+            $"Port {change.PortNum} TXDELAY set to {txDelay} (was {oldValue}). " +
+            "A running port sends it to the modem when the port next opens; reload to do that now.");
     }
 
     /// <summary>
@@ -1677,7 +1746,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
                 : PortFaultChain.Build(port, config).FailedLink?.Name ?? "";
 
             return new AssistantPortFact(
-                port.PortNum, port.Id, port.IsActive, port.StatusMessage ?? "", failed);
+                port.PortNum, port.Id, port.IsActive, port.StatusMessage ?? "", failed, config?.TxDelay);
         }).ToList();
 
         DateTimeOffset? newest = null;

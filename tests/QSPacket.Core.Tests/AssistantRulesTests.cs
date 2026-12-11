@@ -125,6 +125,47 @@ public class AssistantRulesTests
     }
 
     [Fact]
+    public void A_port_with_TXDELAY_zero_proposes_one_change_and_names_the_value()
+    {
+        var rules = new AssistantRules();
+
+        var port = new AssistantPortFact(1, "vhf", true, "", "", TxDelay: 0);
+
+        var one = Assert.Single(rules.Evaluate([port], QuietNode, Start));
+
+        Assert.Equal(AssistantAction.ProposeChange, one.Action);
+        Assert.Equal("TXDELAY", one.Directive);
+        Assert.Equal("0", one.OldValue);
+        Assert.Equal("300", one.NewValue);
+        Assert.Equal("Propose change", one.ActionLabel);
+        Assert.Contains("TXDELAY 0", one.Text);
+    }
+
+    [Fact]
+    public void A_usual_TXDELAY_proposes_nothing()
+    {
+        var rules = new AssistantRules();
+
+        Assert.Empty(rules.Evaluate(
+            [new AssistantPortFact(1, "vhf", true, "", "", TxDelay: 300)], QuietNode, Start));
+
+        // No value in the config means the 300 ms default is in force.
+        Assert.Empty(rules.Evaluate(
+            [new AssistantPortFact(1, "vhf", true, "", "", TxDelay: null)], QuietNode, Start));
+    }
+
+    [Fact]
+    public void The_TXDELAY_proposal_is_held_to_once_an_hour()
+    {
+        var rules = new AssistantRules();
+        var port = new AssistantPortFact(1, "vhf", true, "", "", TxDelay: 0);
+
+        Assert.Single(rules.Evaluate([port], QuietNode, Start));
+        Assert.Empty(rules.Evaluate([port], QuietNode, Start.AddMinutes(30)));
+        Assert.Single(rules.Evaluate([port], QuietNode, Start.AddMinutes(61)));
+    }
+
+    [Fact]
     public void Assistant_notices_are_on_by_default_and_can_be_turned_off()
     {
         var settings = new NoticeSettings();
