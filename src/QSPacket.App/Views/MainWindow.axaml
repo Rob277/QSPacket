@@ -746,14 +746,6 @@
                                                            IsVisible="{Binding HasLastFrame}"
                                                            Foreground="{DynamicResource GhostBrush}" />
 
-                                                <TextBlock Classes="caption"
-                                                           Text="{Binding Spark}"
-                                                           IsVisible="{Binding HasSpark}"
-                                                           Foreground="{DynamicResource AccentBrush}"
-                                                           FontFamily="Cascadia Mono,Consolas,monospace"
-                                                           AutomationProperties.Name="Traffic for the last minute on this port"
-                                                           ToolTip.Tip="Frames in and out on this port, second by second, for the last minute. A flat line means no traffic." />
-
                                                 <!--  Only a port that is down carries a fault
                                                       chain, so a working card stays quiet.  -->
                                                 <TextBlock Classes="caption"
@@ -772,16 +764,10 @@
                                                            IsVisible="{Binding HasFaultAdvice}"
                                                            Foreground="{DynamicResource MutedBrush}"
                                                            TextWrapping="Wrap" />
-                                                <Button Classes="tab" Content="Try again"
-                                                        Padding="7,1"
-                                                        HorizontalAlignment="Left"
-                                                        IsVisible="{Binding HasFaultAdvice}"
-                                                        IsEnabled="{Binding CanRestart}"
-                                                        AutomationProperties.Name="Try this port again"
-                                                        Command="{Binding $parent[ItemsControl].DataContext.State.RestartPortCommand}"
-                                                        CommandParameter="{Binding PortNum}"
-                                                        ToolTip.Tip="Close and reopen this port now. It is down, so no station is dropped." />
-
+                                                <!--  The compact card offers the two ways to look
+                                                      at the port, and Try again only when the port
+                                                      has failed: a working port has nothing to
+                                                      retry.  -->
                                                 <StackPanel Orientation="Horizontal" Spacing="4">
                                                     <Button Classes="tab" Content="Details" Padding="7,1"
                                                             Command="{Binding $parent[ItemsControl].DataContext.State.TogglePortDetailsCommand}"
@@ -791,11 +777,13 @@
                                                             Command="{Binding $parent[ItemsControl].DataContext.ShowPortTrafficFromDashboardCommand}"
                                                             CommandParameter="{Binding PortNum}"
                                                             ToolTip.Tip="Open the traffic monitor filtered to this port" />
-                                                    <Button Classes="tab" Content="Restart" Padding="7,1"
+                                                    <Button Classes="tab" Content="Try again" Padding="7,1"
+                                                            IsVisible="{Binding IsFault}"
                                                             IsEnabled="{Binding CanRestart}"
-                                                            ToolTip.Tip="{Binding RestartHint}"
+                                                            AutomationProperties.Name="Try this port again"
                                                             Command="{Binding $parent[ItemsControl].DataContext.State.RestartPortCommand}"
-                                                            CommandParameter="{Binding PortNum}" />
+                                                            CommandParameter="{Binding PortNum}"
+                                                            ToolTip.Tip="Close and reopen this port now. It is down, so no station is dropped." />
                                                 </StackPanel>
 
                                                 <Border IsVisible="{Binding IsDetailsOpen}"
@@ -804,6 +792,14 @@
                                                         BorderBrush="{DynamicResource BorderBrush}"
                                                         BorderThickness="1"
                                                         CornerRadius="4">
+                                                    <StackPanel Spacing="4">
+                                                    <TextBlock Classes="caption"
+                                                               Text="{Binding Spark}"
+                                                               IsVisible="{Binding HasSpark}"
+                                                               Foreground="{DynamicResource AccentBrush}"
+                                                               FontFamily="Cascadia Mono,Consolas,monospace"
+                                                               AutomationProperties.Name="Traffic for the last minute on this port"
+                                                               ToolTip.Tip="Frames in and out on this port, second by second, for the last minute. A flat line means no traffic." />
                                                     <ItemsControl ItemsSource="{Binding Diagnostics.Lines}">
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate x:DataType="node:PortDiagnosticLine">
@@ -819,6 +815,17 @@
                                                             </DataTemplate>
                                                         </ItemsControl.ItemTemplate>
                                                     </ItemsControl>
+
+                                                    <!--  Restart is a detail, not one of the two
+                                                          things a card is for. The command asks
+                                                          before it drops a live link.  -->
+                                                    <Button Classes="tab" Content="Restart" Padding="7,1"
+                                                            HorizontalAlignment="Left"
+                                                            IsEnabled="{Binding CanRestart}"
+                                                            ToolTip.Tip="{Binding RestartHint}"
+                                                            Command="{Binding $parent[ItemsControl].DataContext.State.RestartPortCommand}"
+                                                            CommandParameter="{Binding PortNum}" />
+                                                    </StackPanel>
                                                 </Border>
                                             </StackPanel>
                                         </Border>

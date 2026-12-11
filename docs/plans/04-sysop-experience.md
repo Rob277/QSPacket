@@ -332,8 +332,9 @@ bar. There is no per-port history.
 the port stops.
 
 **Done, 11 December 2026.** `PortSparkline` keeps 60 one-second buckets of frames in and
-out and draws 30 marks of two seconds each, in block glyphs on the port card, under the
-station line. Two differences from this plan, both deliberate: two seconds share one
+out and draws 30 marks of two seconds each, in block glyphs, under the station line.
+Since the compact card was tightened the line lives inside Details, so the card stays
+three lines tall. Two differences from this plan, both deliberate: two seconds share one
 mark because thirty fit a card where sixty would not, and the line is drawn with
 monospace glyphs rather than a custom control, which keeps it readable at the 12 px
 floor and costs no new drawing code. Heights scale to the busiest mark in the minute,
@@ -726,6 +727,7 @@ Where each fact is reported, after N8, N11 and N13, so nothing is said twice by 
 | Fact | The one place it is worked out | Where it is read |
 |---|---|---|
 | Port state, reason, failed link, advice | `PortStatus` + `PortFaultChain` | Port card; the port-down notice; the node check |
+| What a compact port card offers | `PortRow` (`IsFault`, `CanRestart`) | Details and Traffic always; Try again only when the port has failed; Restart and the sparkline inside Details |
 | A fault worth a sentence | `AssistantRules` (fixed rules, no model) | Notices |
 | A condition of the configuration | `ConfigNotes` | The banner |
 | Is the node ready | `CheckReport` | The console, on the button |

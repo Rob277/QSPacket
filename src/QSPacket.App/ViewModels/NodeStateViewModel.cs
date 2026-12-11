@@ -1097,6 +1097,13 @@ public sealed record PortRow(
     public bool IsActive => State == "UP";
 
     /// <summary>
+    /// True when the port was expected and is not there. The compact card offers
+    /// Try again only in this case: a working port has nothing to retry, and a
+    /// port that was never started is not a failure.
+    /// </summary>
+    public bool IsFault => Lamp == LampState.Fault;
+
+    /// <summary>
     /// The port's state in one word a new sysop can read. A port that was never
     /// started is not a fault, and a port that failed says so, so absence of a
     /// start is never shown as a failure.
