@@ -35,6 +35,15 @@ here.
 | A fault worth a sentence | `AssistantRules` (fixed rules, no model) | Notices | `NoticeSuggestionTests` |
 | A condition of the configuration | `ConfigNotes` | The banner and the Warnings table | `NoticesAndLogTests` |
 | Is the node ready | `CheckReport` | The console, on the Check this node button | `NodeCheckCommandTests` |
+| Old menus | `MainWindow.axaml` menu bar | File, Node, Setup, View and Help keep their names and their entries from main; the one menu change is in View, where the three workspaces replace the panel entries | `MenuLayoutTests` (letters, Setup routes, ellipses) |
+| Workspace shortcuts (Ctrl+1/2/3) | `ShowDashboardCommand`, `ShowConsoleCommand`, `ShowNetworkCommand`; key bindings `Ctrl+D1` to `Ctrl+D3` | The three workspaces, from the keyboard, the View menu (`InputGesture`) and the sidebar tooltips, which all name the same keys | No automated key test; the binding and the menu gesture are read in the markup |
+| The three View toggles | `ToggleSidebarCommand`, `FocusConsoleCommand`, `SidebarMenuText` | Shrink the sidebar to a rail, or open it again; Console only does both in one step. The third toggle, the right panel, went with the panel | `ShellViewTests` |
+| The eight tiles | `NodeStateViewModel.TabLabel`, `PublishTabLabels` | Seven tiles became the Network segment buttons, and each carries its count (`Nodes 12`) at most once a second; the eighth, Dashboard, is a workspace | `NetworkTabLabelTests` |
+| Sidebar rows | `SelectWorkspaceCommand`; groups WORKSPACES and TOOLS | Dashboard, Console with its unread count, Network; then Mailbox, Forwarding, Statistics, Map and Log; Setup and About sit at the foot | `ShellViewTests`; `sidebar-console-default.png` |
+| Rail rows | `IsSidebarCollapsed`, `SidebarRailWidth` | D, C with its unread count, and N; the rail is only the three workspaces | `ShellViewTests` |
+| Tools, Setup and About in rail mode | View and Help menus; `OpenSetupMenuCommand` | The rail leaves out the Tools group and the foot; the View menu lists every tool and Setup, and Help lists About, so nothing is lost | No test; the rail's own list is read in the markup |
+| The right panel | `ShellState.RightWidth`, read and written back | Removed from the window, so the console and the tables have the width; an older layout file still loads because its width key is kept | `ShellViewTests` |
+| Traffic detail | `Monitor.SelectedLine`, `DetailHeading`, `DetailAddresses`, `DetailType` | The selected frame, field by field: beside the table on a wide window, below it on a narrow one | **pending** — Phase 4 |
 
 The surfaces above read the same computed values; none of them computes a second
 answer. The timing explanations in `ConfigNotes` and the `TXDELAY` proposal in
