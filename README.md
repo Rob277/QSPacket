@@ -6,10 +6,12 @@ A modern, cross-platform packet radio node and BBS with a desktop UI, for sysops
 
 ![QSPacket's main window](docs/screenshot.png)
 
-The main window, taken 9 December 2026 on Windows at 125% scaling, default
-theme, one port up and no stations connected. The left column is the node and
-its applications, the middle is the console and the command line, and the right
-column is the summary tiles that open the tables.
+The main window on the `ui/visual-appeal` branch, captured 11 December 2026 at
+the 1200x780 design size in the default theme, with two sample ports and no
+stations connected. The sidebar chooses the workspace: **Dashboard** shows the
+node, its radio interfaces and anything that needs attention, **Console** holds
+the command line and the station sessions, and **Network** holds the full-width
+tables and the traffic monitor.
 
 ## Five minutes to a node that answers
 
