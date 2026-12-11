@@ -341,6 +341,31 @@ reading the whole file.
 | 16 | G11 README | small | G2, G9 (screenshot) |
 | 17 | G2c tables in the middle | large, optional | stopped by its stop rule |
 
+## Outstanding issues and bugs
+
+1. **No window was looked at on a screen at 125% scaling (high against this plan's own
+   rule).** G1b, G4a, G4b, G5, G6, G7, G8, G9 and G10 were checked by a build and by
+   tests, not by eye. The rule at the top of this plan asks for a check at the minimum
+   size and at 125%. Open the Applications window, the Setup wizard, the mailbox, the
+   forwarding queue, the topology, the statistics and the user directory at 1152x700
+   and at 125%, and look for clipped labels and a stepper that wraps.
+2. **The screenshot still shows an idle node (medium, release-facing).** G11 asks for a
+   capture with traffic, routes and mail. This machine has none. Take it on a node that
+   has run for a day, then update the caption and its date.
+3. **The feature bullets are not cut to one line each (low).** G11 step 4 is half done.
+   The assistant bullet is still a paragraph. Split the detail into a section and link
+   from a one-line bullet when the README is next touched.
+4. **G2c was never measured (low).** The right column stays until reports show that a
+   sysop rarely wants the table and the console together. Revisit with real reports,
+   not with a guess.
+5. **G8 could not show two facts (low).** The last port a station arrived on and the
+   count of held messages per caller are not in the store. Showing them needs a new
+   field written by the session and mail paths, which is not a UI change. The plan
+   told us to stop rather than invent it; the note under G8 says which two.
+6. **The statistics chart was checked by numbers, not by eye (low).** The axis, the
+   week marks and the bar heights come from tested calculations. Nobody has looked at
+   the drawn chart, so a scaling fault in the view would not show in the tests.
+
 ## What this plan does not do
 
 - **One window with a sidebar instead of seven.** It is a rewrite of the main window

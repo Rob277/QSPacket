@@ -267,6 +267,28 @@ sessions, and the allow-list review is its own commit. M4b is the only chunk tha
 needs a machine with the modems installed; if that is not available, do the table and
 the ownership text, and mark the rows that could not be run.
 
+## Outstanding issues and bugs
+
+1. **No modem row was run on hardware (high for a release claim).** All eight rows in
+   the M4b table are *ready* and *not run*: the build machine has no TNC, no radio
+   audio, no Mercury or Data2G and no `ardopcf`. Until a test sysop runs one, the claim
+   "every modem works end to end" is unproven. This is the first thing to put in front
+   of a tester.
+2. **The search reveal has no test for scroll and focus (medium).** A change to the
+   `SetupMenuWindow` XAML can stop the scroll or the focus while every test stays
+   green. The Advanced rule and the control names are tested; the two visual steps are
+   not. A headless check cannot see them, so they need a person or a rendered capture
+   after any change to that window.
+3. **The section list at 125% scaling was not looked at (low).** M2 was checked on a
+   rendered capture at 680x520 with Advanced on and off, not on a screen at 125%.
+4. **One test failed once and has not failed since (low).**
+   `The_preset_mode_buttons_are_one_choice` failed in one full run, then passed in the
+   next and in three focused runs on 11 December 2026. The likely cause is a stale
+   build, not the test. If it fails again in CI, treat it as a real fault and find the
+   shared state.
+5. **`MenuLayoutTests` reads XAML text (by design).** A menu built in code, or an item
+   inside a data template, is outside the test. Keep new menus in the window file.
+
 ## What this plan does not do
 
 - It does not merge Mailbox, Forwarding, Topology and the rest into one window.

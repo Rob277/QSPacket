@@ -225,6 +225,21 @@ failed save), but the "you have unsaved edits" half is still missing.
 
 ---
 
+## Outstanding issues and bugs
+
+None of these blocks a release. Each is a thing the plan could not close.
+
+1. **B4 is unconfirmed, not disproved (low).** The header overflow was measured at the
+   minimum window width and did not appear. The original report stays open as
+   unconfirmed. If a sysop sees it, ask for the window width, the screen scaling, the
+   table name, and a screenshot; then reopen B4 with those facts.
+2. **The lamp shape cue was never seen by a person (low).** The ring for down and the
+   filled dot for up are in the view and were checked in a headless render, but no
+   colour-blind user has read the window. Ask for that in the first test report.
+3. **`IsDirty` compares serialised text (by design).** A change that writes the same
+   text back, such as a comment the editor does not keep, does not count as a change.
+   This is intended, and it is the reason the check is cheap. No action.
+
 ## Order
 
 B1 → B2 → B3 → B4 → B5 → B6 → B7.
