@@ -82,7 +82,8 @@ public sealed partial class DashboardViewModel : ObservableObject
 
     public bool HasActivity => Activity.Count > 0;
 
-    public string FaultsEmptyText => "Nothing to fix.";
+    /// <summary>The empty sentence, for the case where the one list is empty.</summary>
+    public string FaultsEmptyText => "No outstanding faults.";
 
     public string ActivityEmptyText => "Nothing has happened yet.";
 
@@ -117,16 +118,38 @@ public sealed partial class DashboardViewModel : ObservableObject
         OnPropertyChanged(nameof(HasDownPorts));
     }
 
+    /// <summary>
+    /// One list, and the empty sentence comes from it too.
+    /// <para>
+    /// A down port is a fault whether or not the node wrote a note about it, so
+    /// it joins the same rows. The panel used to draw "nothing to fix" from the
+    /// fault list and the down ports from a second line, which let the two
+    /// disagree on one screen.
+    /// </para>
+    /// </summary>
     private void RebuildFaults()
     {
         Faults.Clear();
+
         foreach (var row in _faults.Take(RecentActivity.DefaultCap))
         {
             Faults.Add(row);
         }
 
+        foreach (string port in DownPorts)
+        {
+            // The list names the port and, in brackets, why it is down. A fault
+            // note already written about it is the same fact in another shape.
+            string name = port.Split('(')[0].Trim();
+            if (Faults.Any(row => row.Text.Contains(name, StringComparison.OrdinalIgnoreCase)))
+                continue;
+
+            Faults.Add(new ActivityRow("", "error", $"Port is down: {port}", ActivityEntry.Error));
+        }
+
         OnPropertyChanged(nameof(FaultsText));
         OnPropertyChanged(nameof(HasFaults));
+        OnPropertyChanged(nameof(FaultsEmptyText));
     }
 
     private void RebuildActivity()

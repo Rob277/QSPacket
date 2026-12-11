@@ -1,4 +1,5 @@
 using System.Globalization;
+using Avalonia;
 using Avalonia.Data.Converters;
 using Avalonia.Media;
 using QSPacket.App.ViewModels;
@@ -46,6 +47,28 @@ public sealed class StateBrushConverter : IValueConverter
         LampState.Fault => ThemedBrushes.Get("DownBrush", "#D16B6B"),
         _ => ThemedBrushes.Get("MutedBrush", "#8A9199"),
     };
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
+/// <summary>
+/// A fault reads as a square and every other state as a round dot.
+/// <para>
+/// Shape carries the state where colour cannot: in the red Night theme, or for
+/// a sysop who cannot tell red from amber, the square is the difference between
+/// a fault and a warning.
+/// </para>
+/// </summary>
+public sealed class MarkerShapeConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value switch
+        {
+            LampState.Fault => new CornerRadius(0),
+            string word when word.Equals("error", StringComparison.OrdinalIgnoreCase) => new CornerRadius(0),
+            _ => new CornerRadius(4),
+        };
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();

@@ -56,6 +56,7 @@ public class DashboardViewTests
         Assert.Equal("nothing to fix", dashboard.FaultsText);
         Assert.False(dashboard.HasActivity);
         Assert.False(dashboard.HasFaults);
+        Assert.Equal("No outstanding faults.", dashboard.FaultsEmptyText);
         Assert.Equal("Nothing has happened yet.", dashboard.ActivityEmptyText);
     }
 
@@ -103,6 +104,34 @@ public class DashboardViewTests
 
         Assert.True(dashboard.HasDownPorts);
         Assert.Equal("Down: VHF (KISS refused)", dashboard.DownText);
+    }
+
+    /// <summary>
+    /// The panel's empty sentence and its rows come from one list, so a down
+    /// port with no fault note cannot sit under "No outstanding faults.".
+    /// </summary>
+    [Fact]
+    public void One_down_port_and_no_faults_does_not_read_as_nothing_to_fix()
+    {
+        var dashboard = new DashboardViewModel();
+
+        dashboard.Refresh(Snapshot(), [], [], ["UHF (serial device not found)"]);
+
+        Assert.True(dashboard.HasFaults);
+        Assert.Single(dashboard.Faults);
+        Assert.Contains("UHF", dashboard.Faults[0].Text);
+        Assert.Equal("1 fault", dashboard.FaultsText);
+    }
+
+    [Fact]
+    public void A_down_port_named_in_a_fault_note_is_not_listed_twice()
+    {
+        var dashboard = new DashboardViewModel();
+
+        dashboard.Refresh(Snapshot(), [], [Fault("port UHF: serial device not found")],
+            ["UHF (serial device not found)"]);
+
+        Assert.Single(dashboard.Faults);
     }
 
     [Fact]

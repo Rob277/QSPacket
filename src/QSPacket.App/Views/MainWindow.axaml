@@ -30,6 +30,7 @@
         <conv:BoolToOpacityConverter x:Key="LampOpacity" />
         <conv:IndexMatchConverter x:Key="IndexMatch" />
         <conv:SeverityBrushConverter x:Key="SeverityBrush" />
+        <conv:MarkerShapeConverter x:Key="MarkerShape" />
         <conv:PaletteBrushConverter x:Key="PaletteBrush" />
         <conv:ScaleDivideConverter x:Key="ScaleDivide" />
     </Window.Resources>
@@ -418,11 +419,12 @@
                             <Border Grid.Column="0" Classes="workspaceCard" Padding="16">
                                 <StackPanel Spacing="12">
                                     <Grid ColumnDefinitions="Auto,*,Auto">
-                                        <Ellipse Grid.Column="0"
-                                                 Width="10" Height="10"
-                                                 Fill="{Binding NodeLamp, Converter={StaticResource StateBrush}}"
-                                                 VerticalAlignment="Center"
-                                                 Margin="0,8,12,0" />
+                                        <Border Grid.Column="0"
+                                                Width="10" Height="10"
+                                                CornerRadius="{Binding NodeLamp, Converter={StaticResource MarkerShape}}"
+                                                Background="{Binding NodeLamp, Converter={StaticResource StateBrush}}"
+                                                VerticalAlignment="Center"
+                                                Margin="0,8,12,0" />
                                         <StackPanel Grid.Column="1" Spacing="3">
                                             <TextBlock Text="{Binding State.NodeCallText}"
                                                        FontSize="26" FontWeight="Bold"
@@ -511,19 +513,23 @@
                                                IsVisible="{Binding !Dashboard.HasFaults}"
                                                Foreground="{DynamicResource MutedBrush}"
                                                TextWrapping="Wrap" />
-                                    <TextBlock Classes="body"
-                                               Text="{Binding Dashboard.DownText}"
-                                               IsVisible="{Binding Dashboard.HasDownPorts}"
-                                               Foreground="{DynamicResource WarnBrush}"
-                                               TextWrapping="Wrap" />
                                     <ItemsControl ItemsSource="{Binding Dashboard.Faults}"
                                                   IsVisible="{Binding Dashboard.HasFaults}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <StackPanel Spacing="1" Margin="0,0,0,6">
-                                                    <TextBlock Classes="caption" Text="{Binding Severity}"
-                                                               Foreground="{DynamicResource WarnBrush}"
-                                                               FontWeight="SemiBold" />
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <!--  A square for a fault, a dot for
+                                                              a warning: the shape says it
+                                                              when the palette cannot.  -->
+                                                        <Border Width="7" Height="7"
+                                                                VerticalAlignment="Center"
+                                                                CornerRadius="{Binding Severity, Converter={StaticResource MarkerShape}}"
+                                                                Background="{Binding Severity, Converter={StaticResource SeverityBrush}}" />
+                                                        <TextBlock Classes="caption" Text="{Binding Severity}"
+                                                                   Foreground="{DynamicResource WarnBrush}"
+                                                                   FontWeight="SemiBold" />
+                                                    </StackPanel>
                                                     <TextBlock Classes="body" Text="{Binding Text}"
                                                                TextWrapping="Wrap"
                                                                Foreground="{DynamicResource TextBrush}" />
@@ -580,13 +586,17 @@
                                                 Margin="0,0,12,12" Width="360">
                                             <StackPanel Spacing="8">
                                                 <Grid ColumnDefinitions="Auto,*,Auto">
-                                                    <Ellipse Grid.Column="0"
-                                                             Width="8" Height="8"
-                                                             Fill="{Binding Lamp, Converter={StaticResource StateFill}}"
-                                                             Stroke="{Binding Lamp, Converter={StaticResource StateBrush}}"
-                                                             StrokeThickness="1.5"
-                                                             VerticalAlignment="Center"
-                                                             Margin="0,0,8,0" />
+                                                    <!--  A fault is a square, every other state
+                                                          a round dot, so the marker reads
+                                                          without its colour.  -->
+                                                    <Border Grid.Column="0"
+                                                            Width="8" Height="8"
+                                                            CornerRadius="{Binding Lamp, Converter={StaticResource MarkerShape}}"
+                                                            Background="{Binding Lamp, Converter={StaticResource StateFill}}"
+                                                            BorderBrush="{Binding Lamp, Converter={StaticResource StateBrush}}"
+                                                            BorderThickness="1.5"
+                                                            VerticalAlignment="Center"
+                                                            Margin="0,0,8,0" />
                                                     <TextBlock Grid.Column="1" Classes="body"
                                                                Text="{Binding Id}"
                                                                FontFamily="Cascadia Mono,Consolas,monospace"
@@ -754,18 +764,6 @@
                             </Border>
                         </StackPanel>
 
-                        <!--  The four things a sysop does from here. Everything else
-                              stays in the menus and in Ctrl+K.  -->
-                        <WrapPanel Orientation="Horizontal" Margin="0,0,0,4">
-                            <Button Classes="tab" Content="Mailbox" Margin="0,0,6,6"
-                                    Command="{Binding ShowMailboxCommand}" />
-                            <Button Classes="tab" Content="Forwarding queue" Margin="0,0,6,6"
-                                    Command="{Binding OpenForwardingCommand}" />
-                            <Button Classes="tab" Content="Traffic monitor" Margin="0,0,6,6"
-                                    Command="{Binding OpenTrafficFromDashboardCommand}" />
-                            <Button Classes="tab" Content="Setup" Margin="0,0,6,6"
-                                    Command="{Binding OpenSetupMenuCommand}" />
-                        </WrapPanel>
                     </StackPanel>
                 </ScrollViewer>
 

@@ -85,10 +85,18 @@ public sealed class DashboardFeed
             faults.Add(new ActivityRow("", "error", note, ActivityEntry.Error));
         }
 
-        foreach (var row in state.Warnings.Where(w => w.Severity == "Error"))
+        // Every warning joins the one Attention list, not only the errors: a
+        // configuration warning is exactly what a sysop is being asked to read
+        // before it becomes a fault. Its word and its dot keep the severity.
+        foreach (var row in state.Warnings)
         {
             string text = row.Where.Length == 0 ? row.Message : $"{row.Message} ({row.Where})";
-            faults.Add(new ActivityRow("", "error", text, ActivityEntry.Error));
+            bool isError = row.Severity == "Error";
+            faults.Add(new ActivityRow(
+                "",
+                isError ? "error" : "warning",
+                text,
+                isError ? ActivityEntry.Error : ActivityEntry.Warning));
         }
 
         var snapshot = new DashboardSnapshot(
