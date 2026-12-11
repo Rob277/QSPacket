@@ -162,9 +162,9 @@ public sealed class ThemePalette
     /// time without a shade that only one of the two names follows.
     /// </para>
     /// <para>
-    /// Border is deliberately absent: the sysop's Border swatch draws card
-    /// edges, and <c>ControlBorder</c> is the stronger edge of a field, which
-    /// is a different job.
+    /// Border answers as <c>CardBorder</c>: the sysop's Border swatch draws
+    /// card edges, and <c>ControlBorder</c> is the stronger edge of something
+    /// that can be used, which is a different job.
     /// </para>
     /// </summary>
     public static IReadOnlyDictionary<string, string> Aliases { get; } =
@@ -181,6 +181,11 @@ public sealed class ThemePalette
             ["AccentTextBrush"] = "OnPrimaryText",
             ["WarnBrush"] = "WarningAmber",
             ["DownBrush"] = "FaultRed",
+            ["UpBrush"] = "Healthy",
+            ["InsetBrush"] = "RecessedSurface",
+            ["GhostBrush"] = "HintText",
+            ["SelectedBrush"] = "SelectedSurface",
+            ["BorderBrush"] = "CardBorder",
         };
 
     /// <summary>
@@ -228,6 +233,10 @@ public sealed class ThemePalette
         Color card = Mix(surface, panel, 0.5);
         Color raised = Mix(panel, text, 0.08);
 
+        // The three shades below already follow the palette; the tokens name
+        // them so a view can ask for the job rather than for the recipe.
+        IReadOnlyDictionary<string, Color> derived = Derived();
+
         Color selection = AtLeast(SelectionStart, raised, 3.0);
         double limiter = Contrast(accent, raised) * 0.9;
         for (int step = 0; step < 12 && Contrast(selection, raised) >= limiter; step++)
@@ -250,6 +259,20 @@ public sealed class ThemePalette
             ["InfoBlue"] = AtLeast(InformationBlue, surface, 4.5),
             ["WarningAmber"] = Parse(Warn, "#E6B45D"),
             ["FaultRed"] = Parse(Down, "#E47777"),
+
+            // A healthy marker is a dot, so it needs the 3:1 a non-text shape
+            // needs. It stays apart from the accent: the accent is a button
+            // fill, and a filled button must not read as a healthy service.
+            ["Healthy"] = AtLeastOn(Parse(Up, "#5FC998"), 3.0, surface, card, raised),
+
+            // Fields, cards and selected rows, by the job they do.
+            ["RecessedSurface"] = derived["InsetBrush"],
+            ["HintText"] = derived["GhostBrush"],
+            ["SelectedSurface"] = derived["SelectedBrush"],
+
+            // A card edge is decoration: it groups, and it says nothing about
+            // whether something can be used. It has no contrast floor.
+            ["CardBorder"] = border,
         };
     }
 

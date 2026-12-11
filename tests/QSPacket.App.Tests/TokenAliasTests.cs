@@ -70,6 +70,19 @@ public class TokenAliasTests
         // Text on the accent is a fill, so it needs the stronger floor.
         double onAccent = ThemePalette.Contrast(tokens["OnPrimaryText"], tokens["AccentTeal"]);
         Assert.True(onAccent >= 5.0, $"{preset}: OnPrimaryText is {onAccent:0.00}:1.");
+
+        // A healthy marker is a shape on a card, so 3:1 is its floor.
+        double healthy = ThemePalette.Contrast(tokens["Healthy"], tokens["PrimarySurface"]);
+        Assert.True(healthy >= 3.0, $"{preset}: Healthy is {healthy:0.00}:1.");
+    }
+
+    [Theory]
+    [MemberData(nameof(Presets))]
+    public void EveryPresetNamesTheCardEdge(string preset)
+    {
+        // A card edge is decoration, so it has no floor, but it must exist:
+        // a missing token would fall back to the shipped dark shade.
+        Assert.True(Palette(preset).Tokens().ContainsKey("CardBorder"), preset);
     }
 
     [Theory]
