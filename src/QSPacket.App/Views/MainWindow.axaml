@@ -308,12 +308,12 @@
                   them are the windows this build already had.  -->
             <Border Grid.Column="0" Classes="sidebar">
                 <DockPanel>
-                    <StackPanel DockPanel.Dock="Top" Margin="18,16,18,6" Spacing="2">
-                        <TextBlock Text="QSPacket"
-                                   FontSize="16" FontWeight="Bold"
-                                   Foreground="{DynamicResource TextBrush}" />
-                        <TextBlock Classes="metricLabel" Text="CONTROL ROOM" />
-                    </StackPanel>
+                    <!--  The product name only: a working title in the sidebar
+                          is a second name for the same thing.  -->
+                    <TextBlock DockPanel.Dock="Top" Margin="18,16,18,6"
+                               Text="QSPacket"
+                               FontSize="16" FontWeight="Bold"
+                               Foreground="{DynamicResource TextBrush}" />
 
                     <StackPanel DockPanel.Dock="Bottom" Margin="8,2,8,8" Spacing="1">
                         <Button Classes="nav" Content="Setup"
