@@ -83,7 +83,16 @@ public sealed record TopologyRouteRow(
     string TimeText,
     string ExpiryText,
     bool InObsolescence,
-    string Text);
+    string Text)
+{
+    /// <summary>Hops as a number for sorting: 2 must come before 10, and a route
+    /// with no measured count goes last.</summary>
+    public int SortHops { get; init; } = int.MaxValue;
+
+    /// <summary>Minutes left before the route goes, for sorting. A route due now
+    /// sorts first.</summary>
+    public double SortExpiryMinutes { get; init; }
+}
 
 /// <summary>One route-change line from the log.</summary>
 public sealed record TopologyChangeRow(string Time, string Message, string Text);
@@ -237,7 +246,11 @@ public static class TopologyView
             route.Inp3TimeMs is { } ms ? $"{ms} ms" : "not measured",
             expiry.Text,
             expiry.InCountdown,
-            text);
+            text)
+        {
+            SortHops = route.Hops ?? int.MaxValue,
+            SortExpiryMinutes = expiry.Remaining.TotalMinutes,
+        };
     }
 
     private readonly record struct ExpiryState(string Text, TimeSpan Remaining, bool InCountdown);

@@ -118,10 +118,11 @@
                                 </DataTemplate>
                             </dg:DataGridTemplateColumn.CellTemplate>
                         </dg:DataGridTemplateColumn>
-                        <dg:DataGridTextColumn Header="Hops" Binding="{Binding HopsText}" Width="85" />
+                        <dg:DataGridTextColumn Header="Hops" Binding="{Binding HopsText}"
+                                              SortMemberPath="SortHops" Width="85" />
                         <dg:DataGridTextColumn Header="Source" Binding="{Binding SourceText}" Width="85" />
                         <dg:DataGridTextColumn Header="RTT" Binding="{Binding TimeText}" Width="90" />
-                        <dg:DataGridTemplateColumn Header="Expires" Width="*" SortMemberPath="ExpiryText">
+                        <dg:DataGridTemplateColumn Header="Expires" Width="*" SortMemberPath="SortExpiryMinutes">
                             <dg:DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate x:DataType="node:TopologyRouteRow">
                                     <TextBlock Text="{Binding ExpiryText}"

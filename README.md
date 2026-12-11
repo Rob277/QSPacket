@@ -253,7 +253,7 @@ src/QSPacket.Core/         No Avalonia dependency — can be hosted by Kestrel l
   Sessions/                AX.25 session manager, access gating
   Services/                NET/ROM, LLM, node command server
   Licensing/               FCC database, access policy
-tests/QSPacket.Core.Tests/  1500 tests
+tests/QSPacket.Core.Tests/  1502 tests
 tests/QSPacket.App.Tests/   556 tests
 docs/commands.md           command reference, generated from the command server
 src/QSPacket.App/          Avalonia UI

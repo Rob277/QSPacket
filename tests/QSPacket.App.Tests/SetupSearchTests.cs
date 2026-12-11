@@ -210,6 +210,13 @@ public class SetupSearchTests
             RepoRoot(), "src", "QSPacket.App", "Views", "SetupMenuWindow.axaml");
         string xaml = File.ReadAllText(path);
 
+        // Only a row that opens an action has no field to name. Anything else
+        // without a control would pass the loop below in silence, so the empty
+        // set is counted here and every member must be such a row.
+        var withoutControl = SetupMenuViewModel.Catalogue.Where(hit => hit.Control.Length == 0).ToList();
+        Assert.All(withoutControl, hit => Assert.Equal("action", hit.Directive));
+        Assert.Equal(2, withoutControl.Count);
+
         foreach (SettingHit hit in SetupMenuViewModel.Catalogue.Where(hit => hit.Control.Length > 0))
         {
             Assert.True(

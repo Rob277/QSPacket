@@ -12,7 +12,7 @@ Checked against the code and the git log on 11 December 2026.
 | G1b | Convert every window to the styles | **done** | 11 commits: Log `30750d3`, Topology `2f25115`, user directory `7995baa`, Mailbox `b42e8b4`, Forwarding `48f3e60`, Applications `e599d43`, Map `9e98686`, About `e0161f8`, Setup `5f506f8`, Setup wizard `9defd57`, main window `378364c` | Layout of each window was not looked at on a screen after conversion |
 | G2a | Row actions only when a row is selected | **done** | `001762c`; four row actions and Export rows bound to `HasSelection`, test `Row_actions_wait_for_a_row` | — |
 | G2b | Each fact in one place | **done** | `001762c`; port count only in the status chip, sessions count only in the chip, `PortsSummary` deleted | — |
-| G1c | A 12 px floor and readable grey | **done** | `59c4cea`; style setters raised to 12, 75 local sizes removed, contrast recorded in the commit (muted `#8A9199` = 5.30:1 on `#1B1D21`, 4.76:1 on `#23262B`, 5.69:1 on inset) | Contrast measured by calculation, not with a meter on a screen |
+| G1c | A 12 px floor and readable grey | **done, one tidy-up left** | `59c4cea`; style setters raised to 12, 75 local sizes removed, contrast recorded in the commit (muted `#8A9199` = 5.30:1 on `#1B1D21`, 4.76:1 on `#23262B`, 5.69:1 on inset). 12 literal sizes above 12 remain, so the four styles are not the only sizes yet, but no size is below the floor | Contrast measured by calculation, not with a meter on a screen |
 | G2c | Tile opens the table in the middle | **stopped by its own rule** | Note under G2c; no measurement of the first question was available, so the right column stays | Never measured |
 | G2d | Table header overflow | **closed in plan 1 B4** | `89cc7a8`; measured at the minimum width and did not reproduce | Not reproduced |
 | G3a | Console labels | **done** | `f6910bb`; "Clear console" with a tooltip, two toolbar groups, disabled tab style | — |
@@ -20,7 +20,7 @@ Checked against the code and the git log on 11 December 2026.
 | G4a | Mailbox find and scan | **done** | `7f50b8e`; one search box with Any/From/Subject/Text, P/B badge, bold unread, date and size columns | Not looked at on a screen |
 | G4b | Mailbox layout and actions | **done** | `7950692`; draggable remembered list width, Kill moved to the reader bar | Not looked at on a screen |
 | G5 | Forwarding | **done** | `a05bf54`; per-card Forward now / Retry / Hold-Release, next attempt, state badges, test `ACardActsOnItsOwnPeerNotOnTheChosenOne` | Not looked at on a screen |
-| G6 | Topology | **done** | `12c1a4a`; sortable routes and neighbours, quality bar, fading expiry style | Not looked at on a screen |
+| G6 | Topology | **done, sort corrected 11 December** | `12c1a4a`; sortable routes and neighbours, quality bar, fading expiry style. Hops and Expires were sorted as text (10 before 2); both now sort on `SortHops` and `SortExpiryMinutes`, with two Core tests | Not looked at on a screen |
 | G7a | Statistics chart | **done** | `ae0781d`; scaled chart with axis and week marks, metric and range switches | Chart checked by its computed numbers, not by eye |
 | G7b | Statistics table and CSV | **done** | `ae0781d`; sortable numeric columns, **Export CSV** | — |
 | G8 | User directory | **done** | `87c0361`; All/Listed/Blocked filter, Blocked badge, number pickers with "0 = no limit", `SentToday`. Last port and per-caller held count are not in the store and were left out (note under G8) | — |
@@ -292,6 +292,9 @@ that is a later chunk, not an invention here.
 3. Show the reason next to the field that blocks Next, not only in the footer. Reuse
    `SetupValidationTests` helpers, and add a test that the message names the field.
 4. Keep the preset check: the wizard does not replace an existing port list.
+   **Note:** this means the **Add port** preset, which appends one port and never
+   clears the list. The **Start with** box is different by design: choosing a whole set
+   replaces the list and says so on screen before Apply, as the README states.
 
 **Done when:** a first-time sysop can finish the wizard without asking what a field
 means.
@@ -348,7 +351,9 @@ reading the whole file.
    tests, not by eye. The rule at the top of this plan asks for a check at the minimum
    size and at 125%. Open the Applications window, the Setup wizard, the mailbox, the
    forwarding queue, the topology, the statistics and the user directory at 1152x700
-   and at 125%, and look for clipped labels and a stepper that wraps.
+   and at 125%, and look for clipped labels and a stepper that wraps. A headless
+   render was tried on 11 December to take this check without a screen: the test built
+   the windows and wrote no image on this machine, so the check stays with a person.
 2. **The screenshot still shows an idle node (medium, release-facing).** G11 asks for a
    capture with traffic, routes and mail. This machine has none. Take it on a node that
    has run for a day, then update the caption and its date.
@@ -367,7 +372,11 @@ reading the whole file.
 6. **Found and fixed in the 11 December check:** the README still said the mailbox has
    three search boxes, which G4a replaced with one box and a field choice. Corrected.
    The same check added the "At a glance" list to `README.md`.
-7. **The statistics chart was checked by numbers, not by eye (low).** The axis, the
+7. **Twelve literal sizes remain above the 12 px floor (low).** G1c's done-when says the
+   four styles are the only sizes; they are not yet, because 12 hard-coded sizes of 12
+   to 24 remain in the views. No size is below 12, so nothing is unreadable. Each one is
+   either a heading or a tab label; move it to a style when that view is next touched.
+8. **The statistics chart was checked by numbers, not by eye (low).** The axis, the
    week marks and the bar heights come from tested calculations. Nobody has looked at
    the drawn chart, so a scaling fault in the view would not show in the tests.
 

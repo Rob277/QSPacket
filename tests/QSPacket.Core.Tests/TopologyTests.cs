@@ -97,6 +97,42 @@ public sealed class TopologyViewTests
         Assert.Equal("hops not known", broadcast.HopsText);
     }
 
+    [Fact]
+    public void SortingByHopsIsNumericAndAPlainRouteGoesLast()
+    {
+        var report = TopologyView.Build(
+            Source(routes: [
+                Route("M0TEN", inp3Ms: 500, hops: 10),
+                Route("M0TWO", inp3Ms: 400, hops: 2),
+                Route("M0PLAIN", quality: 180),
+            ]),
+            TopologyFilter.All,
+            Now);
+
+        // The grid sorts on SortHops, so 2 must come before 10, and a route with
+        // no measured count must not borrow a number.
+        var byHops = report.Routes.OrderBy(r => r.SortHops).Select(r => r.Destination);
+        Assert.Equal(["M0TWO", "M0TEN", "M0PLAIN"], byHops);
+    }
+
+    [Fact]
+    public void SortingByExpiryPutsTheRouteDueSoonestFirst()
+    {
+        var report = TopologyView.Build(
+            Source(routes: [
+                Route("M0LAST", obsolescence: 6),
+                Route("M0SOON", obsolescence: 1),
+            ]),
+            TopologyFilter.All,
+            Now);
+
+        var byExpiry = report.Routes.OrderBy(r => r.SortExpiryMinutes).Select(r => r.Destination);
+
+        Assert.Equal(["M0SOON", "M0LAST"], byExpiry);
+        Assert.True(report.Routes.Single(r => r.Destination == "M0SOON").SortExpiryMinutes
+                    < report.Routes.Single(r => r.Destination == "M0LAST").SortExpiryMinutes);
+    }
+
     [Theory]
     [InlineData(6, "6 interval(s) left (about 1h 00m)")]
     [InlineData(3, "3 interval(s) left (about 30 min)")]

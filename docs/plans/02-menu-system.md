@@ -10,7 +10,7 @@ Checked against the code and the git log on 11 December 2026.
 |---|---|---|---|---|
 | M1 | Keep the menus honest with a test | **done** | `c99375a`; `MenuLayoutTests` holds the letter, Setup path and ellipsis rules; the Node C and File R clashes are fixed | — |
 | M2 | Setup's sections as a list, not a tab strip | **done** | `99fc625`; section list beside the content, `ShowSection` drives it, `SetupSearchTests` reads the list | Checked by a rendered capture at 680x520, not by a person at 125% scaling |
-| M3a | Name every catalogued control | **done** | `73ff48c`; `Set_<DIRECTIVE>` names, a test fails if one goes missing | — |
+| M3a | Name every catalogued control | **done** | `73ff48c`; `Set_<DIRECTIVE>` names, a test fails if one goes missing. Strengthened on 11 December: the test now counts the rows with no control name and allows only the two `action` rows, so a new row cannot pass in silence | — |
 | M3b | Reveal a search result | **done** | `73ff48c`; section, Advanced, scroll, focus and a three-second flash | Scroll and focus not testable without a screen; the Advanced rule has a headless test |
 | M4a | Prove every setting has a menu path | **done** | `970dc64`; test walks the parser's handler tables, allow-list with a reason per line | — |
 | M4b | Modems from a blank configuration, UI only | **done as a table** | `970dc64`; the checklist below is filled in, ownership lines added under each port kind | No row was run on hardware: no TNC, radio audio, VARA modem or `ardopcf` on this machine. Every row is marked **not run** |
@@ -29,9 +29,9 @@ Help); Setup section deep links (`OpenSetupSectionCommand` → `"setup:<section>
 menu letters fixed; `STATSRETENTION` and the five NET/ROM tuning values moved into
 Setup and into search.
 
-**One clash is still live:** in the Node menu, `_Connect to a station…`
-(`MainWindow.axaml:87`) and `Clear _Console` (`:100`) both take **C**. The underscore
-in `Console` is what does it. M1 fixes this and then guards it with a test.
+**The last clash, now fixed:** in the Node menu, `_Connect to a station…` and
+`Clear _Console` both took **C**. M1 changed Clear to `Clear Conso_le` (L) and added
+the test that stops a repeat.
 
 **Where this sits:** an independent track from `PLAN.md`. Chunk 47 there is the
 release; this plan does not renumber it, and only M4 changes `README.md`'s claim about
