@@ -83,8 +83,25 @@ public sealed record ActivityEntry(DateTime At, int Severity, string Text)
     public const int Error = 2;
 }
 
-/// <summary>A finished row: the time has already been turned into text.</summary>
-public sealed record ActivityRow(string Time, string Severity, string Text, int Level);
+/// <summary>
+/// A finished row: the time has already been turned into text.
+/// <para>
+/// A row may carry one action, named and keyed the way the palette and the
+/// Setup menu name a screen. A fault a sysop can fix from here says how; a row
+/// with nothing to do leaves both empty and draws no button.
+/// </para>
+/// </summary>
+public sealed record ActivityRow(
+    string Time,
+    string Severity,
+    string Text,
+    int Level,
+    string ActionLabel = "",
+    string ActionKey = "")
+{
+    /// <summary>True when the row can say how to get at the cause.</summary>
+    public bool HasAction => ActionLabel.Length > 0;
+}
 
 /// <summary>Builds the recent activity list from the node's log.</summary>
 public static class RecentActivity

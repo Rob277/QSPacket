@@ -13,7 +13,8 @@ public sealed record DashboardReadings(
     int MailPending,
     string RmsState,
     string HfState,
-    IReadOnlyList<string> FaultNotes);
+    IReadOnlyList<string> FaultNotes,
+    IReadOnlyList<ServiceLine>? Services = null);
 
 /// <summary>
 /// Takes the readings the Dashboard and the port details panel need, once a second.
@@ -99,6 +100,11 @@ public sealed class DashboardFeed
                 isError ? ActivityEntry.Error : ActivityEntry.Warning));
         }
 
+        // A gateway service that failed says so in the same list. Its state
+        // sentence is already the reason, so the row needs no second wording,
+        // and it carries the one action that opens the settings that fix it.
+        MergeServiceFaults(faults, readings.Services);
+
         var snapshot = new DashboardSnapshot(
             PortsUp: state.PortsUp,
             PortsTotal: state.PortsTotal,
@@ -138,6 +144,49 @@ public sealed class DashboardFeed
             .ToList();
 
         dashboard.Refresh(snapshot, activity, faults, down);
+    }
+
+    /// <summary>
+    /// The Attention rows for the gateway services that failed.
+    /// <para>
+    /// A failure is often logged as an error note as well. The note and the
+    /// service row are the same fact, so the log's row keeps its place and
+    /// takes the action, rather than the list showing the sentence twice.
+    /// </para>
+    /// </summary>
+    public static List<ActivityRow> ServiceFaults(IReadOnlyList<ServiceLine>? services)
+    {
+        var rows = new List<ActivityRow>();
+
+        foreach (var service in services ?? [])
+        {
+            if (!service.IsFault) continue;
+
+            rows.Add(new ActivityRow(
+                "",
+                "error",
+                service.Sentence.Length > 0 ? service.Sentence : $"{service.Name} has failed.",
+                ActivityEntry.Error,
+                service.ActionLabel,
+                service.ActionKey));
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    /// Adds the service rows to the list, merging a row that repeats a note the
+    /// node already logged. That way one fault is one line, with the action.
+    /// </summary>
+    public static void MergeServiceFaults(List<ActivityRow> faults, IReadOnlyList<ServiceLine>? services)
+    {
+        foreach (var row in ServiceFaults(services))
+        {
+            int at = faults.FindIndex(existing => existing.Text == row.Text);
+
+            if (at >= 0) faults[at] = faults[at] with { ActionLabel = row.ActionLabel, ActionKey = row.ActionKey };
+            else faults.Add(row);
+        }
     }
 
     private static TimeSpan ParseClock(string text) =>

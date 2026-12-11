@@ -809,6 +809,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             ? "not running"
             : gateway.HasGivenUp ? "offline"
             : gateway.IsRunning ? "running" : "stopped";
+
+        RefreshServices();
     }
 
     /// <summary>The live chat room, owned by the node host.</summary>
@@ -862,6 +864,57 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
     /// <summary>What the Winlink gateway is doing, for the RMS application lamp.</summary>
     [ObservableProperty] private string _rmsStatus = "not running";
+
+    // ------------------------------------------------------------- services
+
+    /// <summary>
+    /// The gateway services in the configuration, with the state each already
+    /// reports. The Dashboard draws one line from this; nothing here asks a
+    /// service anything it does not say by itself.
+    /// </summary>
+    public ObservableCollection<ServiceLine> GatewayServices { get; } = [];
+
+    [ObservableProperty] private bool _hasServices;
+
+    private DateTimeOffset _servicesAt = DateTimeOffset.MinValue;
+
+    /// <summary>
+    /// Rebuilds the Services line, at most once a second.
+    /// <para>
+    /// The Dashboard tick runs every second, so a state change lands within a
+    /// second and the row never redraws more often than a sysop can read it.
+    /// </para>
+    /// </summary>
+    public void RefreshServices()
+    {
+        DateTimeOffset now = DateTimeOffset.Now;
+        if (now - _servicesAt < TimeSpan.FromSeconds(1)) return;
+
+        _servicesAt = now;
+
+        // Present in the configuration: the RMS alias exists or the gateway is
+        // switched on; ARDOP has a callsign or its switch is on. A node with
+        // neither has no HF services to report.
+        bool rms = Config.WinlinkRmsEnabled || Config.Applications.Any(a =>
+            a.Alias.Equals("RMS", StringComparison.OrdinalIgnoreCase));
+
+        bool hf = Config.ArdopEnabled || Config.ArdopCallsign.Trim().Length > 0;
+
+        IReadOnlyList<ServiceLine> lines = ServiceLines.Build(
+            new ServiceReadings(rms, RmsStatus, hf, HfState));
+
+        // Replace in place, so the ItemsControl keeps its scroll and the row
+        // does not flicker on every tick.
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (i < GatewayServices.Count) GatewayServices[i] = lines[i];
+            else GatewayServices.Add(lines[i]);
+        }
+
+        while (GatewayServices.Count > lines.Count) GatewayServices.RemoveAt(GatewayServices.Count - 1);
+
+        HasServices = GatewayServices.Count > 0;
+    }
 
     /// <summary>
     /// One status word for an application alias. Something behind the alias
@@ -1701,6 +1754,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         State.TickSessions(DateTimeOffset.Now);
         SampleAssistant();
 
+        RefreshServices();
+
         Feed.Refresh(Dashboard, State, new DashboardReadings(
             Sessions: Sessions?.ActiveSessionCount ?? 0,
             MailHeld: Mailbox?.MessageCount ?? 0,
@@ -1710,7 +1765,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             FaultNotes: Notes
                 .Where(n => n.Severity == NoteSeverity.Error)
                 .Select(n => n.Text)
-                .ToList()));
+                .ToList(),
+            Services: [.. GatewayServices]));
 
         // The notices read the same state one second later, so a port going down
         // or mail arriving is on screen before the sysop reads the console.

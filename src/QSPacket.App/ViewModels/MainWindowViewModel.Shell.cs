@@ -331,6 +331,14 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    /// <summary>
+    /// Opens a screen or a Setup section by the key the palette already uses.
+    /// The Dashboard's Attention rows call this, so a fault's action and a
+    /// palette hit travel the same road.
+    /// </summary>
+    [RelayCommand]
+    private void OpenKey(string key) => ShowScreen(key);
+
     private void ShowScreen(string key)
     {
         if (key.StartsWith("table:", StringComparison.Ordinal))

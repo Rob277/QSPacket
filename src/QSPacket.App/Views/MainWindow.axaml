@@ -579,6 +579,15 @@
                                                     <TextBlock Classes="body" Text="{Binding Text}"
                                                                TextWrapping="Wrap"
                                                                Foreground="{DynamicResource TextBrush}" />
+                                                    <!--  One way to the settings that
+                                                          cause the fault, when there
+                                                          is one.  -->
+                                                    <Button Classes="quiet"
+                                                            Content="{Binding ActionLabel}"
+                                                            IsVisible="{Binding HasAction}"
+                                                            Command="{Binding $parent[ItemsControl].DataContext.OpenKeyCommand}"
+                                                            CommandParameter="{Binding ActionKey}"
+                                                            HorizontalAlignment="Left" />
                                                 </StackPanel>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
@@ -758,6 +767,54 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+
+                            <!--  Gateway services: one line, from the state each
+                                  service already reports. Only services in the
+                                  configuration appear, so an unused feature is
+                                  not announced as Off.  -->
+                            <Border Classes="workspaceCard" Padding="14"
+                                    IsVisible="{Binding HasServices}">
+                                <StackPanel Spacing="8">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Classes="sectionHeading" Text="SERVICES"
+                                                   Margin="0,4,0,0" VerticalAlignment="Center" />
+                                        <Button Grid.Column="1" Classes="quiet" Content="Manage"
+                                                Command="{Binding OpenSetupSectionCommand}"
+                                                CommandParameter="Network"
+                                                ToolTip.Tip="Open Setup on Network and services: Winlink, ARDOP and the other bridges" />
+                                    </Grid>
+
+                                    <ItemsControl ItemsSource="{Binding GatewayServices}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel Orientation="Horizontal" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" Spacing="6"
+                                                            Margin="0,0,18,4">
+                                                    <!--  A fault is a square, every other
+                                                          state a round dot: the shape says
+                                                          it where the palette cannot.  -->
+                                                    <Border Width="8" Height="8"
+                                                            CornerRadius="{Binding Lamp, Converter={StaticResource MarkerShape}}"
+                                                            Background="{Binding Lamp, Converter={StaticResource StateFill}}"
+                                                            BorderBrush="{Binding Lamp, Converter={StaticResource StateBrush}}"
+                                                            BorderThickness="1.5"
+                                                            VerticalAlignment="Center" />
+                                                    <TextBlock Classes="body" Text="{Binding Name}"
+                                                               Foreground="{DynamicResource TextBrush}"
+                                                               VerticalAlignment="Center" />
+                                                    <TextBlock Classes="body" Text="{Binding StateWord}"
+                                                               Foreground="{DynamicResource MutedBrush}"
+                                                               VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
 
                         <!--  Recent activity: real events only, newest first.  -->
