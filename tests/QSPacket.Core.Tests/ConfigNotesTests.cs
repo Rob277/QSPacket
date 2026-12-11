@@ -44,6 +44,48 @@ public class ConfigNotesTests : IDisposable
         Assert.Empty(ConfigNotes.Build(Healthy(), safeMode: false, modelMissing: false));
     }
 
+    // ------------------------------------------------------- port timing
+
+    [Fact]
+    public void A_port_that_sets_timing_values_explains_them_in_one_note()
+    {
+        var config = Healthy();
+        config.Ports[0].TxDelay = 200;
+        config.Ports[0].SlotTime = 100;
+
+        var note = Assert.Single(ConfigNotes.Build(config, safeMode: false, modelMissing: false));
+
+        Assert.Equal("port-timing-1", note.Id);
+        Assert.Equal(NoteSeverity.Info, note.Severity);
+        Assert.Contains("Port 1 (VHF) sets TXDELAY=200 ms, SLOTTIME=100 ms", note.Text);
+        Assert.Contains("TX delay is how long the radio takes", note.Text);
+        Assert.Contains("Slot time is the step", note.Text);
+    }
+
+    [Fact]
+    public void A_timing_note_never_outranks_a_fault()
+    {
+        var config = Healthy();
+        config.Ports[0].Persist = 63;
+        config.NodeCall = "";
+
+        var notes = ConfigNotes.Build(config, safeMode: false, modelMissing: false);
+
+        Assert.Equal("no-callsign", notes[0].Id);
+        Assert.Contains(notes, note => note.Id == "port-timing-1");
+    }
+
+    [Fact]
+    public void Every_timing_directive_has_a_sentence_and_a_usual_value()
+    {
+        Assert.Equal(4, PortTimings.All.Count);
+        Assert.All(PortTimings.All, timing => Assert.True(timing.Meaning.Length > 40));
+
+        Assert.Equal("", PortTimings.Explain("NOT_A_DIRECTIVE"));
+        Assert.Contains("usual starting value", PortTimings.Explain("PERSIST"));
+        Assert.Contains("63", PortTimings.Explain("PERSIST"));
+    }
+
     [Fact]
     public void Errors_come_before_warnings()
     {

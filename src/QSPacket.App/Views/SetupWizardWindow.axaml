@@ -406,7 +406,8 @@
                                 </StackPanel>
 
                                 <StackPanel Spacing="3">
-                                    <TextBlock Text="TX delay (ms)" Classes="body" />
+                                    <TextBlock Text="TX delay (ms)" Classes="body"
+                                               ToolTip.Tip="{Binding TxDelayHint}" />
                                     <NumericUpDown Value="{Binding TxDelay}" Minimum="0" Maximum="2000" Increment="10" />
                                     <TextBlock Text="Transmitter key-up delay. Too short and the far end misses the start of the frame."
                                                Foreground="{DynamicResource MutedBrush}" Classes="caption"
@@ -415,11 +416,13 @@
 
                                 <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
                                     <StackPanel Grid.Column="0" Spacing="3">
-                                        <TextBlock Text="Slot time (ms)" Classes="body" />
+                                        <TextBlock Text="Slot time (ms)" Classes="body"
+                                                   ToolTip.Tip="{Binding SlotTimeHint}" />
                                         <NumericUpDown Value="{Binding SlotTime}" Minimum="0" Maximum="2000" Increment="10" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Spacing="3">
-                                        <TextBlock Text="Persistence" Classes="body" />
+                                        <TextBlock Text="Persistence" Classes="body"
+                                                   ToolTip.Tip="{Binding PersistHint}" />
                                         <NumericUpDown Value="{Binding Persist}" Minimum="0" Maximum="255" />
                                     </StackPanel>
                                 </Grid>

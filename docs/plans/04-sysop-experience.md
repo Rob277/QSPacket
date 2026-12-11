@@ -1,6 +1,6 @@
 # Plan 4 — The new sysop experience
 
-**Status:** started — N1 to N4 done, N5 to N12 remain (N9 dropped). **Owner:** Rob. **Last updated:** 11 December 2026.
+**Status:** started — N1 to N5 done, N6 to N12 remain (N9 dropped). **Owner:** Rob. **Last updated:** 11 December 2026.
 
 **Where this came from:** an outside review of the program as a first-time sysop sees it.
 Its main point is right: QSPacket already does most of what a node needs, but it says
@@ -14,7 +14,7 @@ tell what is wrong when it is not working, without reading hex or a manual.
 
 ## Chunk checklist
 
-N1 to N4 are done. The "size" column is the order of work, smallest first. The "have" column
+N1 to N5 are done. The "size" column is the order of work, smallest first. The "have" column
 says what the program already does today, so no chunk builds a second copy of
 something that exists.
 
@@ -24,7 +24,7 @@ something that exists.
 | N2 | **Licence class beside the callsign** | small | The station panel and every table tooltip show it; the sessions strip and console line did not | **done** — see the note under N2 |
 | N3 | **Setup settings in the Ctrl+K palette** | small | Setup has its own search by label and directive; the palette covered screens and commands only | **done** — see the note under N3 |
 | N4 | **A "Paper" light theme** | small–medium | Six themes shipped, including the high-contrast Shack; none was light-on-white | **done** — see the note under N4 |
-| N5 | **Plain-English notes on port timing** | medium | Config notes explain some directives; TXDelay, TXTail, Persist and Slot have none | not started |
+| N5 | **Plain-English notes on port timing** | medium | Config notes explain some directives; TXDelay, TXTail, Persist and Slot had none | **done** — see the note under N5 |
 | N6 | **"What did you buy?" hardware picker** | medium | Four start presets by radio set, and a per-port kind list; no picker by hardware | not started |
 | N7 | **Traffic sparkline on each port card** | medium | The dashboard has minute rates, tiles and a fault list; no per-port history | not started |
 | N8 | **Port fault chain** | medium–large | A down port shows one sentence of reason | not started |
@@ -202,6 +202,20 @@ checks and a pre-save summary.
 
 **Done when:** each of the four fields explains itself on hover, and the wording is
 tested as a plain string.
+
+**Done, 11 December 2026.** The four sentences live once, in `PortTimings`: what each
+value does and the usual starting value (300 ms, 10 ms, 100 ms, 63). Setup's four field
+labels take their tooltips from `PortEditRow.TxDelayHint` and its three neighbours, so
+the window and the wizard show the same words. `ConfigNotes` adds one Info note per port
+that sets any of the four, naming the values and explaining each: `Port 1 (VHF) sets
+TXDELAY=200 ms, SLOTTIME=100 ms.` A port with no timing lines gets no note, and Info
+keeps the note behind every warning and error in the banner. Writing it found a real bug:
+the Persistence tooltip said "How long a heard route stays valid before it ages out",
+which is a NET/ROM idea, not PERSIST. It now explains backoff. The wizard gained the
+same three tooltips it was missing. No fix-it button. Four tests: one note per port,
+a note never outranking a fault, every directive having a sentence and a usual value.
+Not verified: no tooltip was seen on a screen, and the banner text was checked as a
+string only.
 
 ---
 

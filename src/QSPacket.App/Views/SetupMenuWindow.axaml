@@ -516,17 +516,17 @@
                                 </StackPanel>
 
                                 <StackPanel Spacing="3">
-                                    <TextBlock Classes="body" Text="TX delay (ms)" ToolTip.Tip="Time after PTT before sending, in ms. Too short clips the start of frames." />
+                                    <TextBlock Classes="body" Text="TX delay (ms)" ToolTip.Tip="{Binding TxDelayHint}" />
                                     <NumericUpDown x:Name="Set_TXDELAY" Value="{Binding TxDelay}" Minimum="0" Maximum="2000" Increment="10" />
                                 </StackPanel>
 
                                 <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
                                     <StackPanel Grid.Column="0" Spacing="3">
-                                        <TextBlock Classes="body" Text="Slot time (ms)" ToolTip.Tip="Random backoff slot, in ms. Larger means less collision, slower channel." />
+                                        <TextBlock Classes="body" Text="Slot time (ms)" ToolTip.Tip="{Binding SlotTimeHint}" />
                                         <NumericUpDown x:Name="Set_SLOTTIME" Value="{Binding SlotTime}" Minimum="0" Maximum="2000" Increment="10" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Spacing="3">
-                                        <TextBlock Classes="body" Text="Persistence" ToolTip.Tip="How long a heard route stays valid before it ages out." />
+                                        <TextBlock Classes="body" Text="Persistence" ToolTip.Tip="{Binding PersistHint}" />
                                         <NumericUpDown x:Name="Set_PERSIST" Value="{Binding Persist}" Minimum="0" Maximum="255" />
                                     </StackPanel>
                                 </Grid>
@@ -550,7 +550,7 @@
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Spacing="3">
                                             <TextBlock Classes="body" Text="TX tail (ms, 0 = default)"
-                                                       ToolTip.Tip="TXTAIL: how long the transmitter stays keyed after the last frame, so the far end hears the end of it." />
+                                                       ToolTip.Tip="{Binding TxTailHint}" />
                                             <NumericUpDown Value="{Binding TxTail}" Minimum="0" Maximum="1000" Increment="10" />
                                         </StackPanel>
                                     </Grid>

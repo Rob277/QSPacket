@@ -759,6 +759,15 @@ public sealed partial class PortEditRow : ObservableObject
     public bool UsesGpioPtt => PttMethod == "GPIO";
     public bool UsesSerialPtt => PttMethod is "RTS" or "DTR";
 
+    /// <summary>
+    /// The plain-English tooltips for the timing fields. The words live in
+    /// Core, so Setup, the wizard and the notes banner say the same thing.
+    /// </summary>
+    public string TxDelayHint => PortTimings.Explain("TXDELAY");
+    public string TxTailHint => PortTimings.Explain("TXTAIL");
+    public string SlotTimeHint => PortTimings.Explain("SLOTTIME");
+    public string PersistHint => PortTimings.Explain("PERSIST");
+
     public static IReadOnlyList<PortKind> Kinds { get; } = Enum.GetValues<PortKind>();
     public static IReadOnlyList<PortBand> Bands { get; } = Enum.GetValues<PortBand>();
 

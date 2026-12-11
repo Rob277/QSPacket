@@ -193,6 +193,10 @@ public static class ConfigNotes
             }
         }
 
+        // The timing values a port sets, explained in the words a new sysop
+        // needs. Info, so they never outrank a real fault in the banner.
+        notes.AddRange(PortTimings.Notes(config));
+
         // OrderByDescending is stable, so notes of one severity keep the order
         // they were built in, which reads like a priority list.
         return notes.OrderByDescending(note => note.Severity).ToList();
