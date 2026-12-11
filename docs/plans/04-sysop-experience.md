@@ -25,7 +25,7 @@ something that exists.
 | N3 | **Setup settings in the Ctrl+K palette** | small | Setup has its own search by label and directive; the palette covered screens and commands only | **done** — see the note under N3 |
 | N4 | **A "Paper" light theme** | small–medium | Six themes shipped, including the high-contrast Shack; none was light-on-white | **done** — see the note under N4 |
 | N5 | **Plain-English notes on port timing** | medium | Config notes explain some directives; TXDelay, TXTail, Persist and Slot had none | **done** — see the note under N5 |
-| N6 | **"What did you buy?" hardware picker** | medium | Four start presets by radio set, and a per-port kind list; no picker by hardware | not started |
+| N6 | **"What did you buy?" hardware picker** | medium | Four start presets by radio set, and a per-port kind list; no picker by hardware | **wording agreed** — waiting on the page-order yes |
 | N7 | **Traffic sparkline on each port card** | medium | The dashboard has minute rates, tiles and a fault list; no per-port history | not started |
 | N8 | **Port fault chain** | medium–large | A down port shows one sentence of reason | not started |
 | N9 | **Forwarding board** | — | The Forwarding window has per-peer cards, why each item waits, retry and transcript | **dropped** — the list stays |
@@ -232,22 +232,66 @@ can be decided. "What did you buy?" assumes the sysop bought a box, which is wro
 someone running a modem program on the same computer. Write the wording first, with the
 four choices named in the sysop's words; choose the page order after that.
 
-**Steps**
-1. Add one page before the port page: "What is connected to your radio?" Four choices:
-   a USB soundcard interface, a hardware TNC, a software modem on this computer or
-   another one, and nothing yet.
-2. Each choice sets the port kind and the values that follow from it: 1200 baud and
-   Dire Wolf for a soundcard, serial and a COM port prompt for a TNC, TCP and the
-   usual 8001 or 8300 for a modem program. Show the values it set, in one line, so the
-   sysop can see what was chosen for them.
-3. The choice sets the port only. It does not set a callsign, a locator or the
-   internet switch. A preset that invented an identity is the one thing this must not
-   do.
-4. Test: each choice produces the expected kind and defaults; the blank choice leaves
-   the existing preset path alone.
+### The wording, agreed 11 December 2026
 
-**Done when:** a sysop can go from "I bought a DigiRig" to a configured soundcard port
-without knowing the word KISS.
+Heading, in one line: **How does this computer reach the radio?**
+
+Under it, one sentence: **Pick the closest one. It sets the port for you, and you can
+change every value later.**
+
+The five choices, in the order a new sysop is most likely to meet them. Each label is
+what the button says; the line under it is what the wizard shows once it is chosen.
+
+| Label the sysop reads | What it sets | Line shown after the choice |
+|---|---|---|
+| **A soundcard interface** | Soundcard port, Dire Wolf started by QSPacket, 1200 baud, band VHF/UHF | "A box such as a DigiRig or a SignaLink, plugged into the radio and this computer's USB. QSPacket runs Dire Wolf to do the modem work. Set the PTT method on the next page." |
+| **A TNC with a serial cable** | Serial port, 9600 baud, band VHF/UHF | "A box such as a Kantronics, TNC-X or MFJ with the modem inside. QSPacket talks to it over a COM port. Choose the COM port and the speed the TNC uses on the next page." |
+| **A modem program on this computer or another one** | TCP port, address 127.0.0.1, port 8001, band VHF/UHF | "Programs such as Dire Wolf or QtSoundModem. QSPacket connects to the KISS port the program listens on. 8001 is the usual one." |
+| **A Mercury or Data2G modem** | VARA port, address 127.0.0.1, control 8300, data 8301, role STANDBY, band HF | "The modem program holds the radio. QSPacket connects to its control and data ports. Start the modem before the node." |
+| **No radio yet** | Internal loopback port | "A loopback port carries frames between two ends on this computer, so you can test the node with no radio. You can add a radio port later." |
+
+Two rules for the wording:
+
+- No choice says "buy", "purchase" or "own". Many sysops run a club node, a borrowed
+  radio or a test setup, and none of those is a purchase.
+- A brand appears only as an example after the plain name, so a sysop who does not know
+  the brand is not stopped. "Soundcard interface" comes first; "DigiRig, SignaLink"
+  follows.
+
+The "No radio yet" choice is not a refusal: it makes a loopback port, which the wizard
+already offers, so the new page never leaves a sysop stuck.
+
+### Page order — recommendation
+
+**Put the question on its own page, before the Ports page.** Reasons:
+
+1. The answer sets four things at once: the kind, the address or device, the speed and
+   the band. Meeting it above the kind list would give the sysop two controls that set
+   the same value, and the second one could undo the first without saying so.
+2. The Ports page currently starts with the port set and the Add port row. A new sysop
+   has to read both before reaching anything they can answer. One question with five
+   buttons is shorter than that.
+3. A page of its own can say "you can change every value later" once, at the top, and
+   not repeat it beside each field.
+
+The cost, stated plainly: the wizard's six pages become seven, so `PageTitles`, the
+stepper and the README's list of steps change in the same commit. The stepper test
+compares the titles to the steps rather than counting to six, so it follows the change
+with no rewrite. That is a real cost and it is why this waits for Rob's yes.
+
+**Steps, once the page is approved**
+1. Add the page between Station and Ports, with the heading and five labels above. The
+   choice writes the port on the following Ports page; it never replaces a port list a
+   sysop already made.
+2. Show the "Line shown after the choice" under the buttons, and show the values it set
+   on the Ports page in one line, so the sysop can see what was chosen for them.
+3. The choice sets the port only. It does not set a callsign, a locator or the internet
+   switch. A preset that invented an identity is the one thing this must not do.
+4. Test: each choice produces the expected kind and defaults; the last choice makes a
+   loopback port; a second visit does not duplicate a port.
+
+**Done when:** a sysop with a DigiRig on the desk can reach a configured soundcard port
+without knowing the word KISS, and a sysop with no radio can still finish the wizard.
 
 ---
 
