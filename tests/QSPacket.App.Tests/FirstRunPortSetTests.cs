@@ -22,6 +22,116 @@ public sealed class FirstRunPortSetTests
         return new SetupWizardViewModel(main);
     }
 
+    // -------------------------------------------------------- the radio page
+
+    [Fact]
+    public void TheRadioPageComesBeforePortsAndOffersFiveAnswers()
+    {
+        Assert.Equal(
+            ["Station", "Radio", "Ports", "Network", "Callsigns", "Assistant", "Review"],
+            SetupWizardViewModel.PageTitles);
+
+        Assert.Equal(5, SetupWizardViewModel.HardwareChoices.Count);
+    }
+
+    [Fact]
+    public void A_soundcard_answer_makes_a_Dire_Wolf_port()
+    {
+        var wizard = Wizard();
+
+        wizard.ChooseHardwareCommand.Execute(SetupWizardViewModel.HardwareChoices[0]);
+
+        var row = Assert.Single(wizard.Ports);
+        Assert.Equal(PortKind.SoundCard, row.Kind);
+        Assert.Equal(1200, row.ModemSpeed);
+        Assert.Equal(PortBand.VhfUhf, row.Band);
+        Assert.Contains("Dire Wolf", wizard.HardwareLine);
+    }
+
+    [Fact]
+    public void A_TNC_answer_makes_a_serial_port()
+    {
+        var wizard = Wizard();
+
+        wizard.ChooseHardwareCommand.Execute(SetupWizardViewModel.HardwareChoices[1]);
+
+        var row = Assert.Single(wizard.Ports);
+        Assert.Equal(PortKind.Serial, row.Kind);
+        Assert.Equal(9600, row.BaudRate);
+    }
+
+    [Fact]
+    public void A_modem_program_answer_uses_the_usual_KISS_port()
+    {
+        var wizard = Wizard();
+
+        wizard.ChooseHardwareCommand.Execute(SetupWizardViewModel.HardwareChoices[2]);
+
+        var row = Assert.Single(wizard.Ports);
+        Assert.Equal(PortKind.Tcp, row.Kind);
+        Assert.Equal(8001, row.TcpPort);
+    }
+
+    [Fact]
+    public void A_Mercury_answer_uses_its_control_and_data_ports_on_HF()
+    {
+        var wizard = Wizard();
+
+        wizard.ChooseHardwareCommand.Execute(SetupWizardViewModel.HardwareChoices[3]);
+
+        var row = Assert.Single(wizard.Ports);
+        Assert.Equal(PortKind.VARA, row.Kind);
+        Assert.Equal(8300, row.TcpPort);
+        Assert.Equal(8301, row.VaraDataPort);
+        Assert.Equal(PortBand.Hf, row.Band);
+    }
+
+    [Fact]
+    public void No_radio_makes_a_loopback_port()
+    {
+        var wizard = Wizard();
+
+        wizard.ChooseHardwareCommand.Execute(SetupWizardViewModel.HardwareChoices[4]);
+
+        var row = Assert.Single(wizard.Ports);
+        Assert.Equal(PortKind.Internal, row.Kind);
+        Assert.Equal("TEST", row.Id);
+        Assert.Contains("loopback", wizard.HardwareLine);
+    }
+
+    [Fact]
+    public void A_second_answer_changes_the_port_it_made()
+    {
+        var wizard = Wizard();
+
+        wizard.ChooseHardwareCommand.Execute(SetupWizardViewModel.HardwareChoices[0]);
+        wizard.ChooseHardwareCommand.Execute(SetupWizardViewModel.HardwareChoices[4]);
+
+        var row = Assert.Single(wizard.Ports);
+        Assert.Equal(PortKind.Internal, row.Kind);
+    }
+
+    [Fact]
+    public void The_answer_never_replaces_a_port_the_sysop_made()
+    {
+        var main = new MainWindowViewModel
+        {
+            ConfigPath = Path.Combine(
+                Path.GetTempPath(), "qspacket-radio-page-" + Guid.NewGuid().ToString("N") + ".cfg"),
+        };
+
+        main.Config.NodeCall = "GB7TST-7";
+        main.Config.Ports.Add(new PortConfig { PortNum = 1, Id = "MINE", Type = "ASYNC" });
+
+        var wizard = new SetupWizardViewModel(main);
+
+        wizard.ChooseHardwareCommand.Execute(SetupWizardViewModel.HardwareChoices[0]);
+
+        Assert.Equal(2, wizard.Ports.Count);
+        Assert.Equal("MINE", wizard.Ports[0].Id);
+        Assert.Equal(PortKind.SoundCard, wizard.Ports[1].Kind);
+    }
+
     [Fact]
     public void TheHfSetFillsPortsThreeToSix()
     {

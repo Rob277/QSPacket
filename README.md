@@ -140,7 +140,7 @@ On first run the node detects no configuration and offers the Setup Wizard. Conf
 
 ### Configure a port
 
-The Setup Wizard (Setup → Setup Wizard) or Setup Menu (Setup → All settings) walks through. The wizard names its steps in words along the top, keeps description, idle timeout and connect text under **More settings (optional)**, and a callsign or alias that blocks Next says why under its own field:
+The Setup Wizard (Setup → Setup Wizard) or Setup Menu (Setup → All settings) walks through. The wizard names its steps in words along the top: Station, Radio, Ports, Network, Callsigns, Assistant, Review. The Radio page asks one question, **How does this computer reach the radio?**, with five answers — a soundcard interface, a TNC with a serial cable, a modem program, a Mercury or Data2G modem, or no radio yet. The answer makes the port and sets its kind, speed and band; a second answer changes the same port, and a port you made by hand is never replaced. It sets no callsign, locator or internet switch. The wizard keeps description, idle timeout and connect text under **More settings (optional)**, and a callsign or alias that blocks Next says why under its own field:
 
 The wizard's Ports page sets the PTT method and the PTT serial port for a soundcard port, and a **Key PTT 1 s** button proves the line before anything is saved. It asks before it keys, because that puts a carrier on the air. After the key it asks whether the radio's TX light came on: Yes confirms the line, and No lists the usual causes in order — the serial port, the line, the radio's mode, the cable. Setup → Ports has the same button and the same question.
 

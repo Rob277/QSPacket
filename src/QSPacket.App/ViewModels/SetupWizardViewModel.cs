@@ -24,6 +24,16 @@ public sealed record WizardStep(string Name, bool IsCurrent, bool IsDone)
     public FontWeight Weight => IsCurrent ? FontWeight.Bold : FontWeight.Normal;
 }
 
+/// <summary>
+/// One answer on the Radio page: what it says, and the port values it sets.
+/// </summary>
+public sealed record WizardHardware(string Label, string Hint, string Line)
+{
+    /// <summary>Writes the values this answer means. Required, so an answer
+    /// cannot be listed without doing something.</summary>
+    public required Action<PortEditRow> Apply { get; init; }
+}
+
 public sealed partial class SetupWizardViewModel : ObservableObject
 {
     private readonly MainWindowViewModel _main;
@@ -76,11 +86,12 @@ public sealed partial class SetupWizardViewModel : ObservableObject
 
     public static IReadOnlyList<string> PageTitles { get; } =
     [
-        "Station", "Ports", "Network", "Callsigns", "Assistant", "Review",
+        "Station", "Radio", "Ports", "Network", "Callsigns", "Assistant", "Review",
     ];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsStationPage))]
+    [NotifyPropertyChangedFor(nameof(IsRadioPage))]
     [NotifyPropertyChangedFor(nameof(IsPortsPage))]
     [NotifyPropertyChangedFor(nameof(IsNetworkPage))]
     [NotifyPropertyChangedFor(nameof(IsCallsignsPage))]
@@ -93,11 +104,12 @@ public sealed partial class SetupWizardViewModel : ObservableObject
     private int _currentPage;
 
     public bool IsStationPage => CurrentPage == 0;
-    public bool IsPortsPage => CurrentPage == 1;
-    public bool IsNetworkPage => CurrentPage == 2;
-    public bool IsCallsignsPage => CurrentPage == 3;
-    public bool IsAssistantPage => CurrentPage == 4;
-    public bool IsReviewPage => CurrentPage == 5;
+    public bool IsRadioPage => CurrentPage == 1;
+    public bool IsPortsPage => CurrentPage == 2;
+    public bool IsNetworkPage => CurrentPage == 3;
+    public bool IsCallsignsPage => CurrentPage == 4;
+    public bool IsAssistantPage => CurrentPage == 5;
+    public bool IsReviewPage => CurrentPage == 6;
 
     public string PageTitle => $"Step {CurrentPage + 1} of {PageTitles.Count} — {PageTitles[CurrentPage]}";
     public bool CanGoBack => CurrentPage > 0;
@@ -351,6 +363,128 @@ public sealed partial class SetupWizardViewModel : ObservableObject
 
     /// <summary>Asks the window to confirm a question before something reaches the air.</summary>
     public Func<ConfirmRequest, Task<bool>>? ConfirmAsync { get; set; }
+
+    // ------------------------------------------------------------------- radio
+
+    /// <summary>
+    /// The five answers on the Radio page. The labels say what the thing is in
+    /// plain words first, with a brand only as an example, because a sysop may
+    /// have borrowed the radio or run a club node rather than bought a box.
+    /// </summary>
+    public static IReadOnlyList<WizardHardware> HardwareChoices { get; } =
+    [
+        new("A soundcard interface",
+            "A box such as a DigiRig or a SignaLink, plugged into the radio and this computer's USB.",
+            "A box such as a DigiRig or a SignaLink, plugged into the radio and this computer's USB. " +
+            "QSPacket runs Dire Wolf to do the modem work. Set the PTT method on the next page.")
+        {
+            Apply = row =>
+            {
+                row.Kind = PortKind.SoundCard;
+                row.Id = "VHF";
+                row.ModemSpeed = 1200;
+                row.AudioDevice = "0.0.0.0";
+                row.Band = PortBand.VhfUhf;
+            },
+        },
+
+        new("A TNC with a serial cable",
+            "A box such as a Kantronics, TNC-X or MFJ with the modem inside.",
+            "A box such as a Kantronics, TNC-X or MFJ with the modem inside. QSPacket talks to it over " +
+            "a COM port. Choose the COM port and the speed the TNC uses on the next page.")
+        {
+            Apply = row =>
+            {
+                row.Kind = PortKind.Serial;
+                row.Id = "VHF";
+                row.BaudRate = 9600;
+                row.Band = PortBand.VhfUhf;
+            },
+        },
+
+        new("A modem program on this computer or another one",
+            "Programs such as Dire Wolf or QtSoundModem, listening on a KISS port.",
+            "Programs such as Dire Wolf or QtSoundModem. QSPacket connects to the KISS port the program " +
+            "listens on. 8001 is the usual one.")
+        {
+            Apply = row =>
+            {
+                row.Kind = PortKind.Tcp;
+                row.Id = "VHF";
+                row.IpAddress = "127.0.0.1";
+                row.TcpPort = 8001;
+                row.Band = PortBand.VhfUhf;
+            },
+        },
+
+        new("A Mercury or Data2G modem",
+            "The modem program holds the radio, on an HF channel.",
+            "The modem program holds the radio. QSPacket connects to its control and data ports. " +
+            "Start the modem before the node.")
+        {
+            Apply = row =>
+            {
+                row.Kind = PortKind.VARA;
+                row.Id = "HF";
+                row.IpAddress = "127.0.0.1";
+                row.TcpPort = 8300;
+                row.VaraDataPort = 8301;
+                row.VaraProgram = "MERCURY";
+                row.VaraRole = "STANDBY";
+                row.Band = PortBand.Hf;
+            },
+        },
+
+        new("No radio yet",
+            "A loopback port, so the node can be tested with no radio.",
+            "A loopback port carries frames between two ends on this computer, so you can test the node " +
+            "with no radio. You can add a radio port later.")
+        {
+            Apply = row =>
+            {
+                row.Kind = PortKind.Internal;
+                row.Id = "TEST";
+                row.Band = PortBand.Unknown;
+            },
+        },
+    ];
+
+    /// <summary>What the chosen answer set, in one line under the buttons.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasHardwareLine))]
+    private string _hardwareLine = "";
+
+    public bool HasHardwareLine => HardwareLine.Length > 0;
+
+    /// <summary>
+    /// The row the Radio page made. Kept so a second visit changes that row
+    /// instead of adding another, and so a port list the sysop made by hand is
+    /// never replaced.
+    /// </summary>
+    private PortEditRow? _hardwareRow;
+
+    /// <summary>
+    /// Applies one answer: it makes the port, or updates the one this page made,
+    /// and selects it so the Ports page shows what was chosen.
+    /// </summary>
+    [RelayCommand]
+    private void ChooseHardware(WizardHardware? choice)
+    {
+        if (choice is null) return;
+
+        if (_hardwareRow is null || !Ports.Contains(_hardwareRow))
+        {
+            int number = Ports.Count == 0 ? 1 : Ports.Max(port => port.PortNum) + 1;
+
+            _hardwareRow = PortEditRow.New(number);
+            Ports.Add(_hardwareRow);
+        }
+
+        choice.Apply(_hardwareRow);
+
+        SelectedPort = _hardwareRow;
+        HardwareLine = choice.Line;
+    }
 
     /// <summary>
     /// Keys one port's PTT line, through the row's one copy of the test. A new

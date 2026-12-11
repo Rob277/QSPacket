@@ -1,6 +1,6 @@
 # Plan 4 — The new sysop experience
 
-**Status:** started — N1 to N5 done, N6 to N12 remain (N9 dropped). **Owner:** Rob. **Last updated:** 11 December 2026.
+**Status:** started — N1 to N6 done, N7 to N12 remain (N9 dropped). **Owner:** Rob. **Last updated:** 11 December 2026.
 
 **Where this came from:** an outside review of the program as a first-time sysop sees it.
 Its main point is right: QSPacket already does most of what a node needs, but it says
@@ -14,7 +14,7 @@ tell what is wrong when it is not working, without reading hex or a manual.
 
 ## Chunk checklist
 
-N1 to N5 are done. The "size" column is the order of work, smallest first. The "have" column
+N1 to N6 are done. The "size" column is the order of work, smallest first. The "have" column
 says what the program already does today, so no chunk builds a second copy of
 something that exists.
 
@@ -25,7 +25,7 @@ something that exists.
 | N3 | **Setup settings in the Ctrl+K palette** | small | Setup has its own search by label and directive; the palette covered screens and commands only | **done** — see the note under N3 |
 | N4 | **A "Paper" light theme** | small–medium | Six themes shipped, including the high-contrast Shack; none was light-on-white | **done** — see the note under N4 |
 | N5 | **Plain-English notes on port timing** | medium | Config notes explain some directives; TXDelay, TXTail, Persist and Slot had none | **done** — see the note under N5 |
-| N6 | **"What did you buy?" hardware picker** | medium | Four start presets by radio set, and a per-port kind list; no picker by hardware | **wording agreed** — waiting on the page-order yes |
+| N6 | **"What did you buy?" hardware picker** | medium | Four start presets by radio set, and a per-port kind list; no picker by hardware | **done** — see the note under N6 |
 | N7 | **Traffic sparkline on each port card** | medium | The dashboard has minute rates, tiles and a fault list; no per-port history | not started |
 | N8 | **Port fault chain** | medium–large | A down port shows one sentence of reason | not started |
 | N9 | **Forwarding board** | — | The Forwarding window has per-peer cards, why each item waits, retry and transcript | **dropped** — the list stays |
@@ -292,6 +292,18 @@ with no rewrite. That is a real cost and it is why this waits for Rob's yes.
 
 **Done when:** a sysop with a DigiRig on the desk can reach a configured soundcard port
 without knowing the word KISS, and a sysop with no radio can still finish the wizard.
+
+**Done, 11 December 2026.** The Radio page sits between Station and Ports, so the
+wizard now has seven pages and `PageTitles`, the stepper and every `Is*Page` index moved
+with it. The five answers are `WizardHardware` records in one list, `HardwareChoices`,
+and each carries the line it shows; they set the port through one `ChooseHardware`
+command. The answer makes a new port only when the page has not made one yet, and then
+updates that same row, so a second visit cannot duplicate a port. A port the sysop made
+by hand is never replaced: the answer adds a row below it. The chosen line appears under
+the buttons, and the Ports page opens on the row that was set. No callsign, locator or
+internet switch is touched. Eight tests: the page order and five answers, each answer's
+kind and values, a second answer changing the same row, and a hand-made port left alone.
+Not verified: the page was not looked at on a screen.
 
 ---
 

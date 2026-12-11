@@ -157,7 +157,43 @@
 
                 </StackPanel>
 
-                <!--   2. Ports -->
+                <!--   2. Radio. One question, five answers, because a new sysop
+                      knows what is on the desk and not the word KISS.  -->
+                <StackPanel Spacing="14" IsVisible="{Binding IsRadioPage}">
+                    <TextBlock Text="How does this computer reach the radio?"
+                               Classes="subhead" TextWrapping="Wrap" />
+                    <TextBlock Text="Pick the closest one. It sets the port for you, and you can change every value later."
+                               Foreground="{DynamicResource MutedBrush}" Classes="body"
+                               TextWrapping="Wrap" />
+
+                    <ItemsControl ItemsSource="{x:Static vm:SetupWizardViewModel.HardwareChoices}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:WizardHardware">
+                                <Button Margin="0,0,0,6" HorizontalAlignment="Stretch"
+                                        HorizontalContentAlignment="Left"
+                                        AutomationProperties.Name="{Binding Label}"
+                                        Command="{Binding $parent[Window].((vm:SetupWizardViewModel)DataContext).ChooseHardwareCommand}"
+                                        CommandParameter="{Binding}">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="{Binding Label}" Classes="body"
+                                                   FontWeight="SemiBold" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding Hint}" Classes="caption"
+                                                   Foreground="{DynamicResource MutedBrush}"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <Border Classes="panel" Padding="12"
+                            IsVisible="{Binding HasHardwareLine}">
+                        <TextBlock Text="{Binding HardwareLine}" Classes="body"
+                                   TextWrapping="Wrap" />
+                    </Border>
+                </StackPanel>
+
+                <!--   3. Ports -->
                 <StackPanel Spacing="14" IsVisible="{Binding IsPortsPage}">
                     <TextBlock Text="Each port is one radio or modem. A port with no hardware behind it will report itself down and say why."
                                Foreground="{DynamicResource MutedBrush}" Classes="body"
@@ -447,7 +483,7 @@
                     </Grid>
                 </StackPanel>
 
-                <!--   3. Network -->
+                <!--   4. Network -->
                 <StackPanel Spacing="14" IsVisible="{Binding IsNetworkPage}">
                     <TextBlock Text="Every one of these is off by default. A node that has just been installed stays on RF only until you decide otherwise."
                                Foreground="{DynamicResource MutedBrush}" Classes="body"
@@ -480,7 +516,7 @@
                                IsVisible="{Binding NetRomOnHf}" />
                 </StackPanel>
 
-                <!--   4. Callsigns -->
+                <!--   5. Callsigns -->
                 <StackPanel Spacing="14" IsVisible="{Binding IsCallsignsPage}">
                     <TextBlock Text="How the node resolves a callsign to a licence class. This decides who may use which ports."
                                Foreground="{DynamicResource MutedBrush}" Classes="body"
