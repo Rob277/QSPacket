@@ -58,12 +58,15 @@
     </Styles.Resources>
 
     <!-- Console line styles, chosen by the line's kind. The rows are
-         SelectableTextBlock so a sysop can select and copy a diagnostic. -->
+         SelectableTextBlock so a sysop can select and copy a diagnostic.
+         Lines wrap: a port failure names the port, the serial setting and what
+         to check next, so a long line would otherwise run past the console edge
+         and lose its end, and the console turns horizontal scrolling off. -->
 
     <Style Selector="SelectableTextBlock.console">
         <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,DejaVu Sans Mono,monospace" />
         <Setter Property="FontSize" Value="12.5" />
-        <Setter Property="TextWrapping" Value="NoWrap" />
+        <Setter Property="TextWrapping" Value="Wrap" />
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     </Style>
 
@@ -112,6 +115,9 @@
     </Style>
 
     <Style Selector="ListBox.trace ListBoxItem">
+        <!--  Stretch, so a wrapped line is measured inside the console's width
+              and not at the length of the whole line.  -->
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="Padding" Value="2,0" />
         <Setter Property="MinHeight" Value="0" />
         <Setter Property="Background" Value="Transparent" />

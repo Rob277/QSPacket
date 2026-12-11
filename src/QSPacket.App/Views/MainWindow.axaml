@@ -934,7 +934,11 @@
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="vm:ConsoleLine">
-                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                <!--  The list measures a row at the length of its
+                                      longest line, so a wrapped row needs the
+                                      console's own width as a cap.  -->
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8"
+                                      MaxWidth="{Binding $parent[ScrollViewer].Viewport.Width}">
                                     <TextBlock Classes="console timestamp" Text="{Binding Time}" />
                                     <SelectableTextBlock Grid.Column="1"
                                                          Classes="console"

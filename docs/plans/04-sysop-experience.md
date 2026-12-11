@@ -662,10 +662,24 @@ were looked at at their smallest sizes and needed no change: their body scrolls,
 footer buttons stay whole. A 130% frame at 1560x1014 is a complete window with every
 label 30% larger, which is what the setting promises.
 
+The port card has now been captured with real ports. A harness writes a config with two
+ports and calls `StartAsync`, so the node opens them for real: a serial TNC on COM254,
+which is not on this machine and fails at the device, and a loopback port, which opens.
+The card then shows what a sysop sees: vhf down with the chain on three wrapped lines
+(`Node up · Port vhf down · Serial link not checked · COM254 failed`), the reason on the
+failing hop, the advice `Check that the cable is seated and the TNC is switched on.` on two
+lines, and the sparkline under the header with real counters behind it. The `Check this
+node` button and the Details, Traffic and Restart buttons are whole at 1200 wide, the
+floor, and at 130%. Nothing in the card clipped.
+
+The console did clip on the same frame, which is why it changed: real log lines carry the
+whole serial error, and a style set `NoWrap` while the console turns horizontal scrolling
+off, so the end of a line ran past the edge. Lines now wrap, and each row is capped at the
+console's viewport width, because the list measures a row at the length of the whole line
+and wrapping needs a finite width to start.
+
 What the pictures still do not cover: DPI is fixed at 1.0 headless, so true OS scaling is
-approximated by the smaller layout area; a port card with real ports was not captured,
-because the card list is a snapshot taken when the window is built and the harness could
-not start ports without touching audio devices; window chrome, dialogs and popups are not
+approximated by the smaller layout area; window chrome, dialogs and popups are not
 captured.
 
 Where each fact is reported, after N8, N11 and N13, so nothing is said twice by accident:
