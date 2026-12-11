@@ -93,7 +93,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
         // "Show warnings" on the Dashboard opens the Warnings table, which is
         // where the detail behind a fault is written down.
-        Dashboard = new DashboardViewModel(() => State.ShowTable(5));
+        Dashboard = new DashboardViewModel(() =>
+        {
+            SelectedWorkspace = NetworkWorkspace;
+            State.ShowTable(5);
+        });
 
         // The port rows can act on a port. The window supplies the confirm
         // dialog and the restart itself, so this class never reaches for one.
@@ -205,7 +209,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     [ObservableProperty] private bool _isYappBarOpen;
 
     [RelayCommand]
-    private void ToggleYapp() => IsYappBarOpen = !IsYappBarOpen;
+    private void ToggleYapp()
+    {
+        // The transfer bar sits in the Console workspace, so open it there.
+        SelectedWorkspace = ConsoleWorkspace;
+        IsYappBarOpen = !IsYappBarOpen;
+    }
 
     /// <summary>Arms the open session for a file the far end will send.</summary>
     [RelayCommand]
@@ -2025,6 +2034,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     [RelayCommand]
     private void OpenConnect()
     {
+        // The connect bar is part of the Console workspace.
+        SelectedWorkspace = ConsoleWorkspace;
+
         ConnectPorts.Clear();
         foreach (var port in Config.Ports.OrderBy(p => p.PortNum))
             ConnectPorts.Add(new PortOption(port.PortNum, port.Id));

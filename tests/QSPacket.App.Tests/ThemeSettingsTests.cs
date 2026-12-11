@@ -28,7 +28,7 @@ public class ThemeSettingsTests
         var palette = AppTheme.Load(AppTheme.PathFor(TempConfig()));
 
         Assert.Equal(ThemePalette.Default.Accent, palette.Accent);
-        Assert.Equal("#4FA3D1", palette.Accent);
+        Assert.Equal("#55C7AD", palette.Accent);
     }
 
     [Fact]

@@ -6,15 +6,15 @@
          so it should be easy on the eyes rather than eye-catching. -->
 
     <Styles.Resources>
-        <Color x:Key="SurfaceColor">#1B1D21</Color>
-        <Color x:Key="PanelColor">#23262B</Color>
-        <Color x:Key="BorderColor">#34383F</Color>
-        <Color x:Key="TextColor">#D8DBE0</Color>
-        <Color x:Key="MutedColor">#8A9199</Color>
-        <Color x:Key="AccentColor">#4FA3D1</Color>
-        <Color x:Key="UpColor">#5FB878</Color>
-        <Color x:Key="DownColor">#D16B6B</Color>
-        <Color x:Key="WarnColor">#D1A85F</Color>
+        <Color x:Key="SurfaceColor">#14191F</Color>
+        <Color x:Key="PanelColor">#191F26</Color>
+        <Color x:Key="BorderColor">#303C47</Color>
+        <Color x:Key="TextColor">#E8EEF3</Color>
+        <Color x:Key="MutedColor">#A3AFBA</Color>
+        <Color x:Key="AccentColor">#55C7AD</Color>
+        <Color x:Key="UpColor">#5FC998</Color>
+        <Color x:Key="DownColor">#E47777</Color>
+        <Color x:Key="WarnColor">#E6B45D</Color>
 
         <SolidColorBrush x:Key="SurfaceBrush" Color="{StaticResource SurfaceColor}" />
         <SolidColorBrush x:Key="PanelBrush" Color="{StaticResource PanelColor}" />
@@ -29,16 +29,16 @@
         <!-- Shades that follow the nine above. The defaults here are what the
              shipped palette works out to; AppTheme rebuilds them from the
              sysop's colours, so nothing below needs its own swatch. -->
-        <Color x:Key="CardColor">#1F2226</Color>
-        <Color x:Key="InsetColor">#141619</Color>
-        <Color x:Key="SelectedColor">#2D4C5F</Color>
-        <Color x:Key="SelectedHoverColor">#355F76</Color>
-        <Color x:Key="ActiveTileColor">#283038</Color>
-        <Color x:Key="HoverColor">#2B2F35</Color>
-        <Color x:Key="LineColor">#292C32</Color>
-        <Color x:Key="GhostColor">#767D85</Color>
-        <Color x:Key="DisabledColor">#8A9199</Color>
-        <Color x:Key="AccentTextColor">#0E1418</Color>
+        <Color x:Key="CardColor">#1D252D</Color>
+        <Color x:Key="InsetColor">#101418</Color>
+        <Color x:Key="SelectedColor">#24413A</Color>
+        <Color x:Key="SelectedHoverColor">#2C5047</Color>
+        <Color x:Key="ActiveTileColor">#1F2A2C</Color>
+        <Color x:Key="HoverColor">#232C34</Color>
+        <Color x:Key="LineColor">#263038</Color>
+        <Color x:Key="GhostColor">#7F8B96</Color>
+        <Color x:Key="DisabledColor">#93A0AC</Color>
+        <Color x:Key="AccentTextColor">#0A1412</Color>
 
         <SolidColorBrush x:Key="CardBrush" Color="{StaticResource CardColor}" />
         <SolidColorBrush x:Key="InsetBrush" Color="{StaticResource InsetColor}" />
@@ -280,6 +280,130 @@
     <Style Selector="TextBlock.statNote">
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Foreground" Value="{DynamicResource GhostBrush}" />
+    </Style>
+
+    <!-- The Control Room shell: a sidebar of workspaces, a page header and
+         cards that sit on the surface rather than in boxes. Icons are left out
+         on purpose: this has no icon family, and a borrowed glyph set would be
+         decoration, not navigation. -->
+
+    <Style Selector="TextBlock.pageTitle">
+        <Setter Property="FontSize" Value="22" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+
+    <Style Selector="TextBlock.pageSub">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style Selector="TextBlock.metric">
+        <Setter Property="FontSize" Value="20" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+
+    <Style Selector="TextBlock.metricLabel">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
+
+    <Style Selector="TextBlock.navGroup">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource GhostBrush}" />
+        <Setter Property="Margin" Value="10,14,10,4" />
+    </Style>
+
+    <Style Selector="Border.sidebar">
+        <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+        <Setter Property="BorderThickness" Value="0,0,1,0" />
+    </Style>
+
+    <Style Selector="Border.workspaceCard">
+        <Setter Property="Background" Value="{DynamicResource CardBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="8" />
+    </Style>
+
+    <!-- Sidebar entries: a quiet row, a tinted row when it is the workspace on
+         screen, and the accent for its word. The word carries the state, so a
+         sysop who cannot tell the tint still reads where they are. -->
+
+    <Style Selector="Button.nav">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Padding" Value="10,7" />
+        <Setter Property="Margin" Value="0,1" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="6" />
+    </Style>
+
+    <Style Selector="Button.nav /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
+
+    <Style Selector="Button.nav:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+
+    <Style Selector="Button.nav.active">
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <Style Selector="Button.nav.active /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource ActiveTileBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
+
+    <!-- The Network sections: a segmented row, not a second sidebar. -->
+
+    <Style Selector="Button.seg">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Padding" Value="11,4" />
+        <Setter Property="Margin" Value="0,0,2,0" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="5" />
+    </Style>
+
+    <Style Selector="Button.seg /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
+
+    <Style Selector="Button.seg:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+
+    <Style Selector="Button.seg.active /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SelectedBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+
+    <!-- A text action that must not compete with the page's one button. -->
+    <Style Selector="Button.quiet">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Padding" Value="6,3" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="4" />
+    </Style>
+
+    <Style Selector="Button.quiet /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
+
+    <Style Selector="Button.quiet:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
     </Style>
 
     <Style Selector="Border.panel">

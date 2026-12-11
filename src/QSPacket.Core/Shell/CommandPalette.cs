@@ -65,6 +65,7 @@ public static class CommandPalette
     [
         PaletteItem.Screen("Console", "Type a node command", "console"),
         PaletteItem.Screen("Dashboard", "Ports, stations, mail, traffic and faults in one place", "table:7"),
+        PaletteItem.Screen("Network", "Nodes, routes, links, heard stations, users, warnings and traffic", "network"),
         PaletteItem.Screen("Traffic monitor", "Live trace of every frame on every port", "table:6"),
         PaletteItem.Screen("Nodes table", "Stations this node can reach", "table:0"),
         PaletteItem.Screen("Routes table", "Routes learned by NET/ROM", "table:1"),

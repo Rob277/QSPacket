@@ -178,7 +178,7 @@ public sealed class CommandPaletteTests
     [Fact]
     public void EveryScreenKeyIsOneTheWindowKnows()
     {
-        string[] known = ["console", "setup", "wizard", "applications", "mailbox", "users",
+        string[] known = ["console", "network", "setup", "wizard", "applications", "mailbox", "users",
             "log", "forwarding", "topology", "map", "statistics", "webpage",
             "setup:station", "setup:start", "setup:ports", "setup:beacons", "setup:network",
             "setup:callsigns", "setup:models", "setup:theme",

@@ -191,7 +191,7 @@ public class ShellViewTests
     }
 
     [Fact]
-    public async Task AScreenEntryOpensItsTable()
+    public async Task AScreenEntryOpensItsWorkspace()
     {
         MainWindowViewModel vm = Window(out _);
         vm.OpenPaletteCommand.Execute(null);
@@ -199,8 +199,24 @@ public class ShellViewTests
 
         await vm.RunPaletteItemAsync(vm.PaletteItems[0]);
 
-        Assert.Equal(7, vm.State.SelectedTableIndex);
+        // The Dashboard was table 7; it is the landing workspace now, and the
+        // palette's old key still reaches it.
+        Assert.True(vm.IsDashboardWorkspace);
         Assert.False(vm.IsPaletteOpen);
+    }
+
+    /// <summary>A table entry has to open Network, not leave the sysop on another page.</summary>
+    [Fact]
+    public async Task ATableEntryOpensTheNetworkWorkspace()
+    {
+        MainWindowViewModel vm = Window(out _);
+        vm.OpenPaletteCommand.Execute(null);
+        vm.PaletteQuery = "nodes table";
+
+        await vm.RunPaletteItemAsync(vm.PaletteItems[0]);
+
+        Assert.True(vm.IsNetworkWorkspace);
+        Assert.Equal(0, vm.State.SelectedTableIndex);
     }
 
     /// <summary>

@@ -17,15 +17,15 @@ public sealed record ThemeEntry(string Label, string Key, string Hex);
 /// </summary>
 public sealed class ThemePalette
 {
-    public string Accent { get; set; } = "#4FA3D1";
-    public string Surface { get; set; } = "#1B1D21";
-    public string Panel { get; set; } = "#23262B";
-    public string Border { get; set; } = "#34383F";
-    public string Text { get; set; } = "#D8DBE0";
-    public string Muted { get; set; } = "#8A9199";
-    public string Up { get; set; } = "#5FB878";
-    public string Down { get; set; } = "#D16B6B";
-    public string Warn { get; set; } = "#D1A85F";
+    public string Accent { get; set; } = "#55C7AD";
+    public string Surface { get; set; } = "#14191F";
+    public string Panel { get; set; } = "#191F26";
+    public string Border { get; set; } = "#303C47";
+    public string Text { get; set; } = "#E8EEF3";
+    public string Muted { get; set; } = "#A3AFBA";
+    public string Up { get; set; } = "#5FC998";
+    public string Down { get; set; } = "#E47777";
+    public string Warn { get; set; } = "#E6B45D";
 
     /// <summary>The palette the application ships with.</summary>
     public static ThemePalette Default => new();
@@ -51,12 +51,12 @@ public sealed class ThemePalette
     /// </summary>
     public IReadOnlyDictionary<string, Color> Derived()
     {
-        Color surface = Parse(Surface, "#1B1D21");
-        Color panel = Parse(Panel, "#23262B");
-        Color border = Parse(Border, "#34383F");
-        Color text = Parse(Text, "#D8DBE0");
-        Color muted = Parse(Muted, "#8A9199");
-        Color accent = Parse(Accent, "#4FA3D1");
+        Color surface = Parse(Surface, "#14191F");
+        Color panel = Parse(Panel, "#191F26");
+        Color border = Parse(Border, "#303C47");
+        Color text = Parse(Text, "#E8EEF3");
+        Color muted = Parse(Muted, "#A3AFBA");
+        Color accent = Parse(Accent, "#55C7AD");
 
         return new Dictionary<string, Color>
         {

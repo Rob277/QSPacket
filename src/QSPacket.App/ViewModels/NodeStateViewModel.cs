@@ -541,7 +541,16 @@ public sealed partial class NodeStateViewModel : ObservableObject
 
     // ------------------------------------------------------------------ identity
 
-    [ObservableProperty] private string _nodeCall = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NodeCallText))]
+    private string _nodeCall = "";
+
+    /// <summary>
+    /// The call sign as the page shows it. A node with no call sign is not an
+    /// empty box: it says so in words, because an empty box reads as a fault.
+    /// </summary>
+    public string NodeCallText => NodeCall.Length == 0 ? "Not configured" : NodeCall;
+
     [ObservableProperty] private string _nodeAlias = "";
     [ObservableProperty] private string _locator = "";
     [ObservableProperty] private string _mapComment = "";
@@ -801,7 +810,12 @@ public sealed partial class NodeStateViewModel : ObservableObject
 
         _portsSignature = signature;
         Reconcile(Ports, rows, p => p.PortNum);
+
+        OnPropertyChanged(nameof(HasPorts));
     }
+
+    /// <summary>False when the node has no radio path at all, for the empty state.</summary>
+    public bool HasPorts => Ports.Count > 0;
 
     /// <summary>
     /// Starts the short tick that lets the TX and RX lamps go dark again.
@@ -1030,6 +1044,20 @@ public sealed record PortRow(
     }
 
     public bool IsActive => State == "UP";
+
+    /// <summary>
+    /// The port's state in one word a new sysop can read. A port that was never
+    /// started is not a fault, and a port that failed says so, so absence of a
+    /// start is never shown as a failure.
+    /// </summary>
+    public string StateWord =>
+        IsActive ? "Online"
+        : StatusMessage switch
+        {
+            "" => "Off",
+            "Inactive" or "Not started" => "Not started",
+            _ => "Fault",
+        };
 
     /// <summary>
     /// What the lamp says. A port that is down because it failed keeps red;

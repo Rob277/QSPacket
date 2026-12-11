@@ -139,6 +139,10 @@ public sealed class MainWindowSmokeTests
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
+        // The tables live in the Network workspace in this layout.
+        vm.ShowNetworkCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+
         // Tables 0 to 3 are the DataGrids: Nodes, Routes, Links and Heard.
         for (int index = 0; index <= 3; index++)
         {
@@ -169,6 +173,7 @@ public sealed class MainWindowSmokeTests
         var window = new MainWindow { DataContext = vm };
 
         window.Show();
+        vm.ShowNetworkCommand.Execute(null);
         vm.State.SelectTableCommand.Execute("0");
         Dispatcher.UIThread.RunJobs();
 
@@ -227,12 +232,20 @@ public sealed class MainWindowSmokeTests
         Assert.Equal(before + 1, vm.Console.Lines.Count);
         Assert.Equal(vm.Console.Lines.Count, console!.ItemCount);
 
-        // The tile column: each bar is a statTile button, and there is one for
-        // every table plus the dashboard.
-        int tiles = window.GetVisualDescendants()
+        // The Network workspace: one segment for each table view.
+        vm.ShowNetworkCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+
+        int sections = window.GetVisualDescendants()
             .OfType<Button>()
-            .Count(button => button.Classes.Contains("statTile"));
-        Assert.True(tiles >= 7, $"expected the tile bars, found {tiles}");
+            .Count(button => button.Classes.Contains("seg"));
+        Assert.True(sections >= 7, $"expected the network sections, found {sections}");
+
+        // The sidebar selects a workspace, and the page follows it.
+        Assert.True(vm.IsNetworkWorkspace);
+        vm.ShowDashboardCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(vm.IsDashboardWorkspace);
 
         // The status bar was composed and has its chips.
         Assert.NotNull(vm.StatusBar);

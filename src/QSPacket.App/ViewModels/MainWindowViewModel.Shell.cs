@@ -333,12 +333,14 @@ public sealed partial class MainWindowViewModel
                 break;
 
             case PaletteKind.Command:
+                SelectedWorkspace = ConsoleWorkspace;
                 SelectedTerminal = Terminals.FirstOrDefault(t => t.IsConsole) ?? SelectedTerminal;
                 CommandInput = item.Key;
                 await SendCommandCoreAsync();
                 break;
 
             case PaletteKind.Answer:
+                SelectedWorkspace = ConsoleWorkspace;
                 SelectedTerminal = Terminals.FirstOrDefault(t => t.IsConsole) ?? SelectedTerminal;
                 CommandInput = item.Key;
                 break;
@@ -349,8 +351,20 @@ public sealed partial class MainWindowViewModel
     {
         if (key.StartsWith("table:", StringComparison.Ordinal))
         {
-            // The tiles and the palette share one index, so they cannot drift.
-            State.SelectTableCommand.Execute(key["table:".Length..]);
+            string index = key["table:".Length..];
+
+            // The Dashboard used to be a table in the right-hand column. It is
+            // a workspace now, and its old key stays because that is the key
+            // every palette entry and saved habit knows.
+            if (index == "7")
+            {
+                SelectedWorkspace = DashboardWorkspace;
+                return;
+            }
+
+            // The tables are one workspace, so a table key also says where to be.
+            SelectedWorkspace = NetworkWorkspace;
+            State.SelectTableCommand.Execute(index);
             return;
         }
 
@@ -364,7 +378,16 @@ public sealed partial class MainWindowViewModel
 
         switch (key)
         {
+            case "dashboard":
+                SelectedWorkspace = DashboardWorkspace;
+                break;
+
+            case "network":
+                SelectedWorkspace = NetworkWorkspace;
+                break;
+
             case "console":
+                SelectedWorkspace = ConsoleWorkspace;
                 SelectedTerminal = Terminals.FirstOrDefault(t => t.IsConsole) ?? SelectedTerminal;
                 break;
 
