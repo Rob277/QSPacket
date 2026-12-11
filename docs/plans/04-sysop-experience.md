@@ -1,0 +1,338 @@
+# Plan 4 — The new sysop experience
+
+**Status:** not started — proposal only. **Owner:** Rob. **Last updated:** 11 December 2026.
+
+**Where this came from:** an outside review of the program as a first-time sysop sees it.
+Its main point is right: QSPacket already does most of what a node needs, but it says
+too little about what it is doing. The gap is feedback and guidance, not features.
+This plan takes the useful parts of that review, checks each against the code, and
+puts them in order. The parts that are not worth the work are in the last section,
+with the reason.
+
+**Goal:** a sysop who has never run a packet node can get to a working node, and can
+tell what is wrong when it is not working, without reading hex or a manual.
+
+## Chunk checklist
+
+Nothing here is started. The "size" column is the order of work, smallest first. The
+"have" column says what the program already does today, so no chunk builds a second
+copy of something that exists.
+
+| Chunk | What | Size | Have today | Status |
+|---|---|---|---|---|
+| N1 | **Test PTT in the wizard** | small | Setup has the button and the honest refusals; the wizard has neither | not started |
+| N2 | **Licence class beside the callsign** | small | The station panel and every table tooltip show it; the sessions strip does not | not started |
+| N3 | **Setup settings in the Ctrl+K palette** | small | Setup has its own search by label and directive; the palette covers screens and commands only | not started |
+| N4 | **A "Paper" light theme** | small–medium | Six themes ship, including the high-contrast Shack; none is light-on-white | not started |
+| N5 | **Plain-English notes on port timing** | medium | Config notes explain some directives; TXDelay, TXTail, Persist and Slot have none | not started |
+| N6 | **"What did you buy?" hardware picker** | medium | Four start presets by radio set, and a per-port kind list; no picker by hardware | not started |
+| N7 | **Traffic sparkline on each port card** | medium | The dashboard has minute rates, tiles and a fault list; no per-port history | not started |
+| N8 | **Port fault chain** | medium–large | A down port shows one sentence of reason | not started |
+| N9 | **Forwarding board** | medium–large | The Forwarding window has per-peer cards, why each item waits, retry and transcript | not started |
+| N10 | **VU meter and RX audio monitor** | large, needs research | No audio level is measured anywhere in the program | not started |
+| N11 | **Assistant that suggests, not just answers** | large, needs care | `ASK` answers questions, and `CONFIRM` applies a proposal; nothing watches the log | not started |
+| N12 | **Web page as a node manager** | large, security decision | The status page is read-only, off by default, loopback only, token beyond it | not started |
+
+## Rules for this plan
+
+- The rules of plans 1 to 3 apply unchanged: no saved value, directive or default may
+  change; build and both test suites green at the end of every chunk; check at the
+  minimum window size and at 125% scaling; update `README.md` when a setting, a menu
+  or a window changes.
+- Every chunk that shows a fact must show it in **one** place. If the fact exists
+  already, move it or join it; do not copy it.
+- Nothing in this plan may send a transmission, key a radio or change the node's
+  identity without the sysop pressing the button that says so.
+- The assistant chunks use fixed rules in code, not the model's opinion. A model that
+  guesses at a fault is worse than no suggestion.
+
+---
+
+## N1 — Test PTT in the wizard (small)
+
+**Why.** The most common first-run question is "is my radio actually being keyed?".
+Setup can answer it; the wizard cannot, and the wizard is where a new sysop is.
+
+**What exists.** `SetupMenuViewModel.TestPttCommand` keys a port for one second and
+reports the result. It already refuses with a sentence when the PTT belongs to Dire
+Wolf, when no method is set, and when a serial port is missing.
+
+**Steps**
+1. Move the key-up and its three refusals into one helper both view models call. Do not
+   copy the logic.
+2. Add the button and its result line to the wizard's port page, under the PTT method.
+3. Ask the sysop one thing after the test: "Did the radio's TX light come on?" Two
+   buttons, Yes and No. A No adds a line naming the usual causes in the sysop's terms:
+   wrong COM port, wrong PTT line, radio in the wrong mode.
+4. Test: a Dire Wolf port refuses and says why; a serial port with no port name asks for
+   one; a No answer writes the causes line.
+
+**Done when:** the wizard keys a radio from its own page, and no test path keys anything.
+
+---
+
+## N2 — Licence class beside the callsign (small)
+
+**Why.** The class explains why one station may use an HF port and another may not.
+
+**What exists.** The station panel shows class and status. Tables show it in a tooltip.
+`LOOKUP` and `LICCHECK` answer in the console.
+
+**Steps**
+1. Add the cached class to the sessions strip: one short word after the call, or
+   nothing when the database has no record. Do not look up on the network from the
+   strip; use the cache only, as the tables do.
+2. Add the same word to the console's "connected" line.
+3. Keep the full sentence in the station panel. The strip gets the word, not the
+   sentence.
+
+**Done when:** a session shows its class without a new lookup, and a call with no record
+shows nothing rather than "unknown".
+
+---
+
+## N3 — Setup settings in the Ctrl+K palette (small)
+
+**Why.** Two searches is one too many. A sysop who types `PTT` in Ctrl+K should land on
+the setting, not be told to open Setup and search again.
+
+**What exists.** `CommandPalette.Catalogue` holds screens and node commands.
+`SetupMenuViewModel` holds the setting catalogue with label and directive, and its own
+filter.
+
+**Steps**
+1. Build palette entries from the Setup catalogue at start, one per setting, with the
+   key `setup:<tab>:<directive>`.
+2. Teach the palette's screen handler to open Setup on that tab and put the cursor in
+   that field. Setup search already does the second half.
+3. Cap the list as the palette already does; settings must not push screens off it.
+4. Test: typing a directive finds its setting, and choosing it opens the right tab.
+
+**Done when:** one box finds screens, commands and settings, and the Setup search box
+still works as before.
+
+---
+
+## N4 — A "Paper" light theme (small–medium)
+
+**Why.** A dark theme suits a shack at night. Many operators read better on light
+paper, and the Shack preset is high contrast but still black.
+
+**What exists.** `ThemePresets.All` has six entries. Every colour comes from the
+palette, and the derived shades follow it, so a light palette is possible without
+touching a window.
+
+**Steps**
+1. Add a "Paper" preset: near-white surface, white panel, dark text, one strong accent.
+2. Run the contrast test over it, as the other presets are run. Fix the palette, not the
+   test, if it fails.
+3. Look at the four windows with the most colour: main, Setup, Applications, Dashboard.
+   Any hard-coded colour that does not follow the palette is a bug to fix in this chunk.
+4. Add the preset to the theme list in the Setup menu and to `README.md`.
+
+**Done when:** the contrast test covers seven presets and passes, and no window keeps a
+dark shade when Paper is selected.
+
+---
+
+## N5 — Plain-English notes on port timing (medium)
+
+**Why.** TXDelay, TXTail, Persist and Slot are the four numbers a new sysop is most
+likely to get wrong, and the program explains none of them.
+
+**What exists.** `ConfigNotes` explains some directives in a banner. Setup has inline
+checks and a pre-save summary.
+
+**Steps**
+1. Write one sentence per directive, in the sysop's terms, in `ConfigNotes`. Example:
+   TXDelay is how long the radio takes to go from listening to talking; too low and the
+   start of the packet is cut off.
+2. Show the sentence as a tooltip on the field label, and in the notes banner when the
+   directive is in the file.
+3. Add a starting value beside each: the one Dire Wolf and BPQ both use.
+4. Do not add a "fix it" button here. N11 is where a suggestion earns one.
+
+**Done when:** each of the four fields explains itself on hover, and the wording is
+tested as a plain string.
+
+---
+
+## N6 — "What did you buy?" hardware picker (medium)
+
+**Why.** A new sysop knows the box on the desk, not the word "KISS". The wizard asks
+for the word first and the box second, which is backwards.
+
+**What exists.** `StartPreset.All` gives four starting points by radio set. The wizard's
+port page has a kind list (soundcard, TCP modem, serial TNC, loopback).
+
+**Steps**
+1. Add one page before the port page: "What is connected to your radio?" Four choices:
+   a USB soundcard interface, a hardware TNC, a software modem on this computer or
+   another one, and nothing yet.
+2. Each choice sets the port kind and the values that follow from it: 1200 baud and
+   Dire Wolf for a soundcard, serial and a COM port prompt for a TNC, TCP and the
+   usual 8001 or 8300 for a modem program. Show the values it set, in one line, so the
+   sysop can see what was chosen for them.
+3. The choice sets the port only. It does not set a callsign, a locator or the
+   internet switch. A preset that invented an identity is the one thing this must not
+   do.
+4. Test: each choice produces the expected kind and defaults; the blank choice leaves
+   the existing preset path alone.
+
+**Done when:** a sysop can go from "I bought a DigiRig" to a configured soundcard port
+without knowing the word KISS.
+
+---
+
+## N7 — Traffic sparkline on each port card (medium)
+
+**Why.** A rate number says how busy the port is now. A small graph says whether the
+traffic is steady or bursty, which is the question a sysop actually asks.
+
+**What exists.** The dashboard keeps rolling-minute rates, and the tile column has a
+bar. There is no per-port history.
+
+**Steps**
+1. Keep 60 one-second buckets per port in `DashboardFeed`: frames in, frames out.
+2. Draw a 60 px bar strip on the port card from those buckets. Two shades, in and out,
+   from the palette. No axis, no labels, no legend; the card already shows the totals.
+3. A port that is down shows a flat line, not an empty box, so the card does not jump.
+4. Test the bucket roll: a known sequence of counts gives the expected series.
+
+**Done when:** each open port has a sparkline that moves with traffic and stops when
+the port stops.
+
+---
+
+## N8 — Port fault chain (medium–large)
+
+**Why.** "Port 3 is down: cannot open COM3" names the fault but not where it sits. A new
+sysop cannot tell whether to check the cable, the modem program or the configuration.
+
+**What exists.** Each port reports one reason.
+
+**Steps**
+1. Model the chain in Core: node, port, transport (Dire Wolf, TCP, serial), device. Each
+   link has a state and, when it fails, the reason it failed.
+2. Fill it from what the port already knows. Do not invent a link that was not tried.
+3. Show it on the port card as a short row of named links with a state word, and the
+   failing link's reason under it. Words, not only colour.
+4. Test: a closed TCP port fails at the transport link; a missing serial port fails at
+   the device link.
+
+**Done when:** a down port names the link that failed, and no state is shown that the
+node did not observe.
+
+---
+
+## N9 — Forwarding board (medium–large)
+
+**Why.** The queue is the most cryptic screen in the program. A board of three columns
+answers "what is waiting, for whom, and what just went" without a sentence of jargon.
+
+**What exists.** The Forwarding window already has per-peer cards, next attempt, why it
+waits, retry state and a transcript. Most of the data for a board is there.
+
+**Steps**
+1. Add a board view beside the existing list: local mail, outbound by peer, done in the
+   last 24 hours. The list stays; the board is a second way to see the same facts.
+2. Move a message between columns on the existing state changes, not on a new one.
+3. Keep the per-peer actions on the card. A board that cannot act is a picture.
+4. Test the column a held, waiting and forwarded message lands in.
+
+**Done when:** the board and the list never disagree, and the board adds no new state.
+
+**Decide first:** if the board cannot be read in a window of 900 px, stop and keep the
+list. A board that needs scrolling is worse than the list it replaces.
+
+---
+
+## N10 — VU meter and RX audio monitor (large, needs research)
+
+**Why.** Soundcard calibration is the most common failure, and the program gives no
+level at all.
+
+**What exists.** Nothing. `ArdopAudio` plays and records for ARDOP; it does not measure.
+For Dire Wolf ports, Dire Wolf owns the audio device, so the program cannot open it a
+second time on Windows.
+
+**Research first, before any code**
+1. Does Dire Wolf report a level, in its log or on a control port? If yes, read that.
+2. If not, can the wizard offer a one-off calibration that stops Dire Wolf for ten
+   seconds, opens the device itself, measures and closes it? Say plainly on screen that
+   the port is paused.
+3. If neither works, the honest answer is a setup instruction with a named free tool,
+   not a meter that only works on some ports.
+
+**Done when:** a decision is written down with its evidence. Do not start the meter
+until that decision exists.
+
+---
+
+## N11 — Assistant that suggests, not just answers (large, needs care)
+
+**Why.** The assistant can answer "why is my port down?" but only when asked. A new
+sysop does not know what to ask.
+
+**What exists.** `ASK` answers questions. `CONFIRM` applies a proposed change. Notices
+cover new mail, an inbound connect and a port going down.
+
+**Steps**
+1. Write fixed rules, in code, over facts the node already has: a port down for more
+   than a minute, five failed outbound connects in ten minutes, an assistant model file
+   missing, a licence database with no records when a check was asked for. No model
+   call in the rule.
+2. Each rule produces one notice with a sentence and, at most, one button: "Show the
+   port", "Show the log", or "Suggest a change".
+3. A suggested change goes through the existing proposal and `CONFIRM` path. The
+   assistant may propose one value and must name the directive and the old and new
+   value. It never writes on its own.
+4. A rule that fires more than once an hour is capped and says so.
+
+**Done when:** each rule has a test with the facts that should fire it and the facts that
+should not, and no path from a rule to a write skips `CONFIRM`.
+
+---
+
+## N12 — Web page as a node manager (large, security decision)
+
+**Why.** A node on a Raspberry Pi is easier to manage from a phone than from a desktop.
+
+**What exists.** A read-only status page: off by default, loopback only, token beyond it,
+counts only, GET and HEAD only.
+
+**This is a security decision before it is a feature.** A manager that can change the
+configuration is a remote write path into the node. Before any code, answer:
+1. Does the program want to be reachable from outside the shack at all?
+2. If yes, what proves the caller is the sysop: the existing token, a password, or
+   nothing new?
+3. What may a remote caller change, and what must always need the machine in front of
+   the sysop?
+
+If the answers are not clear, stop. The read-only page already covers the common case:
+"is my node up, and is anyone using it".
+
+---
+
+## Not planned, and why
+
+- **Command palette as the only way in.** The palette is a shortcut, not a menu. Keep
+  the menus, and let the palette reach settings (N3).
+- **A second kind of "Easy Reply".** The mailbox already has Write… with To, Subject and
+  Body, and it builds the BBS command for the sysop. Nothing to add.
+- **Safe mode "after three crashes".** The program already starts in safe mode after any
+  unclean stop, which is stricter and simpler than counting to three.
+- **A model-driven "natural language log" search.** The log viewer already filters by
+  severity, category and text. A model in front of it would be slower and less exact;
+  the assistant can already be asked in plain English.
+- **Theme presets beyond one light theme.** Six dark presets and one light one is
+  enough. A preset per taste is a maintenance cost with no new capability.
+
+## Open questions for Rob
+
+1. N6 changes the wizard's page order. Is a new first page acceptable, or should the
+   hardware choice sit at the top of the port page?
+2. N9 asks for a board beside the list. Do you want the board at all, or is the list
+   enough now that it explains why each item waits?
+3. N10 and N12 both need a decision before code. Should they be dropped from this plan
+   until there is a machine to test them on?
