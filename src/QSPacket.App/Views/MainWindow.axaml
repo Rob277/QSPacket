@@ -63,8 +63,18 @@
     <!-- One transform, and it is the same object each time. The layout
          transform gives the scaled content its room and draws it at the scaled
          size; a second render transform on top of it drew everything twice and
-         cut the right and bottom edges. -->
-    <LayoutTransformControl LayoutTransform="{Binding UiTransform}">
+         cut the right and bottom edges.
+
+         The scroll viewer is for the case where the screen is smaller than the
+         scaled floor: the content keeps its 1200x780 base layout (MinWidth and
+         MinHeight below) and scrolls, instead of being arranged smaller than
+         the design and having its panels cut off. Where there is room, the
+         control stretches and fills the window as before. -->
+    <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                  VerticalScrollBarVisibility="Auto"
+                  Background="{DynamicResource SurfaceBrush}">
+    <LayoutTransformControl LayoutTransform="{Binding UiTransform}"
+                           MinWidth="1200" MinHeight="780">
     <DockPanel LastChildFill="True">
 
         <!--   menu: File is the files the node reads, writes or is set up from;
@@ -1763,6 +1773,7 @@
         </Grid>
     </DockPanel>
     </LayoutTransformControl>
+    </ScrollViewer>
 
     <!--  Notices: the four things worth a glance while the console keeps
           scrolling. Dismissed one by one, newest on top.  -->

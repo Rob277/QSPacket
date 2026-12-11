@@ -635,7 +635,18 @@ One transform is what the window needs.
 
 The floor is now the design size, 1200x780, grown by the text size; it was 960x600, which
 never fitted the three columns. The window is fitted to the screen's work area when it
-opens, so it cannot open taller than the desktop. The console toolbar also left a stray
+opens, so it cannot open taller than the desktop.
+
+That leaves the case where the screen is smaller than the scaled floor: a 1366x768 laptop
+at 125% gives about 1093x614, and at 130% text the floor is 1560x1014. The window is
+clamped to 1093x614, and the layout would then be arranged at 841x472, far below the
+1200x780 it was designed for, so panels clipped. The scaled root now sits in a scroll
+viewer and keeps its base layout as a minimum, so that case scrolls instead of squeezing:
+the content stays 1200x780 (1454x838 at 130%) and both scroll bars are automatic. A capture
+at 1093x614 at 130% showed the top-left of a complete window with a horizontal bar, and a
+second capture scrolled to the far corner showed the command bar, the status bar and the
+whole right panel, so nothing is unreachable. `SmallWindowScrollTests` holds that: the
+extent stays at or above 1200x780 and both bars are automatic. The console toolbar also left a stray
 separator tick at the start of its wrapped second line; it is gone. Setup and the wizard
 were looked at at their smallest sizes and needed no change: their body scrolls, and the
 footer buttons stay whole. A 130% frame at 1560x1014 is a complete window with every
