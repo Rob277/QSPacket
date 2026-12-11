@@ -509,8 +509,12 @@ Deviations from the steps, all deliberate:
 - **The two missing facts were added the same day.** `NodeRuntime` keeps the last 20
   failed connects (a locked ring, `NoteConnectFailure`), and `CommandProcessor` counts a
   `LOOKUP` or `LICCHECK` made while no database or no records were loaded. The two rules
-  read those, so no rule scrapes a log line. The desktop connect path is counted; a
-  failure over RF or from a typed `CONNECT` is not yet, which is a known gap.
+  read those, so no rule scrapes a log line. The failed-connect count is kept once, in
+  `SessionManager.ConnectAsync`, so the desktop Connect bar, the console's `C` command, an
+  RF caller's `C`, NET/ROM and forwarding all add to the same fact. A call that is
+  cancelled (the operator typed BYE) or that times out is not counted: a station that
+  would not answer and an operator who changed their mind are different events. A third
+  test proves a live outbound call counts nothing.
 - **Only one change is proposed, and only one value can be proven.** `TXDELAY` 0 is
   wrong for every mode: the modem starts data before it is on the air. The rule names the
   one value the packet standard uses at 1200 baud and nothing else. No other fact the node

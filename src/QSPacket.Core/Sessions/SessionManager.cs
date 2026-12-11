@@ -331,8 +331,16 @@ public sealed class SessionManager : IAsyncDisposable
         CancellationToken cancellationToken = default)
     {
         if (_disposed) throw new ObjectDisposedException(nameof(SessionManager));
+
         if (!_ports.TryGetValue(portNum, out var entry))
+        {
+            // A caller asked for a station on a port that has no AX.25 listener:
+            // a console "C 1 W1ABC" on a port that is not attached, or any
+            // outbound call that cannot be placed. It is a failed connect, and
+            // the assistant's rule counts it here, once, for every caller.
+            _runtime.NoteConnectFailure();
             throw new InvalidOperationException($"No AX.25 listener is attached to port {portNum}.");
+        }
 
         var remote = Callsign.Parse(remoteCall);
         string key = remote.ToString();
@@ -355,9 +363,20 @@ public sealed class SessionManager : IAsyncDisposable
         {
             session = await entry.Listener.ConnectAsync(remote, cancellationToken).ConfigureAwait(false);
         }
+        catch (OperationCanceledException)
+        {
+            // The operator typed BYE, or the connect timed out. A cancelled
+            // attempt is not a station that would not answer, so it is not a
+            // failed connect for the rule to count.
+            _outboundSessions.Remove(dialling);
+            throw;
+        }
         catch
         {
+            // Every outbound path comes through here: the console's C command,
+            // an RF caller's C, forwarding, NET/ROM and the desktop Connect bar.
             _outboundSessions.Remove(dialling);
+            _runtime.NoteConnectFailure();
             throw;
         }
 

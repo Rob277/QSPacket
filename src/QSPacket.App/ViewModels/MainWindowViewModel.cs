@@ -2100,7 +2100,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         }
         catch (Exception ex)
         {
-            _runtime.NoteConnectFailure();
+            // The count is kept once, in SessionManager, so the desktop, the
+            // console's C command and an RF caller all add to the same fact.
             AppendLine(ConsoleLineKind.Error, $"Could not connect to {call}: {ex.Message}");
         }
     }
