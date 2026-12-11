@@ -371,6 +371,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// </summary>
     [ObservableProperty] private IReadOnlyList<ReadinessRow> _readiness = [];
 
+    /// <summary>
+    /// True when this run started with every network service off, because the
+    /// last run did not stop cleanly. The qualifier says so wherever the node
+    /// says what it is doing, and Attention keeps a row until the run ends.
+    /// </summary>
+    [ObservableProperty] private bool _isSafeMode;
+
+    partial void OnIsSafeModeChanged(bool value) => OnPropertyChanged(nameof(NodeStatusWord));
+
+    /// <summary>The node's state in the badge: "Running · Safe mode" when it is.</summary>
+    public string NodeStatusWord => IsSafeMode ? $"{StatusMessage} · Safe mode" : StatusMessage;
+
+    partial void OnStatusMessageChanged(string value) => OnPropertyChanged(nameof(NodeStatusWord));
+
     /// <summary>Connecting needs a running node.</summary>
     public bool CanConnect => IsRunning;
 
@@ -563,6 +577,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         // fault that took the last run down is not repeated before it is seen.
         _safeMode = SafeModeMarker.IsSet(DataDirectory);
         SafeModeMarker.Set(DataDirectory);
+
+        IsSafeMode = _safeMode;
 
         if (_safeMode)
         {
@@ -1707,6 +1723,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         // A reload is the way out of safe mode: the operator has read the
         // warning, so the network services are allowed to start again.
         _safeMode = false;
+        IsSafeMode = false;
 
         // Beacons and NET/ROM first: both send through the port manager, so
         // they must detach before the ports they depend on are torn down.
@@ -1779,14 +1796,30 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// </summary>
     private IReadOnlyList<ActivityRow> AttentionWarnings()
     {
-        if (IsFirstRun) return [];
+        var rows = new List<ActivityRow>();
 
-        return NodeReadiness.Build(Config)
+        // Safe mode is a fact about this run, not a note that can be dismissed:
+        // the row stays while the node runs in it. Its detail is the note's own
+        // sentence, taken by id, so the two cannot drift.
+        if (IsSafeMode)
+        {
+            string detail = ConfigNotes.Build(Config, safeMode: true, ModelFileMissing())
+                .FirstOrDefault(note => note.Id == "safe-mode")?.Text ?? "";
+
+            rows.Add(new ActivityRow(
+                "", "warning", detail, ActivityEntry.Warning,
+                "Show warnings", "table:5", "Safe mode is on"));
+        }
+
+        if (IsFirstRun) return rows;
+
+        rows.AddRange(NodeReadiness.Build(Config)
             .Where(check => !check.IsMet && check.Key != "call")
             .Select(check => new ActivityRow(
                 "", "warning", check.Sentence, ActivityEntry.Warning,
-                check.FixLabel, check.FixKey))
-            .ToList();
+                check.FixLabel, check.FixKey)));
+
+        return rows;
     }
 
     /// <summary>
@@ -1811,8 +1844,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             MailPending: Mailbox?.Store?.PendingForward.Count ?? 0,
             RmsState: RmsStatus,
             HfState: HfState,
+            // The safe-mode note is carried by AttentionWarnings, with its own
+            // title and action, so it is left out here rather than shown twice.
             FaultNotes: Notes
-                .Where(n => n.Severity == NoteSeverity.Error)
+                .Where(n => n.Severity == NoteSeverity.Error && n.Id != "safe-mode")
                 .Select(n => n.Text)
                 .ToList(),
             Services: [.. GatewayServices],

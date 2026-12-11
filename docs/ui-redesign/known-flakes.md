@@ -25,6 +25,9 @@ Two more tests failed once each earlier in the redesign work:
 - `KissTcpTransportTests.TcpTransport_ReportsACorruptFrameRatherThanDeliveringIt`
 - `PortRestartTests.AManualRestartDuringAPendingFaultRestartOpensThePortOnce`
   (3 opens against the expected 2)
+- `TrafficMonitorTests.Frames_crossing_a_loopback_port_reach_the_trace`
+  (`NullReferenceException` at `TrafficMonitorViewModel.cs:117`, seen once
+  while the two suites ran back to back; it passed alone)
 
 They did not fail in six clean sequential runs (three on `main`, three on this
 branch), so they are noted rather than listed as confirmed flakes. If one of

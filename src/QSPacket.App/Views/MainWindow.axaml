@@ -295,9 +295,15 @@
                     <TextBlock Classes="body" Text="{Binding StatusBar.MailChip}"
                                Foreground="{DynamicResource MutedBrush}"
                                VerticalAlignment="Center" />
-                    <TextBlock Classes="body" Text="{Binding StatusMessage}"
-                               Foreground="{DynamicResource AccentBrush}"
-                               VerticalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                        <Ellipse Width="6" Height="6"
+                                 Fill="{DynamicResource WarnBrush}"
+                                 IsVisible="{Binding IsSafeMode}"
+                                 VerticalAlignment="Center" />
+                        <TextBlock Classes="body" Text="{Binding NodeStatusWord}"
+                                   Foreground="{DynamicResource AccentBrush}"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
                 </StackPanel>
             </Grid>
         </Border>
@@ -491,9 +497,17 @@
                                                 Background="{DynamicResource InsetBrush}"
                                                 CornerRadius="4" Padding="9,3"
                                                 VerticalAlignment="Top">
-                                            <TextBlock Classes="caption"
-                                                       Text="{Binding StatusMessage}"
-                                                       Foreground="{DynamicResource TextBrush}" />
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <!--  The qualifier: a dot and a word,
+                                                      never the colour alone.  -->
+                                                <Ellipse Width="6" Height="6"
+                                                         Fill="{DynamicResource WarnBrush}"
+                                                         IsVisible="{Binding IsSafeMode}"
+                                                         VerticalAlignment="Center" />
+                                                <TextBlock Classes="caption"
+                                                           Text="{Binding NodeStatusWord}"
+                                                           Foreground="{DynamicResource TextBrush}" />
+                                            </StackPanel>
                                         </Border>
                                     </Grid>
 
@@ -606,6 +620,11 @@
                                                                    Foreground="{DynamicResource WarnBrush}"
                                                                    FontWeight="SemiBold" />
                                                     </StackPanel>
+                                                    <TextBlock Classes="body" Text="{Binding Title}"
+                                                               IsVisible="{Binding HasTitle}"
+                                                               FontWeight="SemiBold"
+                                                               TextWrapping="Wrap"
+                                                               Foreground="{DynamicResource TextBrush}" />
                                                     <TextBlock Classes="body" Text="{Binding Text}"
                                                                TextWrapping="Wrap"
                                                                Foreground="{DynamicResource TextBrush}" />

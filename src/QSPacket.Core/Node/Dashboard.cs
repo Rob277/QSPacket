@@ -97,10 +97,18 @@ public sealed record ActivityRow(
     string Text,
     int Level,
     string ActionLabel = "",
-    string ActionKey = "")
+    string ActionKey = "",
+    string Title = "")
 {
     /// <summary>True when the row can say how to get at the cause.</summary>
     public bool HasAction => ActionLabel.Length > 0;
+
+    /// <summary>
+    /// True when the row leads with a heading. A fault that is only a sentence
+    /// needs none; a condition with a name, such as safe mode, leads with it, so
+    /// the row can be found without reading the sentence.
+    /// </summary>
+    public bool HasTitle => Title.Length > 0;
 }
 
 /// <summary>Builds the recent activity list from the node's log.</summary>
