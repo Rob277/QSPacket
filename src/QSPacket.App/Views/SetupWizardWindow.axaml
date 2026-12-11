@@ -160,9 +160,9 @@
                 <!--   2. Radio. One question, five answers, because a new sysop
                       knows what is on the desk and not the word KISS.  -->
                 <StackPanel Spacing="14" IsVisible="{Binding IsRadioPage}">
-                    <TextBlock Text="How does this computer reach the radio?"
+                    <TextBlock Text="How is the radio connected?"
                                Classes="subhead" TextWrapping="Wrap" />
-                    <TextBlock Text="Pick the closest one. It sets the port for you, and you can change every value later."
+                    <TextBlock Text="Pick the closest one. QSPacket sets the port for you, and you can change every value later."
                                Foreground="{DynamicResource MutedBrush}" Classes="body"
                                TextWrapping="Wrap" />
 

@@ -25,7 +25,7 @@ something that exists.
 | N3 | **Setup settings in the Ctrl+K palette** | small | Setup has its own search by label and directive; the palette covered screens and commands only | **done** — see the note under N3 |
 | N4 | **A "Paper" light theme** | small–medium | Six themes shipped, including the high-contrast Shack; none was light-on-white | **done** — see the note under N4 |
 | N5 | **Plain-English notes on port timing** | medium | Config notes explain some directives; TXDelay, TXTail, Persist and Slot had none | **done** — see the note under N5 |
-| N6 | **"What did you buy?" hardware picker** | medium | Four start presets by radio set, and a per-port kind list; no picker by hardware | **done** — see the note under N6 |
+| N6 | **Hardware picker** | medium | Four start presets by radio set, and a per-port kind list; no picker by hardware | **done** — see the note under N6 |
 | N7 | **Traffic sparkline on each port card** | medium | The dashboard has minute rates, tiles and a fault list; no per-port history | **done** — see the note under N7 |
 | N8 | **Port fault chain** | medium–large | A down port showed one sentence of reason | **done** — see the note under N8 |
 | N9 | **Forwarding board** | — | The Forwarding window has per-peer cards, why each item waits, retry and transcript | **dropped** — the list stays |
@@ -220,7 +220,7 @@ string only.
 
 ---
 
-## N6 — "What did you buy?" hardware picker (medium)
+## N6 — Hardware picker (medium)
 
 **Why.** A new sysop knows the box on the desk, not the word "KISS". The wizard asks
 for the word first and the box second, which is backwards.
@@ -229,16 +229,21 @@ for the word first and the box second, which is backwards.
 port page has a kind list (soundcard, TCP modem, serial TNC, loopback).
 
 **Answer, 11 December 2026:** the question itself needs new words before the page order
-can be decided. "What did you buy?" assumes the sysop bought a box, which is wrong for
-someone running a modem program on the same computer. Write the wording first, with the
-four choices named in the sysop's words; choose the page order after that.
+can be decided. An early title, "What did you buy?", assumed the sysop bought a box,
+which is wrong for someone running a modem program on the same computer. The wording
+was written first, with the five choices named in the sysop's words; the page order
+followed.
 
 ### The wording, agreed 11 December 2026
 
-Heading, in one line: **How does this computer reach the radio?**
+Heading, in one line: **How is the radio connected?**
 
-Under it, one sentence: **Pick the closest one. It sets the port for you, and you can
-change every value later.**
+Under it, one sentence: **Pick the closest one. QSPacket sets the port for you, and you
+can change every value later.**
+
+The heading was "How does this computer reach the radio?" at first. Rob asked for
+different words on 11 December 2026. The new heading asks about the connection, so it
+fits a cable, a modem program and a club node, and it is shorter.
 
 The five choices, in the order a new sysop is most likely to meet them. Each label is
 what the button says; the line under it is what the wizard shows once it is chosen.
@@ -787,10 +792,11 @@ wizard's Listen button needs a running node to be seen at work.
 
 ## Answers from Rob, 11 December 2026
 
-1. **N6 page order:** not decided yet. The question needs new words first, because
-   "What did you buy?" does not fit a sysop who runs a modem program on the same
-   computer. Write the wording, then choose between a new page and the top of the port
-   page. N6 waits on that wording.
+1. **N6 page order:** done. The page needed new words first, because an early title did
+   not fit a sysop who runs a modem program on the same computer. The wording is now
+   "How is the radio connected?", and the question has its own page before Ports. Rob
+   asked for different words on 11 December 2026, and the heading and lead sentence
+   changed to the ones under N6.
 2. **N9 board:** no. The forwarding list stays as the only view, and the board is
    dropped.
 3. **N10 and N12:** both stay in the plan, marked as waiting. N10 waits on a research
