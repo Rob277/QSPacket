@@ -916,6 +916,51 @@ public sealed partial class SetupMenuViewModel : ObservableObject
         if (picked is not null) DireWolfPath = picked;
     }
 
+    /// <summary>
+    /// Opens the folder that holds the Dire Wolf the node will use, so a sysop
+    /// can see whether the program is there at all. A bare name is resolved the
+    /// same way the port open resolves it, so the folder shown is the one that
+    /// will be run.
+    /// </summary>
+    [RelayCommand]
+    private void OpenDireWolfFolder()
+    {
+        string resolved = QSPacket.Core.Ports.DireWolfLocator.Resolve(DireWolfPath);
+        string? folder = Path.GetDirectoryName(resolved);
+
+        try
+        {
+            if (OperatingSystem.IsWindows() && File.Exists(resolved))
+            {
+                System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{resolved}\"");
+                DireWolfFolderNote = $"Shown in Explorer: {resolved}";
+            }
+            else if (folder is { Length: > 0 } && Directory.Exists(folder))
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder)
+                {
+                    UseShellExecute = true,
+                });
+                DireWolfFolderNote = $"Opened {folder}";
+            }
+            else
+            {
+                DireWolfFolderNote =
+                    $"No Dire Wolf found at {resolved}. Use Browse... to pick the program file.";
+            }
+        }
+        catch (Exception ex)
+        {
+            DireWolfFolderNote = $"Could not open the folder: {ex.Message}";
+        }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDireWolfFolderNote))]
+    private string _direWolfFolderNote = "";
+
+    public bool HasDireWolfFolderNote => DireWolfFolderNote.Length > 0;
+
     [ObservableProperty] private string _direWolfPath = "";
 
     // ------------------------------------------------------- tests and warnings
@@ -974,6 +1019,8 @@ public sealed partial class SetupMenuViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(DireWolfWarning));
         OnPropertyChanged(nameof(HasDireWolfWarning));
+
+        DireWolfFolderNote = "";
     }
 
     /// <summary>

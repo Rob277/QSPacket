@@ -1725,7 +1725,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             config,
             _host?.Events.Snapshot() ?? [],
             rate?.FramesOutPerMinute ?? 0,
-            rate?.FramesInPerMinute ?? 0);
+            rate?.FramesInPerMinute ?? 0,
+            Config.DireWolfPath);
     }
 
     /// <summary>
@@ -1792,7 +1793,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
         string id = config.Id.Length > 0 ? config.Id : $"port {portNum}";
 
-        bool confirmed = ConfirmRestartAsync is null
+        // A down port has no station to drop, so the sysop fixing a cable and
+        // pressing Try again does not need a second question first. An open
+        // port keeps the question: restarting it interrupts someone.
+        bool isUp = _runtime.FindPort(portNum)?.IsActive == true;
+
+        bool confirmed = !isUp || ConfirmRestartAsync is null
             || await ConfirmRestartAsync(
                 id,
                 $"{id} will close and reopen. A station using it is dropped for a moment; the other ports keep running.");
@@ -1860,10 +1866,42 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     [RelayCommand]
     private void CheckNode()
     {
+        var report = BuildCheckReport();
+
+        AppendLine(ConsoleLineKind.Info, "Node check");
+
+        foreach (var item in report.Items)
+        {
+            AppendLine(
+                item.State == CheckState.Problem ? ConsoleLineKind.Error : ConsoleLineKind.Output,
+                item.Line);
+        }
+
+        AppendLine(ConsoleLineKind.Info, report.Summary);
+    }
+
+    /// <summary>
+    /// The same lines the console gets, as one block for the clipboard, so a
+    /// sysop can paste the whole state when asking for help. One builder, so
+    /// the copy and the console can never disagree.
+    /// </summary>
+    public string CheckReportText()
+    {
+        var report = BuildCheckReport();
+        var lines = new List<string> { "Node check" };
+
+        lines.AddRange(report.Items.Select(item => item.Line));
+        lines.Add(report.Summary);
+
+        return string.Join(Environment.NewLine, lines);
+    }
+
+    private CheckReport BuildCheckReport()
+    {
         var ports = _runtime.Ports.Select(port =>
         {
             var config = Config.Ports.FirstOrDefault(c => c.PortNum == port.PortNum);
-            var chain = PortFaultChain.Build(port, config);
+            var chain = PortFaultChain.Build(port, config, Config.DireWolfPath);
 
             return new CheckPort(
                 port.PortNum,
@@ -1876,24 +1914,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
                 config?.AudioDevice ?? "");
         }).ToList();
 
-        var report = CheckReport.Build(new CheckFacts(
+        return CheckReport.Build(new CheckFacts(
             Config.NodeCall,
             ports,
             Licenses is not null,
             Licenses?.RecordCount ?? 0,
             Config.LlmEnabled,
             ModelFileMissing()));
-
-        AppendLine(ConsoleLineKind.Info, "Node check");
-
-        foreach (var item in report.Items)
-        {
-            AppendLine(
-                item.State == CheckState.Problem ? ConsoleLineKind.Error : ConsoleLineKind.Output,
-                item.Line);
-        }
-
-        AppendLine(ConsoleLineKind.Info, report.Summary);
     }
 
     /// <summary>True when the assistant is on but the model it names is not there.</summary>

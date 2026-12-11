@@ -794,6 +794,7 @@ public sealed partial class NodeStateViewModel : ObservableObject
         string signature = string.Join('\u001F', rows.Select(r =>
             $"{r.PortNum}|{r.Id}|{r.State}|{r.StatusMessage}|{r.Quality}|"
             + $"{r.FramesTx}|{r.FramesRx}|{r.FramesBad}|{r.IsTransmitting}|{r.IsReceiving}|{r.StationLine}|{r.Spark}|"
+            + $"{r.LastFrameLine}|"
             + $"{r.IsDetailsOpen}|{r.CanRestart}|{string.Join('~', r.Diagnostics?.Lines.Select(l => $"{l.Label}={l.Value}") ?? [])}"));
 
         if (signature == _portsSignature) return;
@@ -1006,7 +1007,27 @@ public sealed record PortRow(
         {
             IsTransmitting = IsRecent(p.LastTx, now),
             IsReceiving = IsRecent(p.LastRx, now),
+            LastFrameLine = LastFrameText(p, now),
         };
+
+    /// <summary>
+    /// How long since the last frame in either direction. A rate of zero and a
+    /// dead port look the same; an age says which. Empty on a down port, where
+    /// the fault line already has the answer.
+    /// </summary>
+    private static string LastFrameText(PortStatus p, DateTimeOffset now)
+    {
+        if (!p.IsActive) return "";
+
+        DateTimeOffset? last = p.LastRx ?? p.LastTx ?? p.LastActivity;
+        if (last is not { } at) return "no frame yet";
+
+        TimeSpan age = now - at;
+
+        return age.TotalSeconds < 60 ? $"last frame {(int)Math.Max(0, age.TotalSeconds)}s ago"
+            : age.TotalMinutes < 60 ? $"last frame {(int)age.TotalMinutes} min ago"
+            : $"last frame {(int)age.TotalHours} h ago";
+    }
 
     public bool IsActive => State == "UP";
 
@@ -1044,6 +1065,11 @@ public sealed record PortRow(
     public string Spark { get; init; } = "";
 
     public bool HasSpark => Spark.Length > 0;
+
+    /// <summary>Age of the last frame, e.g. "last frame 2 min ago". Empty while down.</summary>
+    public string LastFrameLine { get; init; } = "";
+
+    public bool HasLastFrame => LastFrameLine.Length > 0;
 
     /// <summary>What the details panel shows, or null when the window has none.</summary>
     public PortDiagnostics? Diagnostics { get; init; }

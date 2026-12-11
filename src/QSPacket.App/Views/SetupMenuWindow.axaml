@@ -267,17 +267,23 @@
                     <StackPanel Spacing="3" MaxWidth="420" HorizontalAlignment="Left">
                         <TextBlock Classes="body" Text="Dire Wolf program"
                                    ToolTip.Tip="The Dire Wolf binary every soundcard port runs. A bare name such as direwolf means the copy on PATH; a full path picks a specific installation." />
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                             <TextBox x:Name="Set_DIREWOLFPATH" Grid.Column="0" Text="{Binding DireWolfPath}"
                                      PlaceholderText="direwolf" />
                             <Button Grid.Column="1" Content="Browse..." MinWidth="84"
                                     Command="{Binding BrowseForDireWolfCommand}" />
+                            <Button Grid.Column="2" Content="Open folder"
+                                    Command="{Binding OpenDireWolfFolderCommand}"
+                                    ToolTip.Tip="Open the folder that holds the Dire Wolf this node will run, so you can see whether the program is there." />
                         </Grid>
                         <TextBlock Classes="hint" TextWrapping="Wrap"
                                    Text="Used by every soundcard port. Leave it as direwolf to take the copy that is installed on PATH." />
                         <TextBlock Classes="caption" Text="{Binding DireWolfWarning}"
                                    IsVisible="{Binding HasDireWolfWarning}"
                                    Foreground="{DynamicResource WarnBrush}" TextWrapping="Wrap" />
+                        <TextBlock Classes="caption" Text="{Binding DireWolfFolderNote}"
+                                   IsVisible="{Binding HasDireWolfFolderNote}"
+                                   Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                     </StackPanel>
 
                     <Grid ColumnDefinitions="240,*" ColumnSpacing="12">

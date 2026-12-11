@@ -614,6 +614,15 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
+    /// <summary>Copies the node check as one block, for a sysop asking for help.</summary>
+    private void OnCopyNodeReport(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel vm) return;
+
+        CopyText(vm.CheckReportText());
+        vm.AppendLine(ConsoleLineKind.Info, "Node check report copied to the clipboard.");
+    }
+
     private void CopyText(string text)
     {
         try

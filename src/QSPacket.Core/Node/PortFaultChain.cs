@@ -33,7 +33,8 @@ public sealed record PortFaultChain(IReadOnlyList<PortFaultLink> Links)
     /// <summary>What to check on the cable, the modem program or the peer.</summary>
     public const string CheckCable = "Check that the cable is seated and the TNC is switched on.";
 
-    public const string CheckDireWolf = "Start Dire Wolf, or check the port's audio device name.";
+    public const string CheckDireWolf =
+        "Start Dire Wolf beside QSPacket or on PATH, then check the audio device name.";
 
     public const string CheckAudio = "Check the audio device name on the port, then start Dire Wolf.";
 
@@ -65,7 +66,12 @@ public sealed record PortFaultChain(IReadOnlyList<PortFaultLink> Links)
     /// one the open attempt recorded, so a down port with no stage shows "not
     /// checked" for the links after the port rather than inventing a fault.
     /// </summary>
-    public static PortFaultChain Build(PortStatus status, PortConfig? config)
+    /// <param name="direWolfPath">
+    /// The global DIREWOLFPATH, for the advice on a soundcard port. Optional:
+    /// a caller that does not know it gets the default sentence.
+    /// </param>
+    public static PortFaultChain Build(
+        PortStatus status, PortConfig? config, string? direWolfPath = null)
     {
         ArgumentNullException.ThrowIfNull(status);
 
@@ -85,7 +91,7 @@ public sealed record PortFaultChain(IReadOnlyList<PortFaultLink> Links)
             return new PortFaultChain(links);
         }
 
-        links.Add(Transport(status, config));
+        links.Add(Transport(status, config, direWolfPath));
 
         if (DeviceName(config) is { } device) links.Add(Device(status, config, device));
 
@@ -99,14 +105,15 @@ public sealed record PortFaultChain(IReadOnlyList<PortFaultLink> Links)
         string.IsNullOrWhiteSpace(status.StatusMessage) ? "no reason given" : status.StatusMessage;
 
     /// <summary>The link to the program or the peer the config names.</summary>
-    private static PortFaultLink Transport(PortStatus status, PortConfig config)
+    private static PortFaultLink Transport(
+        PortStatus status, PortConfig config, string? direWolfPath)
     {
         string type = config.Type.ToUpperInvariant();
         string host = config.IpAddr.Trim().Length > 0 ? config.IpAddr.Trim() : "127.0.0.1";
 
         (string name, string detail, string hint) = type switch
         {
-            "SOUNDCARD" => ("Dire Wolf", "started by QSPacket on a KISS TCP port", CheckDireWolf),
+            "SOUNDCARD" => ("Dire Wolf", "started by QSPacket on a KISS TCP port", DireWolfHint(direWolfPath)),
             "VARA" => ($"{VaraName(config)} at {host}:{config.TcpPort ?? 0}", "the modem program holds the radio", CheckModem),
             "AXUDP" or "AXIP" => ($"Peer at {host}:{config.UdpPort ?? config.TcpPort ?? 0}", "an AX.25-over-IP link", CheckPeer),
             "TELNET" => ($"Telnet listener on {host}:{config.TcpPort ?? 0}", "the node's own listener", CheckListener),
@@ -148,4 +155,18 @@ public sealed record PortFaultChain(IReadOnlyList<PortFaultLink> Links)
 
     private static string VaraName(PortConfig config) =>
         config.VaraProgram.Trim().Length > 0 ? config.VaraProgram.Trim() : "VARA modem";
+
+    /// <summary>
+    /// What to check for Dire Wolf, naming the place the node looks. A sysop
+    /// with no Dire Wolf cannot guess which program or which folder the node
+    /// means, and a bare name is found beside the program or on PATH.
+    /// </summary>
+    private static string DireWolfHint(string? direWolfPath)
+    {
+        string path = (direWolfPath ?? "").Trim();
+
+        return path.Length == 0 || path.Equals("direwolf", StringComparison.OrdinalIgnoreCase)
+            ? CheckDireWolf
+            : $"Start Dire Wolf at {path}, then check the audio device name.";
+    }
 }

@@ -45,7 +45,8 @@ public sealed record PortDiagnostics(
         PortConfig? config,
         IEnumerable<RuntimeEvent> events,
         double txPerMinute,
-        double rxPerMinute)
+        double rxPerMinute,
+        string? direWolfPath = null)
     {
         ArgumentNullException.ThrowIfNull(status);
         ArgumentNullException.ThrowIfNull(events);
@@ -67,7 +68,7 @@ public sealed record PortDiagnostics(
                 ? "none"
                 : status.FramesBad == 1 ? "1 bad frame" : $"{status.FramesBad} bad frames",
             LastErrorFor(status, config, events),
-            PortFaultChain.Build(status, config));
+            PortFaultChain.Build(status, config, direWolfPath));
     }
 
     /// <summary>The rows the details panel shows, in the order a fault is read.</summary>

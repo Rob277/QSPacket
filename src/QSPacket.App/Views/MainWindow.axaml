@@ -411,11 +411,17 @@
                                                Foreground="{DynamicResource MutedBrush}"
                                                />
                                 </Grid>
-                                <Button Content="Check this node"
-                                        Command="{Binding CheckNodeCommand}"
-                                        HorizontalAlignment="Left"
-                                        MinWidth="120"
-                                        ToolTip.Tip="Checks callsign, ports, licences, assistant and audio in the console. Runs nothing and keys nothing." />
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <Button Content="Check this node"
+                                            Command="{Binding CheckNodeCommand}"
+                                            MinWidth="120"
+                                            ToolTip.Tip="Checks callsign, ports, licences, assistant and audio in the console. Runs nothing and keys nothing." />
+                                    <!--  The same lines, as one block, so a sysop can
+                                          paste the whole state when asking for help.  -->
+                                    <Button Content="Copy report"
+                                            Click="OnCopyNodeReport"
+                                            ToolTip.Tip="Copy the whole node check to the clipboard, ready to paste when you ask for help." />
+                                </StackPanel>
                             </StackPanel>
                         </Border>
 
@@ -487,6 +493,15 @@
                                                            AutomationProperties.Name="Traffic for the last minute on this port"
                                                            ToolTip.Tip="Frames in and out on this port, second by second, for the last minute. A flat line means no traffic." />
 
+                                                <!-- a flat line cannot say whether the
+                                                     port is quiet or dead; the age can -->
+                                                <TextBlock Classes="caption" Text="{Binding LastFrameLine}"
+                                                           IsVisible="{Binding HasLastFrame}"
+                                                           Foreground="{DynamicResource MutedBrush}"
+                                                           Margin="15,0,0,0"
+                                                           AutomationProperties.Name="How long since this port carried a frame"
+                                                           ToolTip.Tip="When this port last carried a frame, in either direction" />
+
                                                 <!-- a down port names the link that failed, so
                                                      the cable, the modem program and the config
                                                      are not all suspects at once -->
@@ -508,6 +523,20 @@
                                                            TextWrapping="Wrap" Margin="15,0,0,0"
                                                            AutomationProperties.Name="What to check for this port"
                                                            ToolTip.Tip="The first thing to check for the link that failed" />
+                                                <!-- the advice ends by naming a cable or a
+                                                     program; after the sysop fixes it, this is
+                                                     the button that tries the port again -->
+                                                <Button Content="Try again"
+                                                        Classes="tab"
+                                                        Padding="7,1"
+                                                        Margin="15,2,0,0"
+                                                        HorizontalAlignment="Left"
+                                                        IsVisible="{Binding HasFaultAdvice}"
+                                                        IsEnabled="{Binding CanRestart}"
+                                                        AutomationProperties.Name="Try this port again"
+                                                        Command="{Binding $parent[ItemsControl].DataContext.State.RestartPortCommand}"
+                                                        CommandParameter="{Binding PortNum}"
+                                                        ToolTip.Tip="Close and reopen this port now. It is down, so no station is dropped." />
 
                                                 <!-- port actions: details, the traffic for this
                                                      port alone, and a restart that asks first -->

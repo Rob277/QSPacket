@@ -314,7 +314,28 @@ public class PortDiagnosticsTests
             status,
             new PortConfig { PortNum = 1, Id = "vhf", Type = "SOUNDCARD", AudioDevice = "0.0.0.0" });
 
-        Assert.Equal("Start Dire Wolf, or check the port's audio device name.", chain.FailedAdvice);
+        Assert.Equal(PortFaultChain.CheckDireWolf, chain.FailedAdvice);
+        Assert.Contains("PATH", chain.FailedAdvice);
+    }
+
+    [Fact]
+    public void A_soundcard_fault_names_the_Dire_Wolf_path_the_node_will_use()
+    {
+        var status = new PortStatus
+        {
+            PortNum = 1,
+            Id = "vhf",
+            IsActive = false,
+            StatusMessage = "Could not start Dire Wolf.",
+            FailedStage = PortFailureStage.Transport,
+        };
+
+        var chain = PortFaultChain.Build(
+            status,
+            new PortConfig { PortNum = 1, Id = "vhf", Type = "SOUNDCARD", AudioDevice = "0.0.0.0" },
+            @"C:\Ham\direwolf\direwolf.exe");
+
+        Assert.Contains(@"C:\Ham\direwolf\direwolf.exe", chain.FailedAdvice);
     }
 
     [Fact]
