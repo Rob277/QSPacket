@@ -1,6 +1,6 @@
 # Plan 4 — The new sysop experience
 
-**Status:** started — N1 to N8, N11 and N13 done; N10 and N12 wait on decisions (N9 dropped). **Owner:** Rob. **Last updated:** 11 December 2026.
+**Status:** started — N1 to N8, N11 and N13 done; N10 decided (relative audio meter); N9 dropped and N12 not built. **Owner:** Rob. **Last updated:** 11 December 2026.
 
 **Where this came from:** an outside review of the program as a first-time sysop sees it.
 Its main point is right: QSPacket already does most of what a node needs, but it says
@@ -32,7 +32,7 @@ something that exists.
 | N10 | **VU meter and RX audio monitor** | large, needs research | No audio level is measured anywhere in the program | **decided** — a relative meter read from Dire Wolf's own output; see N10 |
 | N11 | **Assistant that suggests, not just answers** | large, needs care | `ASK` answered questions and `CONFIRM` applied a proposal; nothing watched the log | **done** — see the note under N11 |
 | N13 | **"Check this node"** | medium | Ports, licences, warnings and notices each held one part of "is it working" | **done** — see the note under N13 |
-| N12 | **Web page as a node manager** | large, security decision | The status page is read-only, off by default, loopback only, token beyond it | waits on Rob — the plan recommends closing it; see N12 |
+| N12 | **Web page as a node manager** | large, security decision | The status page is read-only, off by default, loopback only, token beyond it | **decided** — not built; see N12 |
 
 ## Rules for this plan
 
@@ -606,6 +606,11 @@ If the answers are not clear, stop. The read-only page already covers the common
 questions. The read-only page already answers the question a phone is actually used for,
 and every reply to question 3 is a new remote write path with its own proof-of-sysop
 problem. Rob has not answered yet; until he does, this stays unbuilt.
+
+**Decision:** not built. The plan records it as closed so it stops waiting as an open
+item: no remote write path is added, and the read-only status page is unchanged. It
+reopens only if Rob asks for a phone manager by name, and then the three questions above
+come first.
 
 ---
 
