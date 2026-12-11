@@ -498,6 +498,82 @@ public sealed partial class SetupWizardViewModel : ObservableObject
         await row.TestPttAsync(ConfirmAsync);
     }
 
+    /// <summary>
+    /// Listens on one port for ten seconds and says what it heard. The other
+    /// half of the PTT test: a node whose radio keys but hears nothing looks
+    /// healthy until the first station calls. Nothing is transmitted.
+    /// </summary>
+    [RelayCommand]
+    private async Task TestReceiveAsync(PortEditRow? row)
+    {
+        if (row is null || IsTestingReceive) return;
+
+        var before = _main.State.Ports.FirstOrDefault(p => p.PortNum == row.PortNum);
+        string id = row.Id.Length > 0 ? row.Id : $"port {row.PortNum}";
+
+        if (before is null)
+        {
+            ReceiveTestResult =
+                $"{id} is not part of the running node yet. Finish the wizard, start the node, "
+                + "then open the wizard again to listen.";
+            return;
+        }
+
+        if (!before.IsActive)
+        {
+            ReceiveTestResult =
+                $"{id} is down, so it cannot hear anything. Fix the link first; the port card "
+                + "names what failed.";
+            return;
+        }
+
+        IsTestingReceive = true;
+        ReceiveTestResult = $"Listening on {id} for 10 seconds. Nothing is transmitted.";
+
+        long frames = before.FramesRx;
+        long bad = before.FramesBad;
+
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            IsTestingReceive = false;
+        }
+
+        var after = _main.State.Ports.FirstOrDefault(p => p.PortNum == row.PortNum);
+        if (after is null) return;
+
+        ReceiveTestResult = ReceiveSentence(id, (int)(after.FramesRx - frames), (int)(after.FramesBad - bad));
+    }
+
+    /// <summary>What the ten-second listen found, in one sentence.</summary>
+    public static string ReceiveSentence(string id, int frames, int bad)
+    {
+        if (frames <= 0)
+            return $"Heard nothing on {id} in 10 seconds. Check the antenna, the squelch and the "
+                 + "audio level, then listen again.";
+
+        if (bad > 0)
+            return $"Heard {frames} frame(s) on {id}, but {bad} did not decode. Check the audio "
+                 + "level and the modem speed.";
+
+        return $"Good: heard {frames} frame{(frames == 1 ? "" : "s")} on {id} in 10 seconds.";
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasReceiveTestResult))]
+    private string _receiveTestResult = "";
+
+    public bool HasReceiveTestResult => ReceiveTestResult.Length > 0;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanTestReceive))]
+    private bool _isTestingReceive;
+
+    public bool CanTestReceive => !IsTestingReceive;
+
     /// <summary>Raised when the wizard should close; true when it saved.</summary>
     public event EventHandler<bool>? CloseRequested;
 

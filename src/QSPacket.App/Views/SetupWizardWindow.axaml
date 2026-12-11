@@ -375,6 +375,21 @@
                                     </StackPanel>
                                 </StackPanel>
 
+                                <!-- The other half of the proof: a radio that keys
+                                     but hears nothing looks healthy until the first
+                                     station calls. -->
+                                <StackPanel Spacing="3">
+                                    <Button Content="Listen 10 s" MinWidth="86" HorizontalAlignment="Left"
+                                            IsEnabled="{Binding $parent[Window].((vm:SetupWizardViewModel)DataContext).CanTestReceive}"
+                                            Command="{Binding $parent[Window].((vm:SetupWizardViewModel)DataContext).TestReceiveCommand}"
+                                            CommandParameter="{Binding}"
+                                            ToolTip.Tip="Listen on this port for ten seconds and say what it heard. Nothing is transmitted; the node must be running." />
+                                    <TextBlock Text="{Binding $parent[Window].((vm:SetupWizardViewModel)DataContext).ReceiveTestResult}"
+                                               IsVisible="{Binding $parent[Window].((vm:SetupWizardViewModel)DataContext).HasReceiveTestResult}"
+                                               Classes="caption"
+                                               Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+
                                 <Separator />
 
                                 <!-- VARA -->
