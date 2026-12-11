@@ -4,6 +4,7 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using QSPacket.App.Converters;
 using QSPacket.App.Services;
 using QSPacket.App.ViewModels;
 using QSPacket.App.Views;
@@ -169,9 +170,18 @@ public sealed class CaptureTests
 
             body.Children.Add(Caption("pageTitle", "Selected surfaces against a healthy marker"));
             body.Children.Add(Caption("sectionHeading", "SERVICES"));
-            body.Children.Add(ServiceRow("Healthy", "Winlink RMS", "On", "Healthy", round: true));
-            body.Children.Add(ServiceRow("WarningAmber", "Winlink HF (ARDOP)", "Starting", "WarningAmber", round: true));
-            body.Children.Add(ServiceRow("FaultRed", "BBS", "Failed", "FaultRed", round: false));
+
+            // The lines come from the builder the card uses, and the marker
+            // from the converters it binds to, so the picture cannot show a
+            // state the window would not draw.
+            foreach (ServiceLine line in ServiceLines.Build(new ServiceReadings(true, "running", true, "starting")))
+                body.Children.Add(ServiceRow(line.Name, line));
+
+            ServiceLine failed = ServiceLines.Build(
+                new ServiceReadings(false, "", true, "Failed: ARDOPCALL is empty."))[0];
+
+            // The name is a label here; the state, word and marker are real.
+            body.Children.Add(ServiceRow("Mailbox", failed));
 
             body.Children.Add(Caption("sectionHeading", "TABS"));
             body.Children.Add(Tabs());
@@ -204,15 +214,18 @@ public sealed class CaptureTests
     }
 
     /// <summary>One service line, drawn the way the Services card draws it.</summary>
-    private static StackPanel ServiceRow(string token, string name, string word, string wordToken, bool round)
+    private static StackPanel ServiceRow(string name, ServiceLine service)
     {
         var marker = new Border
         {
             Width = 8,
             Height = 8,
-            CornerRadius = new Avalonia.CornerRadius(round ? 4 : 0),
-            Background = Token(token),
-            BorderBrush = Token(token),
+            CornerRadius = (Avalonia.CornerRadius)new MarkerShapeConverter()
+                .Convert(service.Lamp, typeof(Avalonia.CornerRadius), null, System.Globalization.CultureInfo.InvariantCulture)!,
+            Background = (Avalonia.Media.IBrush)new StateFillConverter()
+                .Convert(service.Lamp, typeof(Avalonia.Media.IBrush), null, System.Globalization.CultureInfo.InvariantCulture)!,
+            BorderBrush = (Avalonia.Media.IBrush)new StateBrushConverter()
+                .Convert(service.Lamp, typeof(Avalonia.Media.IBrush), null, System.Globalization.CultureInfo.InvariantCulture)!,
             BorderThickness = new Avalonia.Thickness(1.5),
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
         };
@@ -220,7 +233,7 @@ public sealed class CaptureTests
         var line = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8 };
         line.Children.Add(marker);
         line.Children.Add(new TextBlock { Text = name, Foreground = Token("MainText"), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
-        line.Children.Add(new TextBlock { Text = word, Foreground = Token(wordToken), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
+        line.Children.Add(new TextBlock { Text = service.StateWord, Foreground = Token("MutedText"), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
 
         return line;
     }

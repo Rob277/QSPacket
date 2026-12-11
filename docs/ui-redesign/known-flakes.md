@@ -30,6 +30,23 @@ They did not fail in six clean sequential runs (three on `main`, three on this
 branch), so they are noted rather than listed as confirmed flakes. If one of
 them fails again on `main`, add it above with the message and the line.
 
+## `MainWindowSmokeTests.The_preset_mode_buttons_are_one_choice`
+
+- **Seen:** 1 of 4 App runs on this branch, 0 of 3 on `main`.
+- **Message:** `Assert.True() Failure` at `MainWindowSmokeTests.cs:92`, on
+  `replace.IsChecked` right after the Setup window is shown.
+- **On main:** three sequential runs of
+  `dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-build --filter "Category!=Captures"`
+  all passed (610/610). So the failure is not on `main`.
+- **Leak check:** nothing in the test suite stores a preset or a setting
+  between tests. `ThemeWindowTests` applies a palette to the running
+  application but resets it to Default in a `finally`, and the only static
+  switch in the app is `MainWindowViewModel.ConfigPathOverride`, which no test
+  in this collection sets. The assertion reads a radio button's bound
+  `IsChecked` before it has been set, so the shape is a binding/template
+  timing issue, not saved state.
+- **Status:** observed once, not reproduced. Not fixed.
+
 ## How this was measured
 
 `dotnet test tests/QSPacket.Core.Tests -c Release --no-build`, three times in a

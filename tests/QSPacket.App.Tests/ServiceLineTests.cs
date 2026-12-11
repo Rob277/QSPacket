@@ -1,3 +1,5 @@
+using Avalonia.Media;
+using QSPacket.App.Converters;
 using QSPacket.App.ViewModels;
 using QSPacket.Core.Node;
 using Xunit;
@@ -52,6 +54,26 @@ public class ServiceLineTests
         Assert.Equal(LampState.Up, lines[1].Lamp);
         Assert.Equal("On", lines[1].StateWord);
         Assert.Equal("", lines[1].Sentence);
+    }
+
+    [Fact]
+    public void AStartingServiceIsNeutralAndHollow()
+    {
+        // Starting is a wait, not a fault and not a warning: the marker is a
+        // hollow ring in the muted shade, and it is never the amber a warning
+        // wears. The word says the rest.
+        IReadOnlyList<ServiceLine> lines = ServiceLines.Build(Read(rmsState: "starting"));
+        ServiceLine rms = lines[0];
+
+        Assert.Equal("Starting", rms.StateWord);
+        Assert.Equal(LampState.Off, rms.Lamp);
+        Assert.False(rms.IsFault);
+
+        IBrush? stroke = StateBrushConverter.StateBrush(LampState.Off);
+        IBrush? warning = ThemedBrushes.Get("WarnBrush", "#E6B45D");
+
+        Assert.NotEqual(warning, stroke);
+        Assert.Same(Brushes.Transparent, StateFillConverter.Fill(LampState.Off));
     }
 
     [Fact]

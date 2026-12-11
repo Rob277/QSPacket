@@ -100,9 +100,11 @@ public sealed class StringMatchConverter : IValueConverter
 public sealed class StateFillConverter : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        value is LampState.Up
-            ? StateBrushConverter.StateBrush(LampState.Up)
-            : Brushes.Transparent;
+        value is LampState state ? Fill(state) : Brushes.Transparent;
+
+    /// <summary>Solid only when up, so a lamp that is off or failed is a ring.</summary>
+    public static IBrush Fill(LampState state) =>
+        state == LampState.Up ? StateBrushConverter.StateBrush(LampState.Up) : Brushes.Transparent;
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();
