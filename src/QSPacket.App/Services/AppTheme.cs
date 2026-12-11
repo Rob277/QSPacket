@@ -153,6 +153,54 @@ public sealed class ThemePalette
         return Mix(accent, away, high);
     }
 
+    /// <summary>
+    /// The old role keys, each answered by the token that now owns the job.
+    /// <para>
+    /// A view that asks for <c>TextBrush</c> and one that asks for
+    /// <c>MainTextBrush</c> mean the same thing, so they must get the same
+    /// colour. Keeping the old names as aliases lets the views move one at a
+    /// time without a shade that only one of the two names follows.
+    /// </para>
+    /// <para>
+    /// Border is deliberately absent: the sysop's Border swatch draws card
+    /// edges, and <c>ControlBorder</c> is the stronger edge of a field, which
+    /// is a different job.
+    /// </para>
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> Aliases { get; } =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["TextBrush"] = "MainText",
+            ["MutedBrush"] = "MutedText",
+            ["SurfaceBrush"] = "AppBackground",
+            ["PanelBrush"] = "NavSurface",
+            ["CardBrush"] = "PrimarySurface",
+            ["HoverBrush"] = "RaisedSurface",
+            ["LineBrush"] = "SubtleSeparator",
+            ["AccentBrush"] = "AccentTeal",
+            ["AccentTextBrush"] = "OnPrimaryText",
+            ["WarnBrush"] = "WarningAmber",
+            ["DownBrush"] = "FaultRed",
+        };
+
+    /// <summary>
+    /// The colour behind each old role key, taken from the token that owns the
+    /// job. The window publishes these; a test reads them, so the promise that
+    /// “TextBrush is MainText” is checked rather than assumed.
+    /// </summary>
+    public IReadOnlyDictionary<string, Color> AliasColours()
+    {
+        IReadOnlyDictionary<string, Color> tokens = Tokens();
+        var colours = new Dictionary<string, Color>(StringComparer.Ordinal);
+
+        foreach (var (alias, token) in Aliases)
+        {
+            if (tokens.TryGetValue(token, out Color colour)) colours[alias] = colour;
+        }
+
+        return colours;
+    }
+
     /// <summary>The information blue the focus ring and links are built from.</summary>
     private static readonly Color InformationBlue = Color.Parse("#78AEE8");
 
@@ -339,10 +387,21 @@ public static class AppTheme
 
         // The shared tokens land under their own names, so a view asks for a
         // job ("the edge of a field") and every theme answers it.
-        foreach (var (key, colour) in palette.Tokens())
+        IReadOnlyDictionary<string, Color> tokens = palette.Tokens();
+
+        foreach (var (key, colour) in tokens)
         {
             application.Resources[key + "Brush"] = new SolidColorBrush(colour);
             application.Resources[key + "Color"] = colour;
+        }
+
+        // The old role keys answer with the token's colour, so a view that still
+        // names the role and one that names the job cannot drift apart. This
+        // runs last: an alias must not undo a token that was raised for contrast.
+        foreach (var (alias, colour) in palette.AliasColours())
+        {
+            application.Resources[alias] = new SolidColorBrush(colour);
+            application.Resources[alias.Replace("Brush", "Color")] = colour;
         }
     }
 }
