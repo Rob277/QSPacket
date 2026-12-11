@@ -21,7 +21,10 @@ public class TextScaleTests
         await using var main = New();
 
         // The floor is the design size: 960 never fitted the three columns.
+        // The design size lives in ShellLimits, not in the XAML.
         Assert.Equal(1.0, main.UiScale);
+        Assert.Equal(QSPacket.Core.Shell.ShellLimits.BaseWindowWidth, main.BaseWindowWidth);
+        Assert.Equal(QSPacket.Core.Shell.ShellLimits.BaseWindowHeight, main.BaseWindowHeight);
         Assert.Equal(1200, main.MinWindowWidth);
         Assert.Equal(780, main.MinWindowHeight);
 

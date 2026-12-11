@@ -53,6 +53,15 @@ public sealed class ShellState
 /// </summary>
 public static class ShellLimits
 {
+    /// <summary>
+    /// The size the window's layout is designed for. It is the one number the
+    /// window floor and the content's minimum both come from, in layout units:
+    /// the text size multiplies it and nothing else repeats it.
+    /// </summary>
+    public const double BaseWindowWidth = 1200;
+
+    public const double BaseWindowHeight = 780;
+
     public const double DefaultLeftWidth = 260;
     public const double DefaultRightWidth = 340;
 

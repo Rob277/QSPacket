@@ -642,11 +642,19 @@ at 125% gives about 1093x614, and at 130% text the floor is 1560x1014. The windo
 clamped to 1093x614, and the layout would then be arranged at 841x472, far below the
 1200x780 it was designed for, so panels clipped. The scaled root now sits in a scroll
 viewer and keeps its base layout as a minimum, so that case scrolls instead of squeezing:
-the content stays 1200x780 (1454x838 at 130%) and both scroll bars are automatic. A capture
-at 1093x614 at 130% showed the top-left of a complete window with a horizontal bar, and a
-second capture scrolled to the far corner showed the command bar, the status bar and the
-whole right panel, so nothing is unreachable. `SmallWindowScrollTests` holds that: the
-extent stays at or above 1200x780 and both bars are automatic. The console toolbar also left a stray
+the content is exactly the base size times the text size (1560x1014 at 130%) and both
+scroll bars are automatic. A capture at 1093x614 at 130% showed the top-left of a complete
+window with a horizontal bar, and a second capture scrolled to the far corner showed the
+command bar, the status bar and the whole right panel, so nothing is unreachable.
+
+Getting that minimum to hold took one more correction. The first attempt put it on the
+transform control, and the measured extent came out at 1454x838, not 1560x1014: the
+control reports its child's size through the transform and the minimum on it did not
+survive that. The minimum now sits on the content panel itself, in layout units. Its
+1200x780 value lives once, in `ShellLimits`, and the window's floor multiplies it, so the
+XAML no longer carries a second copy. `SmallWindowScrollTests` holds both ends: the small
+window's extent is exactly 1560x1014 at 130% with both bars automatic, and a 1600x950
+window at 100% stretches to fill it, with no scroll bars. The console toolbar also left a stray
 separator tick at the start of its wrapped second line; it is gone. Setup and the wizard
 were looked at at their smallest sizes and needed no change: their body scrolls, and the
 footer buttons stay whole. A 130% frame at 1560x1014 is a complete window with every

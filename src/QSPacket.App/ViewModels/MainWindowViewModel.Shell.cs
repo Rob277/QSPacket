@@ -112,15 +112,22 @@ public sealed partial class MainWindowViewModel
     }
 
     /// <summary>
-    /// The smallest window that still fits the layout at this text size. The
-    /// design size is 1200x780 and the old 960x600 floor never fitted it: at
-    /// 960 the three columns and the console toolbar are wider than the window.
-    /// So the floor is the design size, grown with the text size, and the
-    /// window scrolls if a small screen is still smaller than that.
+    /// The size the layout is designed for, in layout units. The window floor
+    /// and the content's own minimum both read it from here, so the 1200x780
+    /// exists in one place. The old 960x600 floor never fitted the three columns.
     /// </summary>
-    public double MinWindowWidth => 1200 * UiScale;
+    public double BaseWindowWidth => ShellLimits.BaseWindowWidth;
 
-    public double MinWindowHeight => 780 * UiScale;
+    public double BaseWindowHeight => ShellLimits.BaseWindowHeight;
+
+    /// <summary>
+    /// The smallest window that still fits the layout at this text size. It is
+    /// the design size grown with the text size, and the window scrolls if a
+    /// small screen is still smaller than that.
+    /// </summary>
+    public double MinWindowWidth => BaseWindowWidth * UiScale;
+
+    public double MinWindowHeight => BaseWindowHeight * UiScale;
 
     public string TextScaleLabel => $"Text size: {_shell.TextScalePercent}%";
 

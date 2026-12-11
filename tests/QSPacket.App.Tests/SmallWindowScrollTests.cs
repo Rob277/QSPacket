@@ -49,16 +49,55 @@ public class SmallWindowScrollTests
             Assert.Equal(ScrollBarVisibility.Auto, scroll.HorizontalScrollBarVisibility);
             Assert.Equal(ScrollBarVisibility.Auto, scroll.VerticalScrollBarVisibility);
 
-            // The content keeps at least its base layout and is scrolled, not
-            // squeezed below the size the panels were designed for.
-            Assert.True(
-                scroll.Extent.Width >= 1200,
-                $"content width {scroll.Extent.Width} is below the 1200 base layout");
-            Assert.True(
-                scroll.Extent.Height >= 780,
-                $"content height {scroll.Extent.Height} is below the 780 base layout");
+            // The content is exactly the base layout times the text size, not
+            // merely close to it: 1200x780 at 130% is 1560x1014.
+            double expectedWidth = 1200 * vm.UiScale;
+            double expectedHeight = 780 * vm.UiScale;
+
+            Assert.Equal(expectedWidth, scroll.Extent.Width, 1);
+            Assert.Equal(expectedHeight, scroll.Extent.Height, 1);
 
             Assert.True(scroll.Extent.Height > scroll.Viewport.Height);
+            Assert.True(scroll.Extent.Width > scroll.Viewport.Width);
+        }
+        finally
+        {
+            window.Close();
+            await vm.DisposeAsync();
+        }
+    });
+
+    /// <summary>
+    /// A window with room must still fill it: no scroll bars, and the content
+    /// at the window's own size rather than stuck at the base layout.
+    /// </summary>
+    [Fact]
+    public Task A_large_window_at_100_percent_stretches_to_fill() => RunUi(async () =>
+    {
+        var vm = new MainWindowViewModel
+        {
+            ConfigPath = Path.Combine(
+                Path.GetTempPath(), "qspacket-large-" + Guid.NewGuid().ToString("N"), "qspacket.cfg"),
+        };
+
+        var window = new MainWindow { DataContext = vm };
+        window.Show();
+
+        try
+        {
+            window.Width = 1600;
+            window.Height = 950;
+
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var scroll = window.GetVisualDescendants().OfType<ScrollViewer>().First();
+
+            Assert.Equal(1600, scroll.Viewport.Width, 1);
+            Assert.Equal(950, scroll.Viewport.Height, 1);
+            Assert.Equal(scroll.Viewport.Width, scroll.Extent.Width, 1);
+            Assert.Equal(scroll.Viewport.Height, scroll.Extent.Height, 1);
         }
         finally
         {

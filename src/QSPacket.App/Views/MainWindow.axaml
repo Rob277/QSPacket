@@ -66,16 +66,19 @@
          cut the right and bottom edges.
 
          The scroll viewer is for the case where the screen is smaller than the
-         scaled floor: the content keeps its 1200x780 base layout (MinWidth and
-         MinHeight below) and scrolls, instead of being arranged smaller than
+         scaled floor: the content keeps its 1200x780 base layout (the minimum
+         on the panel below) and scrolls, instead of being arranged smaller than
          the design and having its panels cut off. Where there is room, the
-         control stretches and fills the window as before. -->
+         control stretches and fills the window as before. The minimum sits on
+         the content in layout units, not on the transform control, so the
+         scaled size is exactly the base size times the text size. -->
     <ScrollViewer HorizontalScrollBarVisibility="Auto"
                   VerticalScrollBarVisibility="Auto"
                   Background="{DynamicResource SurfaceBrush}">
-    <LayoutTransformControl LayoutTransform="{Binding UiTransform}"
-                           MinWidth="1200" MinHeight="780">
-    <DockPanel LastChildFill="True">
+    <LayoutTransformControl LayoutTransform="{Binding UiTransform}">
+    <DockPanel LastChildFill="True"
+               MinWidth="{Binding BaseWindowWidth}"
+               MinHeight="{Binding BaseWindowHeight}">
 
         <!--   menu: File is the files the node reads, writes or is set up from;
                Node is what you do with the running node; Setup is every setting,
