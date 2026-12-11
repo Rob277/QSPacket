@@ -125,10 +125,6 @@
             <MenuItem Header="_Node">
                 <MenuItem Header="_Connect to a station…" Command="{Binding OpenConnectCommand}"
                           ToolTip.Tip="Open an AX.25 session to a station" />
-                <MenuItem Header="_Start node" Command="{Binding StartNodeCommand}"
-                          ToolTip.Tip="Open the ports of a node that was stopped. The configuration is not read again." />
-                <MenuItem Header="Sto_p node" Command="{Binding StopNodeCommand}"
-                          ToolTip.Tip="Close every port and stop the services, without closing the window." />
                 <MenuItem Header="_Disconnect" Command="{Binding DisconnectCommand}"
                           ToolTip.Tip="End the session in the open tab" />
                 <MenuItem Header="Send a _file (YAPP)…" Command="{Binding ToggleYappCommand}"
@@ -531,7 +527,6 @@
                                             Background="{DynamicResource InsetBrush}"
                                             CornerRadius="6" Padding="14,10">
                                         <StackPanel Spacing="8">
-                                            <TextBlock Classes="subhead" Text="Not configured" />
                                             <TextBlock Classes="body"
                                                        Text="This node has no call sign yet, so it has not gone on the air."
                                                        Foreground="{DynamicResource MutedBrush}"
@@ -564,23 +559,6 @@
                                                 <Button Content="Open Setup"
                                                         Command="{Binding OpenSetupMenuCommand}" />
                                             </WrapPanel>
-                                        </StackPanel>
-                                    </Border>
-
-                                    <!--  Stopped: configured, not running. A closed port
-                                          is a choice, not a fault, so nothing here is red.  -->
-                                    <Border IsVisible="{Binding IsStopped}"
-                                            Background="{DynamicResource InsetBrush}"
-                                            CornerRadius="6" Padding="14,10">
-                                        <StackPanel Spacing="6">
-                                            <TextBlock Classes="subhead" Text="Stopped" />
-                                            <TextBlock Classes="body"
-                                                       Text="The node is stopped, so its ports are closed. The configuration is untouched."
-                                                       Foreground="{DynamicResource MutedBrush}"
-                                                       TextWrapping="Wrap" />
-                                            <Button Classes="accent" Content="Start node"
-                                                    Command="{Binding StartNodeCommand}"
-                                                    HorizontalAlignment="Left" />
                                         </StackPanel>
                                     </Border>
 

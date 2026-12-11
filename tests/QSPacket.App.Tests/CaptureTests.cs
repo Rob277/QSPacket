@@ -8,6 +8,7 @@ using QSPacket.App.Converters;
 using QSPacket.App.Services;
 using QSPacket.App.ViewModels;
 using QSPacket.App.Views;
+using QSPacket.Core.Config;
 using QSPacket.Core.Node;
 using Xunit;
 
@@ -145,6 +146,54 @@ public sealed class CaptureTests
         MainWindowViewModel.ConfigPathOverride = null;
 
         return Task.CompletedTask;
+    });
+
+    /// <summary>
+    /// The two states a node can really be in before it runs: not configured,
+    /// and configured with no ports.
+    /// <para>
+    /// Both are built by the real start path, not by setting a flag: the first
+    /// has no configuration file, the second has a call sign and no port.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public Task CaptureDashboardStates() => RunUi(async () =>
+    {
+        string folder = CaptureFolder();
+        Directory.CreateDirectory(folder);
+
+        foreach (var (name, config) in new (string Name, QspacketConfig Config)[]
+        {
+            ("not-configured", new QspacketConfig()),
+            ("no-ports", new QspacketConfig
+            {
+                NodeCall = "W1ABC-7", NodeAlias = "GREEN HILL", Locator = "FN42AA",
+            }),
+        })
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "qspacket-capture-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+
+            string path = Path.Combine(dir, "qspacket.cfg");
+            File.WriteAllText(path, new ConfigParser().Serialize(config));
+
+            await using var vm = new MainWindowViewModel { ConfigPath = path };
+            await vm.StartAsync();
+
+            vm.ShowDashboardCommand.Execute(null);
+            vm.RefreshDashboard();
+
+            var window = new MainWindow
+            {
+                DataContext = vm,
+                Width = vm.StartWindowWidth,
+                Height = vm.StartWindowHeight,
+            };
+
+            window.Show();
+            Shot(window, folder, "dashboard-" + name);
+            window.Close();
+        }
     });
 
     /// <summary>

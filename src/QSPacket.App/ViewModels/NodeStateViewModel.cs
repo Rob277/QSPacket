@@ -758,8 +758,8 @@ public sealed partial class NodeStateViewModel : ObservableObject
         MheardTable.SetSource(Mheard);
         UserTable.SetSource(Users);
 
-        PortsUp = NodeRunning ? _runtime.Ports.Count(p => p.IsActive) : 0;
-        PortsTotal = NodeRunning ? _runtime.Ports.Count : _config.Ports.Count;
+        PortsUp = _runtime.Ports.Count(p => p.IsActive);
+        PortsTotal = _runtime.Ports.Count;
         NodeCount = _runtime.RoutingTable.NodeCount;
         RouteCount = _runtime.RoutingTable.RouteCount;
         LinkCount = _runtime.Links.Count;
@@ -803,25 +803,9 @@ public sealed partial class NodeStateViewModel : ObservableObject
     /// Builds the port rows, including who is connected on each port and
     /// whether a frame is passing right now.
     /// </summary>
-    /// <summary>
-    /// False while the node is stopped. The ports then come from the
-    /// configuration rather than the runtime, and they say Stopped: a port that
-    /// is closed because the node is off is not a fault.
-    /// </summary>
-    public bool NodeRunning { get; set; } = true;
-
     private IReadOnlyList<PortRow> BuildPortRows()
     {
         DateTimeOffset now = DateTimeOffset.UtcNow;
-
-        if (!NodeRunning)
-        {
-            return _config.Ports
-                .Select(port => new PortRow(
-                    port.PortNum, port.Id, port.Type, port.Protocol, "STOPPED", "",
-                    port.Quality ?? 0, 0, 0, 0, 0, 0, []))
-                .ToList();
-        }
 
         // Who is connected, grouped by port, so the dashboard can show the
         // stations under the port they arrived on rather than only in the
@@ -1112,17 +1096,13 @@ public sealed record PortRow(
 
     public bool IsActive => State == "UP";
 
-    /// <summary>True when the node is not running, so this port is closed on purpose.</summary>
-    public bool IsStopped => State == "STOPPED";
-
     /// <summary>
     /// The port's state in one word a new sysop can read. A port that was never
     /// started is not a fault, and a port that failed says so, so absence of a
     /// start is never shown as a failure.
     /// </summary>
     public string StateWord =>
-        IsStopped ? "Stopped"
-        : IsActive ? "Online"
+        IsActive ? "Online"
         : StatusMessage switch
         {
             "" => "Off",
@@ -1137,8 +1117,7 @@ public sealed record PortRow(
     /// here rather than guessed in the view.
     /// </summary>
     public LampState Lamp =>
-        IsStopped ? LampState.Off
-        : IsActive ? LampState.Up
+        IsActive ? LampState.Up
         : StatusMessage is "" or "Inactive" or "Not started" ? LampState.Off
         : LampState.Fault;
 

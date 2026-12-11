@@ -258,6 +258,15 @@
         <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
     </Style>
 
+    <!--  A disabled accent button has to look disabled. Left to the theme it
+          keeps its accent fill, and a button that cannot be pressed looks like
+          the one thing on the page a sysop should press.  -->
+    <Style Selector="Button.accent:disabled /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource NavSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
+    </Style>
+
     <Style Selector="Button.tab">
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Padding" Value="8,2" />

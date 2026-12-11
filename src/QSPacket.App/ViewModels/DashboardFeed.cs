@@ -14,7 +14,8 @@ public sealed record DashboardReadings(
     string RmsState,
     string HfState,
     IReadOnlyList<string> FaultNotes,
-    IReadOnlyList<ServiceLine>? Services = null);
+    IReadOnlyList<ServiceLine>? Services = null,
+    IReadOnlyList<ActivityRow>? Warnings = null);
 
 /// <summary>
 /// Takes the readings the Dashboard and the port details panel need, once a second.
@@ -84,6 +85,14 @@ public sealed class DashboardFeed
         foreach (string note in readings.FaultNotes)
         {
             faults.Add(new ActivityRow("", "error", note, ActivityEntry.Error));
+        }
+
+        // A readiness warning, such as a node with no ports, joins the same
+        // list. It comes from the checks the Dashboard shows, so the row and the
+        // card cannot disagree, and it carries its own way to fix it.
+        foreach (var row in readings.Warnings ?? [])
+        {
+            faults.Add(row);
         }
 
         // Every warning joins the one Attention list, not only the errors: a

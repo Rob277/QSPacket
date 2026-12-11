@@ -3,7 +3,8 @@ using QSPacket.Core.Config;
 namespace QSPacket.App.ViewModels;
 
 /// <summary>One line of the readiness checklist: a thing the node needs, and whether it has it.</summary>
-public sealed record ReadinessRow(string Title, string Sentence, bool IsMet)
+public sealed record ReadinessRow(
+    string Key, string Title, string Sentence, bool IsMet, string FixLabel, string FixKey)
 {
     /// <summary>"Done" or "To do", in a word a new sysop reads at once.</summary>
     public string StateWord => IsMet ? "Done" : "To do";
@@ -37,14 +38,17 @@ public static class NodeReadiness
 
         return
         [
-            Row(notes, "no-callsign", "A call sign", "The node has a call sign."),
-            Row(notes, "no-ports", "A radio port", "At least one radio port is configured."),
+            Row(notes, "no-callsign", "call", "A call sign",
+                "The node has a call sign.", "Open Setup", "setup:Station"),
+            Row(notes, "no-ports", "ports", "A radio port",
+                "At least one radio port is configured.", "Set up a port", "setup:Ports"),
         ];
     }
 
     private static ReadinessRow Row(
-        IReadOnlyList<ConfigNote> notes, string id, string title, string done) =>
+        IReadOnlyList<ConfigNote> notes, string id, string key, string title,
+        string done, string fixLabel, string fixKey) =>
         notes.FirstOrDefault(note => note.Id == id) is { } missing
-            ? new ReadinessRow(title, missing.Text, false)
-            : new ReadinessRow(title, done, true);
+            ? new ReadinessRow(key, title, missing.Text, false, fixLabel, fixKey)
+            : new ReadinessRow(key, title, done, true, fixLabel, fixKey);
 }

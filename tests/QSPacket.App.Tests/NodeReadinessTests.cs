@@ -1,6 +1,5 @@
 using QSPacket.App.ViewModels;
 using QSPacket.Core.Config;
-using QSPacket.Core.Node;
 using Xunit;
 
 namespace QSPacket.App.Tests;
@@ -62,24 +61,5 @@ public class NodeReadinessTests
         Assert.True(rows[0].IsMet);
         Assert.False(rows[1].IsMet);
         Assert.Equal("MainText", rows[1].StateBrush);
-    }
-
-    [Fact]
-    public void AStoppedNodeShowsItsPortsAsStoppedNotDown()
-    {
-        var state = new NodeStateViewModel(new NodeRuntime()) { NodeRunning = false };
-
-        state.ApplyConfig(Configured());
-        state.Refresh();
-
-        PortRow row = Assert.Single(state.Ports);
-
-        Assert.Equal("Stopped", row.StateWord);
-        Assert.Equal(LampState.Off, row.Lamp);
-        Assert.False(row.IsActive);
-
-        // The port is still counted, so the page does not claim there is none.
-        Assert.Equal(1, state.PortsTotal);
-        Assert.Equal(0, state.PortsUp);
     }
 }
