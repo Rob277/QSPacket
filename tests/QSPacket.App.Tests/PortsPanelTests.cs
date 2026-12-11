@@ -166,6 +166,31 @@ public class PortsPanelTests
         Assert.Equal("1 station connected.", state.SessionsText);
     }
 
+    /// <summary>
+    /// The class word comes through one hook, which the window wires to the
+    /// cache. The strip asks for it by call and writes what it gets.
+    /// </summary>
+    [Fact]
+    public void TheStripAddsTheLicenceWordItIsGiven()
+    {
+        var (runtime, state) = Build();
+        runtime.AddUser(new UserSession
+        {
+            Call = "N0AAA",
+            Port = 1,
+            Mode = "BBS",
+            ConnectedAt = Now.AddMinutes(-4),
+        });
+
+        var asked = new List<string>();
+        state.LicenceWordFor = call => { asked.Add(call); return "General"; };
+
+        state.TickSessions(Now);
+
+        Assert.Equal(["N0AAA"], asked);
+        Assert.Contains("N0AAA (General)", Assert.Single(state.Strips).Text);
+    }
+
     [Fact]
     public void TheEmptyStripReadsAsASentence()
     {

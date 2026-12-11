@@ -172,6 +172,14 @@ public static class LicenseTooltip
         record is null
             ? NotLookedUp
             : $"{record.Callsign}: {record.Class.ToDisplayName()}";
+
+    /// <summary>
+    /// Only the class word, for a place that has room for one: the sessions strip
+    /// and the console's connected line. Empty when the cache holds no record, so
+    /// the caller writes nothing rather than "Unknown".
+    /// </summary>
+    public static string Word(LicenseRecord? record) =>
+        record is null ? "" : record.Class.ToDisplayName();
 }
 
 /// <summary>

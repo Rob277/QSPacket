@@ -96,6 +96,13 @@ public sealed partial class NodeStateViewModel : ObservableObject
 
     private string Hint(string call) => LicenceHintFor?.Invoke(call) ?? "";
 
+    /// <summary>
+    /// The licence class word for a call, from the cache only. Null until the
+    /// window wires it, so a headless view model shows no class rather than
+    /// starting a lookup.
+    /// </summary>
+    public Func<string, string>? LicenceWordFor { get; set; }
+
     // Rows are rebuilt on every refresh, so the hint follows a cache that fills
     // in later without any extra notification.
     private NodeRow Hinted(NodeRow r) => r with { LicenceHint = Hint(r.Callsign) };
@@ -588,7 +595,9 @@ public sealed partial class NodeStateViewModel : ObservableObject
     /// </summary>
     public void TickSessions(DateTimeOffset now)
     {
-        var lines = SessionStrip.Build(_runtime.Users, PortIdFor, now);
+        var lines = SessionStrip.Build(_runtime.Users, PortIdFor, now)
+            .Select(line => line with { Licence = LicenceWordFor?.Invoke(line.Call) ?? "" })
+            .ToList();
 
         string text = SessionStrip.Summary(lines.Count);
 

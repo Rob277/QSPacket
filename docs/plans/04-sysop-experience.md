@@ -1,6 +1,6 @@
 # Plan 4 — The new sysop experience
 
-**Status:** started — N1 done, N2 to N12 remain (N9 dropped). **Owner:** Rob. **Last updated:** 11 December 2026.
+**Status:** started — N1 and N2 done, N3 to N12 remain (N9 dropped). **Owner:** Rob. **Last updated:** 11 December 2026.
 
 **Where this came from:** an outside review of the program as a first-time sysop sees it.
 Its main point is right: QSPacket already does most of what a node needs, but it says
@@ -14,14 +14,14 @@ tell what is wrong when it is not working, without reading hex or a manual.
 
 ## Chunk checklist
 
-N1 is done. The "size" column is the order of work, smallest first. The "have" column
+N1 and N2 are done. The "size" column is the order of work, smallest first. The "have" column
 says what the program already does today, so no chunk builds a second copy of
 something that exists.
 
 | Chunk | What | Size | Have today | Status |
 |---|---|---|---|---|
 | N1 | **Test PTT in the wizard** | small | Setup has the button and the honest refusals; the wizard had neither | **done** — see the note under N1 |
-| N2 | **Licence class beside the callsign** | small | The station panel and every table tooltip show it; the sessions strip does not | not started |
+| N2 | **Licence class beside the callsign** | small | The station panel and every table tooltip show it; the sessions strip and console line did not | **done** — see the note under N2 |
 | N3 | **Setup settings in the Ctrl+K palette** | small | Setup has its own search by label and directive; the palette covers screens and commands only | not started |
 | N4 | **A "Paper" light theme** | small–medium | Six themes ship, including the high-contrast Shack; none is light-on-white | not started |
 | N5 | **Plain-English notes on port timing** | medium | Config notes explain some directives; TXDelay, TXTail, Persist and Slot have none | not started |
@@ -98,6 +98,17 @@ and no test keys a real transmitter.
 
 **Done when:** a session shows its class without a new lookup, and a call with no record
 shows nothing rather than "unknown".
+
+**Done, 11 December 2026.** `SessionLine` carries a `Licence` word, and `Text` writes it
+in brackets after the call only when it is not empty: `N0AAA (General) · BBS · VHF ·
+4m 00s`. `NodeStateViewModel.TickSessions` fills it from one new hook,
+`LicenceWordFor`, which the main window wires to the same cache the table tooltips use,
+so the once-a-second refresh looks nothing up. The console's connected line gained the
+same word: `Connected to W1ABC (General) on 3 VHF (tab 2).` A call with no cached record
+gets no word and no "Unknown". The word itself is one function,
+`LicenseTooltip.Word`. Three tests: the strip line with and without a word, the word
+function, and the strip taking the word from its hook. Not verified: the strip and the
+console line were not looked at on a screen.
 
 ---
 

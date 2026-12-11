@@ -38,6 +38,25 @@ public class SessionStripTests
         Assert.Contains("N0AAA · BBS · VHF · 3m 00s", line.Text);
     }
 
+    /// <summary>
+    /// The class word sits in brackets after the call, and only when there is
+    /// one: a session for a call the cache does not hold must not gain the word
+    /// "Unknown".
+    /// </summary>
+    [Fact]
+    public void ALicenceWordFollowsTheCallOnlyWhenThereIsOne()
+    {
+        var known = Assert.Single(SessionStrip.Build([User("N0AAA", 3)], _ => "VHF", Now))
+            with { Licence = "General" };
+
+        Assert.Equal("N0AAA (General) · BBS · VHF · 3m 00s", known.Text);
+
+        var unknown = Assert.Single(SessionStrip.Build([User("N0BBB", 3)], _ => "VHF", Now));
+
+        Assert.Equal("", unknown.Licence);
+        Assert.Equal("N0BBB · BBS · VHF · 3m 00s", unknown.Text);
+    }
+
     [Fact]
     public void ThePortIdOnTheSessionWinsOverTheLookup()
     {

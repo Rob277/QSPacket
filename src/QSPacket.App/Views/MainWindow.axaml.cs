@@ -384,6 +384,14 @@ public partial class MainWindow : Window
                     ? record
                     : null);
 
+        // The sessions strip shows the class word from the same cache, for the
+        // same reason: a strip that refreshes every second must never look up.
+        vm.State.LicenceWordFor = call =>
+            QSPacket.Core.Tables.LicenseTooltip.Word(
+                vm.Licenses is { } licences && licences.TryGetCached(call, out var record)
+                    ? record
+                    : null);
+
         // The one-station panel's mail. Reading is not handling, so nothing
         // here marks a message read or moves it.
         vm.State.MailForCall = call =>

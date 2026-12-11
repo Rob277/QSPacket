@@ -43,6 +43,20 @@ public sealed class TableHintTests
         Assert.Equal("W1ABC", record!.Callsign);
     }
 
+    /// <summary>
+    /// The word the strip and the console print: the class, with no call and no
+    /// sentence, and nothing at all when the cache has no record.
+    /// </summary>
+    [Fact]
+    public void TheLicenceWordIsTheClassAndNothingElse()
+    {
+        Assert.Equal("", LicenseTooltip.Word(null));
+        Assert.Equal("General", LicenseTooltip.Word(
+            new LicenseRecord { Callsign = "W1ABC", Class = LicenseClass.General }));
+        Assert.Equal("Amateur Extra", LicenseTooltip.Word(
+            new LicenseRecord { Callsign = "W1ABC", Class = LicenseClass.Extra }));
+    }
+
     [Fact]
     public void ASysopOverrideIsSeen()
     {

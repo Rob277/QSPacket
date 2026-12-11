@@ -1914,13 +1914,27 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             IsConnectBarOpen = false;
             ConnectCall = "";
 
-            AppendLine(ConsoleLineKind.Info, $"Connected to {remote} on {portLabel} (tab {slot}).");
+            string licence = CachedLicenceWord(remote);
+
+            AppendLine(ConsoleLineKind.Info, licence.Length > 0
+                ? $"Connected to {remote} ({licence}) on {portLabel} (tab {slot})."
+                : $"Connected to {remote} on {portLabel} (tab {slot}).");
         }
         catch (Exception ex)
         {
             AppendLine(ConsoleLineKind.Error, $"Could not connect to {call}: {ex.Message}");
         }
     }
+
+    /// <summary>
+    /// The licence class word for a call, from the cache and nothing else. A
+    /// printed line must not start a network lookup. Empty when the cache holds
+    /// no record, so the line simply leaves the class out.
+    /// </summary>
+    private string CachedLicenceWord(string call) =>
+        Licenses is { } licences && licences.TryGetCached(call, out var record)
+            ? QSPacket.Core.Tables.LicenseTooltip.Word(record)
+            : "";
 
     /// <summary>
     /// Ends the selected session. Its tab stays so the transcript can still be

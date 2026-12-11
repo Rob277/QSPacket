@@ -4,11 +4,18 @@ namespace QSPacket.Core.Sessions;
 
 /// <summary>One connected station as the sessions strip shows it.</summary>
 public sealed record SessionLine(
-    string Call, string Application, string PortId, string Duration, string Role)
+    string Call, string Application, string PortId, string Duration, string Role,
+    string Licence = "")
 {
-    /// <summary>The line as one string, for a tooltip or a saved trace.</summary>
+    /// <summary>
+    /// The line as one string, for a tooltip or a saved trace. The licence class
+    /// follows the call when the cache holds one, and is left out when it does
+    /// not: an empty word is not written as "Unknown".
+    /// </summary>
     public string Text =>
-        $"{Call} · {Application} · {PortId} · {Duration}";
+        Licence.Length > 0
+            ? $"{Call} ({Licence}) · {Application} · {PortId} · {Duration}"
+            : $"{Call} · {Application} · {PortId} · {Duration}";
 
     /// <summary>True when the station came in with sysop rights already granted.</summary>
     public bool IsSysop => Role.Equals("Sysop", StringComparison.OrdinalIgnoreCase);
