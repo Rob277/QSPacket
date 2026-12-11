@@ -8,7 +8,14 @@ using Xunit;
 
 namespace QSPacket.App.Tests;
 
-/// <summary>Temporary: renders the new shell to PNG for a visual check.</summary>
+/// <summary>
+/// Renders the new shell to PNG for a visual check.
+/// <para>
+/// Joins the exclusive collection: a second headless Avalonia session in the
+/// same run throws on its first frame, which is the suite hanging by another name.
+/// </para>
+/// </summary>
+[Collection(AvaloniaUiCollection.Name)]
 public sealed class CaptureTests
 {
     private static string Temp() =>
