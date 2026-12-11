@@ -326,24 +326,48 @@
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel Margin="8,0,8,8">
                             <TextBlock Classes="navGroup" Text="WORKSPACES" />
+                            <!--  A workspace row carries a leading bar while it is the
+                                   view on screen. The bar is a box in the row, not a
+                                   border on the button: this template draws neither.  -->
                             <Button Classes="nav"
                                     Classes.active="{Binding IsDashboardWorkspace}"
-                                    Content="Dashboard"
                                     Command="{Binding SelectWorkspaceCommand}"
                                     CommandParameter="dashboard"
-                                    ToolTip.Tip="The state of the node, its interfaces and anything that needs you (Ctrl+1)" />
+                                    ToolTip.Tip="The state of the node, its interfaces and anything that needs you (Ctrl+1)">
+                                <Grid ColumnDefinitions="4,*">
+                                    <Border Grid.Column="0" Margin="-10,-7,0,-7"
+                                            CornerRadius="2"
+                                            Background="{DynamicResource SelectionIndicatorBrush}"
+                                            IsVisible="{Binding IsDashboardWorkspace}" />
+                                    <TextBlock Grid.Column="1" Text="Dashboard" />
+                                </Grid>
+                            </Button>
                             <Button Classes="nav"
                                     Classes.active="{Binding IsConsoleWorkspace}"
-                                    Content="Console"
                                     Command="{Binding SelectWorkspaceCommand}"
                                     CommandParameter="console"
-                                    ToolTip.Tip="Type node commands and talk to stations (Ctrl+2)" />
+                                    ToolTip.Tip="Type node commands and talk to stations (Ctrl+2)">
+                                <Grid ColumnDefinitions="4,*">
+                                    <Border Grid.Column="0" Margin="-10,-7,0,-7"
+                                            CornerRadius="2"
+                                            Background="{DynamicResource SelectionIndicatorBrush}"
+                                            IsVisible="{Binding IsConsoleWorkspace}" />
+                                    <TextBlock Grid.Column="1" Text="Console" />
+                                </Grid>
+                            </Button>
                             <Button Classes="nav"
                                     Classes.active="{Binding IsNetworkWorkspace}"
-                                    Content="Network"
                                     Command="{Binding SelectWorkspaceCommand}"
                                     CommandParameter="network"
-                                    ToolTip.Tip="Nodes, routes, links, heard stations, users, warnings and frames (Ctrl+3)" />
+                                    ToolTip.Tip="Nodes, routes, links, heard stations, users, warnings and frames (Ctrl+3)">
+                                <Grid ColumnDefinitions="4,*">
+                                    <Border Grid.Column="0" Margin="-10,-7,0,-7"
+                                            CornerRadius="2"
+                                            Background="{DynamicResource SelectionIndicatorBrush}"
+                                            IsVisible="{Binding IsNetworkWorkspace}" />
+                                    <TextBlock Grid.Column="1" Text="Network" />
+                                </Grid>
+                            </Button>
 
                             <TextBlock Classes="navGroup" Text="TOOLS" />
                             <Button Classes="nav" Content="Mailbox"

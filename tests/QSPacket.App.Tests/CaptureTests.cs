@@ -1,6 +1,10 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
+using QSPacket.App.Services;
 using QSPacket.App.ViewModels;
 using QSPacket.App.Views;
 using QSPacket.Core.Node;
@@ -9,7 +13,12 @@ using Xunit;
 namespace QSPacket.App.Tests;
 
 /// <summary>
-/// Renders the new shell to PNG for a visual check.
+/// Renders the shell to PNG for a visual review.
+/// <para>
+/// The pictures land in <c>docs/ui-redesign/captures/</c>, where a reviewer can
+/// open them without a running node. They are layout with two made-up port rows,
+/// never a claim about a live node.
+/// </para>
 /// <para>
 /// Joins the exclusive collection: a second headless Avalonia session in the
 /// same run throws on its first frame, which is the suite hanging by another name.
@@ -18,83 +27,129 @@ namespace QSPacket.App.Tests;
 [Collection(AvaloniaUiCollection.Name)]
 public sealed class CaptureTests
 {
-    private static string Temp() =>
-        Path.Combine(Path.GetTempPath(), "qspacket-capture-" + Guid.NewGuid().ToString("N"));
+    private const double BaseWidth = 1200;
+    private const double BaseHeight = 780;
 
     [Fact]
     public Task CaptureTheShell() => RunUi(() =>
     {
-        string folder = Temp();
+        string folder = CaptureFolder();
         Directory.CreateDirectory(folder);
-        string log = Path.Combine(folder, "capture.txt");
-        void Note(string text) => File.AppendAllText(log, text + Environment.NewLine);
 
-        try
+        MainWindowViewModel.ConfigPathOverride =
+            Path.Combine(Path.GetTempPath(), "qspacket-capture-" + Guid.NewGuid().ToString("N"), "qspacket.cfg");
+
+        var vm = new MainWindowViewModel();
+        var window = new MainWindow
         {
-            MainWindowViewModel.ConfigPathOverride = Path.Combine(folder, "qspacket.cfg");
+            DataContext = vm,
+            Width = vm.StartWindowWidth,
+            Height = vm.StartWindowHeight,
+        };
 
-            var vm = new MainWindowViewModel();
-            var window = new MainWindow
-            {
-                DataContext = vm,
-                Width = vm.StartWindowWidth,
-                Height = vm.StartWindowHeight,
-            };
+        window.Show();
+        Settle(window);
 
-            window.Show();
-            Dispatcher.UIThread.RunJobs();
-            window.UpdateLayout();
-            Dispatcher.UIThread.RunJobs();
+        FillSamplePorts(vm);
 
-            void Shot(string name)
-            {
-                Dispatcher.UIThread.RunJobs();
-                window.UpdateLayout();
-                Dispatcher.UIThread.RunJobs();
-                window.CaptureRenderedFrame()?.Save(Path.Combine(folder, name + ".png"));
-                Note("shot " + name);
-            }
+        // 100%: the design size.
+        Shot(window, folder, "dashboard-1200x780");
+        vm.ShowConsoleCommand.Execute(null);
+        Shot(window, folder, "console-1200x780");
+        vm.ShowNetworkCommand.Execute(null);
+        Shot(window, folder, "network-1200x780");
 
-            Shot("dashboard-empty");
+        // The sidebar with Console selected and nothing focused: the selection
+        // bar, next to the healthy markers on the same screen. Taken before the
+        // focus shot, because focus stays until something else takes it.
+        vm.ShowConsoleCommand.Execute(null);
+        Settle(window);
+        Shot(window, folder, "sidebar-console-default");
 
-            // Layout only: two representative rows, so the card design can be checked.
-            vm.State.NodeCall = "W1ABC-7";
-            vm.State.NodeAlias = "GREEN HILL";
-            vm.State.Locator = "FN42AA";
-            vm.State.Ports.Add(new PortRow(1, "VHF", "Serial KISS", "AX.25", "UP", "1200 baud",
-                0, 1245, 3891, 12, 0, 0, ["G7ABC"])
-            {
-                LastFrameLine = "last frame 4s ago",
-                Spark = " ▁▂▅▂▁▁▃▆▇▂▁",
-            });
-            vm.State.Ports.Add(new PortRow(2, "HF", "Dire Wolf", "AX.25", "DOWN", "audio device not found",
-                0, 194, 820, 3, 0, 0, [])
-            {
-            });
+        // Keyboard focus, so the focus ring and the field edge can be checked.
+        TextBox focused = window.GetVisualDescendants().OfType<TextBox>()
+            .First(box => box.IsEffectivelyVisible);
+        Assert.True(focused.Focus(NavigationMethod.Tab), "the command box did not take focus");
+        Settle(window);
+        Assert.True(focused.IsFocused, "the command box does not report focus");
+        Shot(window, folder, "focus-default");
 
-            Shot("dashboard");
+        // Paper: the same two, because a light page is where a lifted shade
+        // and a focus ring are easiest to get wrong.
+        ApplyTheme("Paper");
+        Shot(window, folder, "sidebar-console-paper");
+        window.GetVisualDescendants().OfType<TextBox>().First(box => box.IsEffectivelyVisible)
+            .Focus(NavigationMethod.Tab);
+        Settle(window);
+        Shot(window, folder, "focus-paper");
 
-            vm.Console.Append(ConsoleLineKind.Info, "Node started");
-            vm.Console.Append(ConsoleLineKind.Info, "Port VHF opened");
-            vm.Console.Append(ConsoleLineKind.Info, "Heard N0CALL on port VHF");
-            vm.ShowConsoleCommand.Execute(null);
-            Shot("console");
+        // Back to the shipped palette for the 150% set.
+        ApplyTheme("Default");
+        Settle(window);
 
-            vm.ShowNetworkCommand.Execute(null);
-            Shot("network");
+        // 150%: the minimum window is the design size times the text size.
+        for (int step = 0; step < 10 && vm.UiScale < 1.5; step++) vm.ZoomInCommand.Execute(null);
 
-            window.Close();
-            vm.DisposeAsync().AsTask().Wait();
-            MainWindowViewModel.ConfigPathOverride = null;
-            Note("done");
-        }
-        catch (Exception ex)
-        {
-            Note("ERROR " + ex);
-        }
+        window.Width = vm.MinWindowWidth;
+        window.Height = vm.MinWindowHeight;
+        Settle(window);
+
+        vm.ShowDashboardCommand.Execute(null);
+        Shot(window, folder, "dashboard-150pct");
+        vm.ShowConsoleCommand.Execute(null);
+        Shot(window, folder, "console-150pct");
+        vm.ShowNetworkCommand.Execute(null);
+        Shot(window, folder, "network-150pct");
+
+        window.Close();
+        vm.DisposeAsync().AsTask().Wait();
+        MainWindowViewModel.ConfigPathOverride = null;
 
         return Task.CompletedTask;
     });
+
+    /// <summary>Two made-up port rows, so the cards and the counts have something to show.</summary>
+    private static void FillSamplePorts(MainWindowViewModel vm)
+    {
+        vm.State.NodeCall = "W1ABC-7";
+        vm.State.NodeAlias = "GREEN HILL";
+        vm.State.Locator = "FN42AA";
+        vm.State.Ports.Add(new PortRow(1, "VHF", "Serial KISS", "AX.25", "UP", "1200 baud",
+            0, 1245, 3891, 12, 0, 0, ["G7ABC"])
+        {
+            LastFrameLine = "last frame 4s ago",
+            Spark = " ▁▂▅▂▁▁▃▆▇▂▁",
+        });
+        vm.State.Ports.Add(new PortRow(2, "HF", "Dire Wolf", "AX.25", "DOWN", "audio device not found",
+            0, 194, 820, 3, 0, 0, []));
+    }
+
+    private static void ApplyTheme(string name) =>
+        AppTheme.Apply(Application.Current, ThemePresets.All.First(theme => theme.Name == name).Palette);
+
+    private static void Settle(Window window)
+    {
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static void Shot(Window window, string folder, string name)
+    {
+        Settle(window);
+        window.CaptureRenderedFrame()?.Save(Path.Combine(folder, name + ".png"));
+    }
+
+    /// <summary>The repository's capture folder, found from the test binary upwards.</summary>
+    private static string CaptureFolder()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+
+        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "QSPacket.sln")))
+            folder = folder.Parent;
+
+        return Path.Combine(folder?.FullName ?? AppContext.BaseDirectory, "docs", "ui-redesign", "captures");
+    }
 
     private static async Task RunUi(Func<Task> body)
     {

@@ -394,6 +394,11 @@
          from "this is healthy". -->
     <Style Selector="Button.nav.active">
         <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <!-- The bar is drawn by the presenter that draws the row's background: a
+         border on the Button itself is not part of this template. -->
+    <Style Selector="Button.nav.active /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="BorderBrush" Value="{DynamicResource SelectionIndicatorBrush}" />
         <Setter Property="BorderThickness" Value="3,0,0,0" />
     </Style>
@@ -467,6 +472,11 @@
     <!-- Keyboard focus is its own state, drawn in the focus ring shade with a
          gap around it, so it is never mistaken for hover or for selection. -->
     <Style Selector="TextBox:focus-within /template/ Border#PART_BorderElement">
+        <Setter Property="BorderBrush" Value="{DynamicResource FocusRingBrush}" />
+        <Setter Property="BorderThickness" Value="2" />
+    </Style>
+
+    <Style Selector="Button:focus /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="BorderBrush" Value="{DynamicResource FocusRingBrush}" />
         <Setter Property="BorderThickness" Value="2" />
     </Style>
