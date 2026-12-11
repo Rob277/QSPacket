@@ -118,6 +118,81 @@ public class SetupTestButtonsTests
         Assert.Contains("driven by Dire Wolf", row.PttTestResult);
     }
 
+    private static SetupWizardViewModel Wizard()
+    {
+        var main = new MainWindowViewModel
+        {
+            ConfigPath = Path.Combine(
+                Path.GetTempPath(), "qspacket-wizard-" + Guid.NewGuid().ToString("N"), "qspacket.cfg"),
+        };
+
+        return new SetupWizardViewModel(main);
+    }
+
+    /// <summary>
+    /// The wizard keys through the row, which holds the only copy of the test. A
+    /// refusal must keep the same words the Setup window uses.
+    /// </summary>
+    [Fact]
+    public async Task The_wizard_refuses_a_PTT_method_Dire_Wolf_drives()
+    {
+        var wizard = Wizard();
+        var row = PortEditRow.New(1);
+        row.Kind = PortKind.SoundCard;
+        row.PttMethod = "CM108";
+
+        await wizard.TestPttCommand.ExecuteAsync(row);
+
+        Assert.Contains("driven by Dire Wolf", row.PttTestResult);
+        Assert.False(row.PttAwaitingAnswer);
+    }
+
+    [Fact]
+    public async Task The_wizard_asks_for_the_serial_port_before_keying()
+    {
+        var wizard = Wizard();
+        var row = PortEditRow.New(1);
+        row.Kind = PortKind.SoundCard;
+        row.PttMethod = "RTS";
+        row.PttPort = "";
+
+        await wizard.TestPttCommand.ExecuteAsync(row);
+
+        Assert.Contains("Name the serial port", row.PttTestResult);
+        Assert.False(row.PttAwaitingAnswer);
+    }
+
+    /// <summary>
+    /// The keyed line is not proof on its own: only the sysop can see the TX
+    /// light. The question stays open until one of the two answers is pressed.
+    /// </summary>
+    [Fact]
+    public void A_TX_light_that_comes_on_confirms_the_line()
+    {
+        var row = PortEditRow.New(1);
+        row.PttAwaitingAnswer = true;
+
+        row.PttSeenCommand.Execute(null);
+
+        Assert.False(row.PttAwaitingAnswer);
+        Assert.Contains("the line keys the transmitter", row.PttTestResult);
+        Assert.Contains("audio level", row.PttTestResult);
+    }
+
+    [Fact]
+    public void A_TX_light_that_stays_off_lists_what_to_check()
+    {
+        var row = PortEditRow.New(1);
+        row.PttAwaitingAnswer = true;
+
+        row.PttNotSeenCommand.Execute(null);
+
+        Assert.False(row.PttAwaitingAnswer);
+        Assert.Contains("the serial port is the one the interface uses", row.PttTestResult);
+        Assert.Contains("RTS, not DTR", row.PttTestResult);
+        Assert.Contains("VOX", row.PttTestResult);
+    }
+
     [Fact]
     public async Task No_PTT_method_gets_an_explanation_rather_than_a_key_up()
     {

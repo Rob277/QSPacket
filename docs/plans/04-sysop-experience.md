@@ -1,6 +1,6 @@
 # Plan 4 — The new sysop experience
 
-**Status:** not started — proposal only, three review questions answered. **Owner:** Rob. **Last updated:** 11 December 2026.
+**Status:** started — N1 done, N2 to N12 remain (N9 dropped). **Owner:** Rob. **Last updated:** 11 December 2026.
 
 **Where this came from:** an outside review of the program as a first-time sysop sees it.
 Its main point is right: QSPacket already does most of what a node needs, but it says
@@ -14,13 +14,13 @@ tell what is wrong when it is not working, without reading hex or a manual.
 
 ## Chunk checklist
 
-Nothing here is started. The "size" column is the order of work, smallest first. The
-"have" column says what the program already does today, so no chunk builds a second
-copy of something that exists.
+N1 is done. The "size" column is the order of work, smallest first. The "have" column
+says what the program already does today, so no chunk builds a second copy of
+something that exists.
 
 | Chunk | What | Size | Have today | Status |
 |---|---|---|---|---|
-| N1 | **Test PTT in the wizard** | small | Setup has the button and the honest refusals; the wizard has neither | not started |
+| N1 | **Test PTT in the wizard** | small | Setup has the button and the honest refusals; the wizard had neither | **done** — see the note under N1 |
 | N2 | **Licence class beside the callsign** | small | The station panel and every table tooltip show it; the sessions strip does not | not started |
 | N3 | **Setup settings in the Ctrl+K palette** | small | Setup has its own search by label and directive; the palette covers screens and commands only | not started |
 | N4 | **A "Paper" light theme** | small–medium | Six themes ship, including the high-contrast Shack; none is light-on-white | not started |
@@ -68,6 +68,16 @@ Wolf, when no method is set, and when a serial port is missing.
    one; a No answer writes the causes line.
 
 **Done when:** the wizard keys a radio from its own page, and no test path keys anything.
+
+**Done, 11 December 2026.** The key-up and its three refusals moved to
+`PortEditRow.TestPttAsync`, so Setup and the wizard run one copy; Setup's command is now
+three lines. The wizard got the PTT method and PTT serial port fields, which it did not
+have, plus the **Key PTT 1 s** button and its result line. A successful key asks "Did
+the radio's TX light come on?" and Yes or No closes the question: Yes confirms the line
+and names audio as the next check; No lists the port, the line, the radio mode and the
+cable, in that order. Both windows show the two buttons. Four tests in
+`SetupTestButtonsTests`. Not verified: the two windows were not looked at on a screen,
+and no test keys a real transmitter.
 
 ---
 

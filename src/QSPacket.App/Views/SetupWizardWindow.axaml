@@ -301,6 +301,44 @@
                                                TextWrapping="Wrap" />
                                 </StackPanel>
 
+                                <!-- PTT: the one thing a new sysop must prove before
+                                     saving, because a radio that never keys looks the
+                                     same as a node that never transmits. -->
+                                <StackPanel Spacing="3" IsVisible="{Binding UsesSoundCard}">
+                                    <TextBlock Text="PTT method" Classes="body" />
+                                    <ComboBox ItemsSource="{x:Static vm:PortEditRow.PttMethods}"
+                                              SelectedItem="{Binding PttMethod, Mode=TwoWay}"
+                                              HorizontalAlignment="Stretch" />
+                                    <TextBlock Text="How Dire Wolf keys the radio. RTS or DTR need the serial port below; CM108 and GPIO are driven by Dire Wolf itself."
+                                               Foreground="{DynamicResource MutedBrush}" Classes="caption"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="3" IsVisible="{Binding UsesSerialPtt}">
+                                    <TextBlock Text="PTT serial port" Classes="body" />
+                                    <ComboBox ItemsSource="{x:Static vm:PortEditRow.AvailableSerialPorts}"
+                                              SelectedItem="{Binding PttPort}"
+                                              IsEditable="True"
+                                              HorizontalAlignment="Stretch" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="4" IsVisible="{Binding UsesSoundCard}">
+                                    <Button Content="Key PTT 1 s" MinWidth="86" HorizontalAlignment="Left"
+                                            IsEnabled="{Binding UsesSerialPtt}"
+                                            Command="{Binding $parent[Window].((vm:SetupWizardViewModel)DataContext).TestPttCommand}"
+                                            CommandParameter="{Binding}"
+                                            ToolTip.Tip="Put a carrier on the air for one second with no data, to prove the RTS or DTR line. VOX, CM108 and GPIO are driven by Dire Wolf and are proved by starting the port." />
+                                    <TextBlock Text="{Binding PttTestResult}"
+                                               IsVisible="{Binding HasPttTestResult}" Classes="caption"
+                                               Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                                    <StackPanel Orientation="Horizontal" Spacing="6"
+                                                IsVisible="{Binding PttAwaitingAnswer}">
+                                        <TextBlock Text="TX light" Classes="body" VerticalAlignment="Center" />
+                                        <Button Content="Yes" MinWidth="56" Command="{Binding PttSeenCommand}" />
+                                        <Button Content="No" MinWidth="56" Command="{Binding PttNotSeenCommand}" />
+                                    </StackPanel>
+                                </StackPanel>
+
                                 <Separator />
 
                                 <!-- VARA -->

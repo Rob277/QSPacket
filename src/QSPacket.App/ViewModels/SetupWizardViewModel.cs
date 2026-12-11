@@ -349,6 +349,21 @@ public sealed partial class SetupWizardViewModel : ObservableObject
     [RelayCommand]
     private void Cancel() => CloseRequested?.Invoke(this, false);
 
+    /// <summary>Asks the window to confirm a question before something reaches the air.</summary>
+    public Func<ConfirmRequest, Task<bool>>? ConfirmAsync { get; set; }
+
+    /// <summary>
+    /// Keys one port's PTT line, through the row's one copy of the test. A new
+    /// sysop's first question is whether the radio is keyed at all.
+    /// </summary>
+    [RelayCommand]
+    private async Task TestPttAsync(PortEditRow? row)
+    {
+        if (row is null) return;
+
+        await row.TestPttAsync(ConfirmAsync);
+    }
+
     /// <summary>Raised when the wizard should close; true when it saved.</summary>
     public event EventHandler<bool>? CloseRequested;
 
@@ -591,6 +606,12 @@ public sealed partial class PortEditRow : ObservableObject
     [ObservableProperty] private bool _isTestingPtt;
 
     /// <summary>
+    /// True while the test waits for the one answer only the sysop can give:
+    /// whether the radio's TX light came on. Two buttons answer it.
+    /// </summary>
+    [ObservableProperty] private bool _pttAwaitingAnswer;
+
+    /// <summary>
     /// Configuration problems for this port, from the file as it was loaded. An
     /// unsaved edit has no warning until it is applied; the Test buttons cover
     /// the rest.
@@ -602,6 +623,95 @@ public sealed partial class PortEditRow : ObservableObject
     public bool HasTestResult => TestResult.Length > 0;
     public bool HasPttTestResult => PttTestResult.Length > 0;
     public bool HasValidation => Validation.Length > 0;
+
+    /// <summary>
+    /// Keys the line once and says what happened. The Setup window and the wizard
+    /// both call this one copy, so their words cannot drift apart.
+    /// <para>
+    /// Keying a transmitter is not a read-only test, so it is confirmed first and
+    /// named for what it is: a carrier on the air, with no data on it.
+    /// </para>
+    /// </summary>
+    public async Task TestPttAsync(Func<ConfirmRequest, Task<bool>>? confirm)
+    {
+        PttAwaitingAnswer = false;
+
+        if (!PttLine.IsTestable(PttMethod))
+        {
+            PttTestResult = PttMethod.Length == 0
+                ? "No PTT method is set. Choose RTS or DTR to key the line from here. VOX, CM108 and GPIO are driven by Dire Wolf, so they are proved by starting the port."
+                : $"{PttMethod} is driven by Dire Wolf, not by this button. Start the port and watch it report itself up, or use Test port in Setup.";
+            return;
+        }
+
+        if (PttPort.Trim().Length == 0)
+        {
+            PttTestResult = "Name the serial port that keys the transmitter first.";
+            return;
+        }
+
+        if (confirm is not null)
+        {
+            bool key = await confirm(new ConfirmRequest
+            {
+                Title = "Key the transmitter?",
+                Message = $"This holds {PttMethod} on {PttPort.Trim()} for one second. " +
+                          "It puts a carrier on the air even though no data is sent. " +
+                          "Only do it on a clear frequency or a dummy load.",
+                ConfirmLabel = "Key it",
+            });
+
+            if (!key)
+            {
+                PttTestResult = "Cancelled. Nothing was keyed.";
+                return;
+            }
+        }
+
+        IsTestingPtt = true;
+        PttTestResult = $"Keying {PttMethod} on {PttPort.Trim()} for one second...";
+
+        try
+        {
+            await PttLine.KeyAsync(PttPort.Trim(), PttMethod, TimeSpan.FromSeconds(1));
+
+            PttTestResult = $"Keyed {PttMethod} on {PttPort.Trim()} for one second. "
+                            + "Nothing was transmitted. Did the radio's TX light come on?";
+            PttAwaitingAnswer = true;
+        }
+        catch (Exception ex)
+        {
+            PttTestResult = $"Could not key the line: {ex.Message}";
+        }
+        finally
+        {
+            IsTestingPtt = false;
+        }
+    }
+
+    /// <summary>The sysop saw the TX light: the line works, so the next check is audio.</summary>
+    [RelayCommand]
+    private void PttSeen()
+    {
+        PttAwaitingAnswer = false;
+        PttTestResult = "Good: the line keys the transmitter. If the node still cannot be heard, "
+                        + "check the audio level next, not the PTT line.";
+    }
+
+    /// <summary>
+    /// The sysop did not see the light. The causes are listed in the order that
+    /// usually finds it: the port, the line, the radio, the cable.
+    /// </summary>
+    [RelayCommand]
+    private void PttNotSeen()
+    {
+        PttAwaitingAnswer = false;
+        PttTestResult =
+            "Check these in order: the serial port is the one the interface uses; "
+            + "the PTT line is RTS, not DTR (or the other way round); "
+            + "the radio is in the right mode and not on VOX; "
+            + "the cable is in the data port, not the microphone port. Then key the line again.";
+    }
 
     /// <summary>How this port is reached, for the editor's dropdown.</summary>
     [ObservableProperty]

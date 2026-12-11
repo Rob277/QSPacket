@@ -345,6 +345,12 @@
                                     <TextBlock Classes="caption" Text="{Binding PttTestResult}"
                                                IsVisible="{Binding HasPttTestResult}" TextWrapping="Wrap"
                                                Foreground="{DynamicResource MutedBrush}" />
+                                    <StackPanel Orientation="Horizontal" Spacing="6"
+                                                IsVisible="{Binding PttAwaitingAnswer}">
+                                        <TextBlock Classes="body" Text="TX light" VerticalAlignment="Center" />
+                                        <Button Content="Yes" MinWidth="56" Command="{Binding PttSeenCommand}" />
+                                        <Button Content="No" MinWidth="56" Command="{Binding PttNotSeenCommand}" />
+                                    </StackPanel>
                                     <TextBlock Classes="caption" Text="{Binding Validation}"
                                                IsVisible="{Binding HasValidation}" TextWrapping="Wrap"
                                                Foreground="{DynamicResource WarnBrush}"

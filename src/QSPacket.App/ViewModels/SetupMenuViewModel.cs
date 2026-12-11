@@ -1074,66 +1074,15 @@ public sealed partial class SetupMenuViewModel : ObservableObject
 
     /// <summary>
     /// Keys RTS or DTR for one second, which puts a carrier on the air with no
-    /// data. That is the only honest proof the line works. VOX, CM108 and GPIO
-    /// are driven by Dire Wolf, so they are covered by the port test instead.
+    /// data. That is the only honest proof the line works. The work lives on the
+    /// row, so this window and the wizard run one copy of it.
     /// </summary>
     [RelayCommand]
     private async Task TestPttAsync(PortEditRow? row)
     {
         if (row is null) return;
 
-        if (!PttLine.IsTestable(row.PttMethod))
-        {
-            row.PttTestResult = row.PttMethod.Length == 0
-                ? "No PTT method is set. Choose RTS or DTR to key the line from here, or use Test port for VOX, CM108 or GPIO."
-                : $"{row.PttMethod} is driven by Dire Wolf, not by this button. Use Test port.";
-            return;
-        }
-
-        if (row.PttPort.Trim().Length == 0)
-        {
-            row.PttTestResult = "Name the serial port that keys the transmitter first.";
-            return;
-        }
-
-        // Keying a transmitter is not a read-only test, so it is confirmed first
-        // and named for what it is: a carrier on the air, with no data on it.
-        if (ConfirmAsync is not null)
-        {
-            bool key = await ConfirmAsync(new ConfirmRequest
-            {
-                Title = "Key the transmitter?",
-                Message = $"This holds {row.PttMethod} on {row.PttPort.Trim()} for one second. " +
-                          "It puts a carrier on the air even though no data is sent. " +
-                          "Only do it on a clear frequency or a dummy load.",
-                ConfirmLabel = "Key it",
-            });
-
-            if (!key)
-            {
-                row.PttTestResult = "Cancelled. Nothing was keyed.";
-                return;
-            }
-        }
-
-        row.IsTestingPtt = true;
-        row.PttTestResult = $"Keying {row.PttMethod} on {row.PttPort.Trim()} for one second...";
-
-        try
-        {
-            await PttLine.KeyAsync(row.PttPort.Trim(), row.PttMethod, TimeSpan.FromSeconds(1));
-
-            row.PttTestResult = $"Keyed {row.PttMethod} on {row.PttPort.Trim()} for one second. "
-                                + "Nothing was transmitted.";
-        }
-        catch (Exception ex)
-        {
-            row.PttTestResult = $"Could not key the line: {ex.Message}";
-        }
-        finally
-        {
-            row.IsTestingPtt = false;
-        }
+        await row.TestPttAsync(ConfirmAsync);
     }
 
     // ------------------------------------------------------------ first run

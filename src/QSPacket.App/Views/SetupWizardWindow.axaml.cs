@@ -16,6 +16,10 @@ public partial class SetupWizardWindow : Window
 
         if (DataContext is SetupWizardViewModel vm)
         {
+            // A PTT test puts a carrier on the air, so the window asks first.
+            vm.ConfirmAsync = request =>
+                ConfirmDialog.ShowAsync(this, request.Title, request.Message, request.ConfirmLabel);
+
             // The view model asks to close; the window decides how.
             vm.CloseRequested += (_, saved) => Close(saved);
         }
