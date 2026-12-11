@@ -80,10 +80,28 @@ public sealed partial class MainWindowViewModel
     /// </summary>
     public double ContentMinWidth => IsNarrowDashboard ? 640 : BaseWindowWidth;
 
+    /// <summary>
+    /// From this width the traffic detail sits beside the table. Below it the
+    /// detail goes under the table: a table squeezed beside a paragraph is hard
+    /// to read, and a frame's fields need room of their own.
+    /// </summary>
+    public const double WideDetailWidth = 1100;
+
+    public bool IsWideDetail => WindowWidth >= WideDetailWidth;
+
+    /// <summary>The side the selected frame's detail takes.</summary>
+    public Dock MonitorDetailDock => IsWideDetail ? Dock.Right : Dock.Bottom;
+
+    /// <summary>A fixed column beside the table; the table's own width below it.</summary>
+    public double MonitorDetailWidth => IsWideDetail ? 340 : double.NaN;
+
     partial void OnWindowWidthChanged(double value)
     {
         OnPropertyChanged(nameof(IsNarrowDashboard));
         OnPropertyChanged(nameof(ContentMinWidth));
+        OnPropertyChanged(nameof(IsWideDetail));
+        OnPropertyChanged(nameof(MonitorDetailDock));
+        OnPropertyChanged(nameof(MonitorDetailWidth));
     }
 
     /// <summary>

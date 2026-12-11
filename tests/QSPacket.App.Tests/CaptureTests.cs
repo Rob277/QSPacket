@@ -527,6 +527,64 @@ public sealed class CaptureTests
     }
 
     /// <summary>
+    /// The selected frame's detail: a column beside the traffic table at the
+    /// design width, and under the table on a narrow window.
+    /// </summary>
+    [Fact]
+    public Task CaptureTrafficDetail() => RunUi(() =>
+    {
+        string folder = CaptureFolder();
+        Directory.CreateDirectory(folder);
+
+        MainWindowViewModel.ConfigPathOverride =
+            Path.Combine(Path.GetTempPath(), "qspacket-capture-" + Guid.NewGuid().ToString("N"), "qspacket.cfg");
+
+        var vm = new MainWindowViewModel();
+        var window = new MainWindow
+        {
+            DataContext = vm,
+            Width = vm.StartWindowWidth,
+            Height = vm.StartWindowHeight,
+        };
+
+        window.Show();
+        Settle(window);
+
+        vm.ShowNetworkCommand.Execute(null);
+        vm.State.SelectTableCommand.Execute("6");
+
+        foreach (string text in new[] { "hello from the node", "second frame", "third frame" })
+        {
+            var frame = Packet.Ax25.Ax25Frame.Ui(
+                Packet.Core.Callsign.Parse("W1ABC-7"),
+                Packet.Core.Callsign.Parse("APRS"),
+                System.Text.Encoding.ASCII.GetBytes(text),
+                Packet.Ax25.Ax25Pid.NoLayer3,
+                isCommand: true,
+                pollFinal: false,
+                digipeaters: []);
+
+            vm.Monitor.Record(1, transmitted: false, frame.ToBytes());
+        }
+
+        vm.Monitor.SelectedLine = vm.Monitor.Lines[1];
+        Settle(window);
+        Shot(window, folder, "traffic-detail");
+
+        // A narrow window: the detail goes under the table.
+        window.MinWidth = 640;
+        window.Width = 880;
+        Settle(window);
+        Shot(window, folder, "traffic-detail-narrow");
+
+        window.Close();
+        vm.DisposeAsync().AsTask().Wait();
+        MainWindowViewModel.ConfigPathOverride = null;
+
+        return Task.CompletedTask;
+    });
+
+    /// <summary>
     /// Saves one picture and refuses to accept a blank one.
     /// <para>
     /// A headless render that fails halfway still returns a frame, so the test

@@ -398,10 +398,12 @@
 
                     <StackPanel DockPanel.Dock="Bottom" Margin="8,2,8,8" Spacing="1"
                                 IsVisible="{Binding !IsSidebarCollapsed}">
-                        <Button Classes="nav" Content="Setup"
+                        <Button Classes="nav" Content="Setup ↗"
+                                AutomationProperties.Name="Setup (opens in a window)"
                                 Command="{Binding OpenSetupMenuCommand}"
                                 ToolTip.Tip="Every setting in one window, with a search box" />
-                        <Button Classes="nav" Content="About"
+                        <Button Classes="nav" Content="About ↗"
+                                AutomationProperties.Name="About (opens in a window)"
                                 Command="{Binding ShowAboutCommand}" />
                     </StackPanel>
 
@@ -467,19 +469,28 @@
                             </Button>
 
                             <TextBlock Classes="navGroup" Text="TOOLS" />
-                            <Button Classes="nav" Content="Mailbox"
+                            <!--  The arrow says the entry opens a window of its
+                                  own, and the accessible name says it in words.
+                                  The three workspaces carry neither, because
+                                  they change this window.  -->
+                            <Button Classes="nav" Content="Mailbox ↗"
+                                    AutomationProperties.Name="Mailbox (opens in a window)"
                                     Command="{Binding ShowMailboxCommand}"
                                     ToolTip.Tip="Read, write and kill messages" />
-                            <Button Classes="nav" Content="Forwarding"
+                            <Button Classes="nav" Content="Forwarding ↗"
+                                    AutomationProperties.Name="Forwarding (opens in a window)"
                                     Command="{Binding OpenForwardingCommand}"
                                     ToolTip.Tip="Mail waiting for each peer, and why it waits" />
-                            <Button Classes="nav" Content="Statistics"
+                            <Button Classes="nav" Content="Statistics ↗"
+                                    AutomationProperties.Name="Statistics (opens in a window)"
                                     Command="{Binding OpenStatisticsCommand}"
                                     ToolTip.Tip="Frames, stations and messages for each day" />
-                            <Button Classes="nav" Content="Map"
+                            <Button Classes="nav" Content="Map ↗"
+                                    AutomationProperties.Name="Map (opens in a window)"
                                     Command="{Binding OpenMapCommand}"
                                     ToolTip.Tip="Stations with a locator, their distance and bearing" />
-                            <Button Classes="nav" Content="Log"
+                            <Button Classes="nav" Content="Log ↗"
+                                    AutomationProperties.Name="Log (opens in a window)"
                                     Command="{Binding OpenLogCommand}"
                                     ToolTip.Tip="Read qspacket.log with filters. The file is never changed." />
                         </StackPanel>
@@ -1937,7 +1948,9 @@
                             <!-- The frame under the cursor, field by field. It comes
                                  from the frame the row stands for, so the sheet and
                                  the line cannot disagree. -->
-                            <Border DockPanel.Dock="Bottom"
+                            <Border x:Name="FrameDetail"
+                                    DockPanel.Dock="{Binding MonitorDetailDock}"
+                                    Width="{Binding MonitorDetailWidth}"
                                     IsVisible="{Binding Monitor.HasSelection}"
                                     Margin="8,0,8,6" Padding="8,6"
                                     Background="{DynamicResource InsetBrush}"
@@ -1977,7 +1990,7 @@
                                 </Grid>
                             </Border>
 
-                            <Grid>
+                            <Grid x:Name="MonitorTable">
                                 <TextBlock Classes="body" IsVisible="{Binding !Monitor.HasLines}"
                                            Text="{Binding Monitor.EmptyState}"
                                            Margin="10"

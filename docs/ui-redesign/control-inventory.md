@@ -4,7 +4,8 @@
 
 **What this is.** One row per control the visual-appeal work touched, from the
 compact port card (item 3b) onward. It names the one place each fact is worked
-out, the control that reads it, and the test or capture that holds it. No second
+out, the control that reads it, and the status with the test or capture that
+holds it. No second
 copy of this list exists: plan 4 (`docs/plans/04-sysop-experience.md`) links
 here.
 
@@ -16,34 +17,36 @@ here.
   its owner, never dropped.
 - Shape and word carry a state; colour only agrees with them.
 
-| Control | Fact, and the one place it is worked out | What the control shows | Held by |
+| Control | Fact, and the one place it is worked out | What the control shows | Status · held by |
 |---|---|---|---|
-| Node badge (Dashboard) | `MainWindowViewModel.IsSafeMode`, `NodeStatusWord` | The state word, plus `· Safe mode` with an amber dot when the run is in safe mode | `SafeModeTests`; `dashboard-safe-mode.png` |
-| Attention row for safe mode | `MainWindowViewModel.AttentionWarnings()`, detail by note id `safe-mode` | Title `Safe mode is on`, the note's own sentence, one action: Show warnings | `SafeModeTests` |
-| Attention list and cap | `DashboardViewModel.RebuildFaults()` | Three rows at most: faults first, then warnings, feed order kept inside one severity | `AttentionCapTests` |
-| "and N more" line | `DashboardViewModel.MoreFaultsText`, `MoreFaultsTarget` | The count left over after the cap, and a link to the owner: the Warnings table when every hidden row is a warning, the log when a fault is among them | `AttentionCapTests` (both cases) |
-| Attention row action | `ActivityRow.ActionLabel` / `ActionKey`, built by `DashboardFeed` and `AttentionWarnings()` | One action per row, at most; the key opens the setting or the table that fixes it | `AttentionCapTests` |
-| Compact port card | `PortRow` (`IsFault`, `CanRestart`), `NodeStateViewModel` | Details and Traffic always; Try again only when the port has failed; Restart and the sparkline inside Details | `PortCardCompactTests` |
-| Compact port row (more than 6 ports) | `NodeStateViewModel.UsesCompactRows`, `ManyPorts` | Marker, id, state word, RX, the three actions, then the summary in the last column | `DashboardLayoutTests`; `dashboard-eight-ports.png`, `dashboard-eight-ports-150pct.png` |
-| Port row action width | XAML `MinWidth` on each button, auto-sized action column | Each button fits its own label at every text scale; RX and the summary give way first | `dashboard-eight-ports.png`, `dashboard-eight-ports-150pct.png` |
-| Dashboard stack below 900 | `MainWindowViewModel.IsNarrowDashboard`, styles `Border.dashNode.narrow` / `.narrow` on Attention | The node card spans the row and Attention goes under it | `DashboardLayoutTests`; `dashboard-narrow.png` |
-| Console item badge | `MainWindowViewModel.UnreadTotal`, `UnreadBadgeText`, `ConsoleNavName` | A count on the sidebar item and on the rail; the count is also in the accessible name | `ConsoleUnreadTests`; `console-unread.png` |
-| Session tab unread mark | `TerminalTabViewModel.UnreadCount`, `IsWatched`, `TabAccessibleName` | A dot on the tab while it holds unread lines; the count in its accessible name; selecting the tab clears it | `ConsoleUnreadTests`; `console-unread.png` |
-| "N new lines ↓" control | `ConsoleViewModel.IsFollowingNewest`, `NewLineCount`, `NewLinesText` | Shown only while the console is scrolled up and lines are waiting; the view never moves by itself | `ConsolePinTests`; `console-unread.png` |
-| Incoming station | `NoticesViewModel` (Core `NoticeSampler`), console lines | A notice and a console line. No workspace switch, no focus move | `IncomingSessionFocusTests` |
-| Port state, reason, failed link, advice | `PortStatus` + `PortFaultChain` | Port card; the port-down notice; the node check | `PortCardRealDataTests` |
-| A fault worth a sentence | `AssistantRules` (fixed rules, no model) | Notices | `NoticeSuggestionTests` |
-| A condition of the configuration | `ConfigNotes` | The banner and the Warnings table | `NoticesAndLogTests` |
-| Is the node ready | `CheckReport` | The console, on the Check this node button | `NodeCheckCommandTests` |
-| Old menus | `MainWindow.axaml` menu bar | File, Node, Setup, View and Help keep their names and their entries from main; the one menu change is in View, where the three workspaces replace the panel entries | `MenuLayoutTests` (letters, Setup routes, ellipses) |
-| Workspace shortcuts (Ctrl+1/2/3) | `ShowDashboardCommand`, `ShowConsoleCommand`, `ShowNetworkCommand`; key bindings `Ctrl+D1` to `Ctrl+D3` | The three workspaces, from the keyboard, the View menu (`InputGesture`) and the sidebar tooltips, which all name the same keys | No automated key test; the binding and the menu gesture are read in the markup |
-| The three View toggles | `ToggleSidebarCommand`, `FocusConsoleCommand`, `SidebarMenuText` | Shrink the sidebar to a rail, or open it again; Console only does both in one step. The third toggle, the right panel, went with the panel | `ShellViewTests` |
-| The eight tiles | `NodeStateViewModel.TabLabel`, `PublishTabLabels` | Seven tiles became the Network segment buttons, and each carries its count (`Nodes 12`) at most once a second; the eighth, Dashboard, is a workspace | `NetworkTabLabelTests` |
-| Sidebar rows | `SelectWorkspaceCommand`; groups WORKSPACES and TOOLS | Dashboard, Console with its unread count, Network; then Mailbox, Forwarding, Statistics, Map and Log; Setup and About sit at the foot | `ShellViewTests`; `sidebar-console-default.png` |
-| Rail rows | `IsSidebarCollapsed`, `SidebarRailWidth` | D, C with its unread count, and N; the rail is only the three workspaces | `ShellViewTests` |
-| Tools, Setup and About in rail mode | View and Help menus; `OpenSetupMenuCommand` | The rail leaves out the Tools group and the foot; the View menu lists every tool and Setup, and Help lists About, so nothing is lost | No test; the rail's own list is read in the markup |
-| The right panel | `ShellState.RightWidth`, read and written back | Removed from the window, so the console and the tables have the width; an older layout file still loads because its width key is kept | `ShellViewTests` |
-| Traffic detail | `Monitor.SelectedLine`, `DetailHeading`, `DetailAddresses`, `DetailType` | The selected frame, field by field: beside the table on a wide window, below it on a narrow one | **pending** — Phase 4 |
+| Node badge (Dashboard) | `MainWindowViewModel.IsSafeMode`, `NodeStatusWord` | The state word, plus `· Safe mode` with an amber dot when the run is in safe mode | Done · `SafeModeTests`; `dashboard-safe-mode.png` |
+| Attention row for safe mode | `MainWindowViewModel.AttentionWarnings()`, detail by note id `safe-mode` | Title `Safe mode is on`, the note's own sentence, one action: Show warnings | Done · `SafeModeTests` |
+| Attention list and cap | `DashboardViewModel.RebuildFaults()` | Three rows at most: faults first, then warnings, feed order kept inside one severity | Done · `AttentionCapTests` |
+| "and N more" line | `DashboardViewModel.MoreFaultsText`, `MoreFaultsTarget` | The count left over after the cap, and a link to the owner: the Warnings table when every hidden row is a warning, the log when a fault is among them | Done · `AttentionCapTests` (both cases) |
+| Attention row action | `ActivityRow.ActionLabel` / `ActionKey`, built by `DashboardFeed` and `AttentionWarnings()` | One action per row, at most; the key opens the setting or the table that fixes it | Done · `AttentionCapTests` |
+| Compact port card | `PortRow` (`IsFault`, `CanRestart`), `NodeStateViewModel` | Details and Traffic always; Try again only when the port has failed; Restart and the sparkline inside Details | Done · `PortCardCompactTests` |
+| Compact port row (more than 6 ports) | `NodeStateViewModel.UsesCompactRows`, `ManyPorts` | Marker, id, state word, RX, the three actions, then the summary in the last column | Done · `DashboardLayoutTests`; `dashboard-eight-ports.png`, `dashboard-eight-ports-150pct.png` |
+| Port row action width | XAML `MinWidth` on each button, auto-sized action column | Each button fits its own label at every text scale; RX and the summary give way first | Done · `dashboard-eight-ports.png`, `dashboard-eight-ports-150pct.png` |
+| Dashboard stack below 900 | `MainWindowViewModel.IsNarrowDashboard`, styles `Border.dashNode.narrow` / `.narrow` on Attention | The node card spans the row and Attention goes under it | Done · `DashboardLayoutTests`; `dashboard-narrow.png` |
+| Console item badge | `MainWindowViewModel.UnreadTotal`, `UnreadBadgeText`, `ConsoleNavName` | A count on the sidebar item and on the rail; the count is also in the accessible name | Done · `ConsoleUnreadTests`; `console-unread.png` |
+| Session tab unread mark | `TerminalTabViewModel.UnreadCount`, `IsWatched`, `TabAccessibleName` | A dot on the tab while it holds unread lines; the count in its accessible name; selecting the tab clears it | Done · `ConsoleUnreadTests`; `console-unread.png` |
+| "N new lines ↓" control | `ConsoleViewModel.IsFollowingNewest`, `NewLineCount`, `NewLinesText` | Shown only while the console is scrolled up and lines are waiting; the view never moves by itself | Done · `ConsolePinTests`; `console-unread.png` |
+| Incoming station | `NoticesViewModel` (Core `NoticeSampler`), console lines | A notice and a console line. No workspace switch, no focus move | Done · `IncomingSessionFocusTests` |
+| Port state, reason, failed link, advice | `PortStatus` + `PortFaultChain` | Port card; the port-down notice; the node check | Done · `PortCardRealDataTests` |
+| A fault worth a sentence | `AssistantRules` (fixed rules, no model) | Notices | Done · `NoticeSuggestionTests` |
+| A condition of the configuration | `ConfigNotes` | The banner and the Warnings table | Done · `NoticesAndLogTests` |
+| Is the node ready | `CheckReport` | The console, on the Check this node button | Done · `NodeCheckCommandTests` |
+| Old menus | `MainWindow.axaml` menu bar | File, Node, Setup, View and Help keep their names and their entries from main; the one menu change is in View, where the three workspaces replace the panel entries | Done · `MenuLayoutTests` (letters, Setup routes, ellipses) |
+| Workspace shortcuts (Ctrl+1/2/3) | `ShowDashboardCommand`, `ShowConsoleCommand`, `ShowNetworkCommand`; key bindings `Ctrl+D1` to `Ctrl+D3` | The three workspaces, from the keyboard, the View menu (`InputGesture`) and the sidebar tooltips, which all name the same keys | Done, no automated test · the binding and the menu gesture are read in the markup |
+| The three View toggles | `ToggleSidebarCommand`, `FocusConsoleCommand`, `SidebarMenuText` | Shrink the sidebar to a rail, or open it again; Console only does both in one step. The third toggle, the right panel, went with the panel | Done · `ShellViewTests` |
+| The eight tiles | `NodeStateViewModel.TabLabel`, `PublishTabLabels` | Seven tiles became the Network segment buttons, and each carries its count (`Nodes 12`) at most once a second; the eighth, Dashboard, is a workspace | Done · `NetworkTabLabelTests` |
+| Sidebar rows | `SelectWorkspaceCommand`; groups WORKSPACES and TOOLS | Dashboard, Console with its unread count, Network; then Mailbox, Forwarding, Statistics, Map and Log; Setup and About sit at the foot | Done · `SidebarWindowTests`; `sidebar-console-default.png` |
+| The window mark | XAML content and `AutomationProperties.Name` on the seven window entries | A trailing ↗ and "(opens in a window)" in the accessible name on Mailbox, Forwarding, Statistics, Map, Log, Setup and About; the three workspaces carry neither | Done · `SidebarWindowTests` |
+| An open window, clicked again | The `_wizard`, `_setup`, `_bbs`, `_log`, `_forwarding`, `_topology`, `_map`, `_statistics` fields in `MainWindow` | The window is brought forward, never opened twice; the mailbox can only be opened while a BBS runs, so it is not in the headless test | Done · `SidebarWindowTests` (Setup, About, Log, Map, Statistics) |
+| Rail rows | `IsSidebarCollapsed`, `SidebarRailWidth` | D, C with its unread count, and N; the rail is only the three workspaces | Done · `ShellViewTests` |
+| Tools, Setup and About in rail mode | View and Help menus; `OpenSetupMenuCommand` | The rail leaves out the Tools group and the foot; the View menu lists every tool and Setup, and Help lists About, so nothing is lost | Done, no automated test · the rail's own list is read in the markup |
+| The right panel | `ShellState.RightWidth`, read and written back | Removed from the window, so the console and the tables have the width; an older layout file still loads because its width key is kept | Done · `ShellViewTests` |
+| Traffic detail | `Monitor.SelectedLine`, `DetailHeading`, `DetailAddresses`, `DetailType`; `MainWindowViewModel.IsWideDetail` | The selected frame, field by field: a 340 column beside the table from 1100 layout units, below it under that | Done · `TrafficDetailLayoutTests` |
 
 The surfaces above read the same computed values; none of them computes a second
 answer. The timing explanations in `ConfigNotes` and the `TXDELAY` proposal in
