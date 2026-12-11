@@ -1,6 +1,6 @@
 # Plan 4 — The new sysop experience
 
-**Status:** not started — proposal only. **Owner:** Rob. **Last updated:** 11 December 2026.
+**Status:** not started — proposal only, three review questions answered. **Owner:** Rob. **Last updated:** 11 December 2026.
 
 **Where this came from:** an outside review of the program as a first-time sysop sees it.
 Its main point is right: QSPacket already does most of what a node needs, but it says
@@ -28,10 +28,10 @@ copy of something that exists.
 | N6 | **"What did you buy?" hardware picker** | medium | Four start presets by radio set, and a per-port kind list; no picker by hardware | not started |
 | N7 | **Traffic sparkline on each port card** | medium | The dashboard has minute rates, tiles and a fault list; no per-port history | not started |
 | N8 | **Port fault chain** | medium–large | A down port shows one sentence of reason | not started |
-| N9 | **Forwarding board** | medium–large | The Forwarding window has per-peer cards, why each item waits, retry and transcript | not started |
-| N10 | **VU meter and RX audio monitor** | large, needs research | No audio level is measured anywhere in the program | not started |
+| N9 | **Forwarding board** | — | The Forwarding window has per-peer cards, why each item waits, retry and transcript | **dropped** — the list stays |
+| N10 | **VU meter and RX audio monitor** | large, needs research | No audio level is measured anywhere in the program | not started — kept, waits on a decision and a test machine |
 | N11 | **Assistant that suggests, not just answers** | large, needs care | `ASK` answers questions, and `CONFIRM` applies a proposal; nothing watches the log | not started |
-| N12 | **Web page as a node manager** | large, security decision | The status page is read-only, off by default, loopback only, token beyond it | not started |
+| N12 | **Web page as a node manager** | large, security decision | The status page is read-only, off by default, loopback only, token beyond it | not started — kept, waits on a security decision |
 
 ## Rules for this plan
 
@@ -165,6 +165,11 @@ for the word first and the box second, which is backwards.
 **What exists.** `StartPreset.All` gives four starting points by radio set. The wizard's
 port page has a kind list (soundcard, TCP modem, serial TNC, loopback).
 
+**Answer, 11 December 2026:** the question itself needs new words before the page order
+can be decided. "What did you buy?" assumes the sysop bought a box, which is wrong for
+someone running a modem program on the same computer. Write the wording first, with the
+four choices named in the sysop's words; choose the page order after that.
+
 **Steps**
 1. Add one page before the port page: "What is connected to your radio?" Four choices:
    a USB soundcard interface, a hardware TNC, a software modem on this computer or
@@ -225,10 +230,16 @@ node did not observe.
 
 ---
 
-## N9 — Forwarding board (medium–large)
+## N9 — Forwarding board (dropped on 11 December 2026)
 
-**Why.** The queue is the most cryptic screen in the program. A board of three columns
-answers "what is waiting, for whom, and what just went" without a sentence of jargon.
+**Answer:** no board. The list stays as the only view. Rob's reason: the window already
+says why each item waits, so a second view of the same facts is extra work with no new
+answer. The steps below are kept as a record of what was considered; none of them is to
+be built.
+
+**Why it was proposed.** The queue is the most cryptic screen in the program. A board of
+three columns answers "what is waiting, for whom, and what just went" without a
+sentence of jargon.
 
 **What exists.** The Forwarding window already has per-peer cards, next attempt, why it
 waits, retry state and a transcript. Most of the data for a board is there.
@@ -240,10 +251,11 @@ waits, retry state and a transcript. Most of the data for a board is there.
 3. Keep the per-peer actions on the card. A board that cannot act is a picture.
 4. Test the column a held, waiting and forwarded message lands in.
 
-**Done when:** the board and the list never disagree, and the board adds no new state.
+**Done when:** (not to be built) the board and the list never disagree, and the board
+adds no new state.
 
-**Decide first:** if the board cannot be read in a window of 900 px, stop and keep the
-list. A board that needs scrolling is worse than the list it replaces.
+**Decision:** dropped. No board is to be built, and this chunk does not wait for
+anything.
 
 ---
 
@@ -322,17 +334,22 @@ If the answers are not clear, stop. The read-only page already covers the common
   Body, and it builds the BBS command for the sysop. Nothing to add.
 - **Safe mode "after three crashes".** The program already starts in safe mode after any
   unclean stop, which is stricter and simpler than counting to three.
+- **A forwarding board beside the list (N9).** The list already explains why each item
+  waits. A second view of the same facts adds work and no new answer.
 - **A model-driven "natural language log" search.** The log viewer already filters by
   severity, category and text. A model in front of it would be slower and less exact;
   the assistant can already be asked in plain English.
 - **Theme presets beyond one light theme.** Six dark presets and one light one is
   enough. A preset per taste is a maintenance cost with no new capability.
 
-## Open questions for Rob
+## Answers from Rob, 11 December 2026
 
-1. N6 changes the wizard's page order. Is a new first page acceptable, or should the
-   hardware choice sit at the top of the port page?
-2. N9 asks for a board beside the list. Do you want the board at all, or is the list
-   enough now that it explains why each item waits?
-3. N10 and N12 both need a decision before code. Should they be dropped from this plan
-   until there is a machine to test them on?
+1. **N6 page order:** not decided yet. The question needs new words first, because
+   "What did you buy?" does not fit a sysop who runs a modem program on the same
+   computer. Write the wording, then choose between a new page and the top of the port
+   page. N6 waits on that wording.
+2. **N9 board:** no. The forwarding list stays as the only view, and the board is
+   dropped.
+3. **N10 and N12:** both stay in the plan, marked as waiting. N10 waits on a research
+   decision about reading the audio level. N12 waits on the security decision about a
+   remote write path. Neither starts before its answer is written down here.
