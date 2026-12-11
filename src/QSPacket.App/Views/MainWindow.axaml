@@ -200,6 +200,12 @@
                 <MenuItem Header="User _directory" Command="{Binding OpenUserDirectoryCommand}"
                           ToolTip.Tip="Who has used the mailbox: their notes, their limits, and a block that turns them away at the door." />
                 <Separator />
+                <MenuItem Header="{Binding SidebarMenuText}"
+                          Command="{Binding ToggleSidebarCommand}"
+                          ToolTip.Tip="Shrink the sidebar to a rail of letters, or open it again" />
+                <MenuItem Header="Console _only"
+                          Command="{Binding FocusConsoleCommand}"
+                          ToolTip.Tip="Open the Console and shrink the sidebar to a rail, so the text has the room" />
                 <MenuItem Header="Command _palette" Command="{Binding OpenPaletteCommand}"
                           InputGesture="Ctrl+K"
                           ToolTip.Tip="Every screen and every node command in one searchable list" />
@@ -301,7 +307,7 @@
                workspaces is a selection, not a restart.  -->
         <Grid x:Name="Body">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="196" />
+                <ColumnDefinition Width="{Binding SidebarColumnWidth}" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
@@ -310,13 +316,52 @@
             <Border Grid.Column="0" Classes="sidebar">
                 <DockPanel>
                     <!--  The product name only: a working title in the sidebar
-                          is a second name for the same thing.  -->
-                    <TextBlock DockPanel.Dock="Top" Margin="18,16,18,6"
-                               Text="QSPacket"
-                               FontSize="16" FontWeight="Bold"
-                               Foreground="{DynamicResource TextBrush}" />
+                          is a second name for the same thing. The toggle stays
+                          in the same place in both shapes, so the way back is
+                          always where it was.  -->
+                    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="18,14,8,4">
+                        <TextBlock Grid.Column="0"
+                                   Text="QSPacket"
+                                   FontSize="16" FontWeight="Bold"
+                                   VerticalAlignment="Center"
+                                   IsVisible="{Binding !IsSidebarCollapsed}"
+                                   Foreground="{DynamicResource TextBrush}" />
+                        <Button Grid.Column="1" Classes="quiet" Content="☰"
+                                Padding="6,2"
+                                FontSize="14"
+                                HorizontalAlignment="Right"
+                                Command="{Binding ToggleSidebarCommand}"
+                                AutomationProperties.Name="{Binding SidebarMenuText}"
+                                ToolTip.Tip="{Binding SidebarMenuText}" />
+                    </Grid>
 
-                    <StackPanel DockPanel.Dock="Bottom" Margin="8,2,8,8" Spacing="1">
+                    <!--  Collapsed: a rail of letters. No icons, because this
+                          build has no icon family, and a borrowed glyph would be
+                          decoration rather than a signpost.  -->
+                    <StackPanel DockPanel.Dock="Top" Spacing="2" Margin="4,4,4,0"
+                                IsVisible="{Binding IsSidebarCollapsed}">
+                        <Button Classes="nav" Content="D" MinWidth="0"
+                                HorizontalContentAlignment="Center"
+                                AutomationProperties.Name="Dashboard"
+                                Command="{Binding SelectWorkspaceCommand}"
+                                CommandParameter="dashboard"
+                                ToolTip.Tip="Dashboard" />
+                        <Button Classes="nav" Content="C" MinWidth="0"
+                                HorizontalContentAlignment="Center"
+                                AutomationProperties.Name="Console"
+                                Command="{Binding SelectWorkspaceCommand}"
+                                CommandParameter="console"
+                                ToolTip.Tip="Console" />
+                        <Button Classes="nav" Content="N" MinWidth="0"
+                                HorizontalContentAlignment="Center"
+                                AutomationProperties.Name="Network"
+                                Command="{Binding SelectWorkspaceCommand}"
+                                CommandParameter="network"
+                                ToolTip.Tip="Network" />
+                    </StackPanel>
+
+                    <StackPanel DockPanel.Dock="Bottom" Margin="8,2,8,8" Spacing="1"
+                                IsVisible="{Binding !IsSidebarCollapsed}">
                         <Button Classes="nav" Content="Setup"
                                 Command="{Binding OpenSetupMenuCommand}"
                                 ToolTip.Tip="Every setting in one window, with a search box" />
@@ -324,7 +369,8 @@
                                 Command="{Binding ShowAboutCommand}" />
                     </StackPanel>
 
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                  IsVisible="{Binding !IsSidebarCollapsed}">
                         <StackPanel Margin="8,0,8,8">
                             <TextBlock Classes="navGroup" Text="WORKSPACES" />
                             <!--  A workspace row carries a leading bar while it is the
@@ -1207,27 +1253,27 @@
                         <Button Classes="seg"
                                 Classes.active="{Binding State.SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=0}"
                                 Command="{Binding State.SelectTableCommand}" CommandParameter="0"
-                                Content="Nodes" ToolTip.Tip="Stations this node can reach" />
+                                Content="{Binding State.NodesTabLabel}" ToolTip.Tip="Stations this node can reach" />
                         <Button Classes="seg"
                                 Classes.active="{Binding State.SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=1}"
                                 Command="{Binding State.SelectTableCommand}" CommandParameter="1"
-                                Content="Routes" ToolTip.Tip="Routes learned by NET/ROM" />
+                                Content="{Binding State.RoutesTabLabel}" ToolTip.Tip="Routes learned by NET/ROM" />
                         <Button Classes="seg"
                                 Classes.active="{Binding State.SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=2}"
                                 Command="{Binding State.SelectTableCommand}" CommandParameter="2"
-                                Content="Links" ToolTip.Tip="Stations connected now" />
+                                Content="{Binding State.LinksTabLabel}" ToolTip.Tip="Stations connected now" />
                         <Button Classes="seg"
                                 Classes.active="{Binding State.SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=3}"
                                 Command="{Binding State.SelectTableCommand}" CommandParameter="3"
-                                Content="Heard" ToolTip.Tip="Stations heard, with signal and age" />
+                                Content="{Binding State.HeardTabLabel}" ToolTip.Tip="Stations heard, with signal and age" />
                         <Button Classes="seg"
                                 Classes.active="{Binding State.SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=4}"
                                 Command="{Binding State.SelectTableCommand}" CommandParameter="4"
-                                Content="Users" ToolTip.Tip="Callers using the node" />
+                                Content="{Binding State.UsersTabLabel}" ToolTip.Tip="Callers using the node" />
                         <Button Classes="seg"
                                 Classes.active="{Binding State.SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=5}"
                                 Command="{Binding State.SelectTableCommand}" CommandParameter="5"
-                                Content="Warnings" ToolTip.Tip="Configuration and runtime warnings" />
+                                Content="{Binding State.WarningsTabLabel}" ToolTip.Tip="Configuration and runtime warnings" />
                         <Button Classes="seg"
                                 Classes.active="{Binding State.SelectedTableIndex, Converter={StaticResource IndexMatch}, ConverterParameter=6}"
                                 Command="{Binding State.SelectTableCommand}" CommandParameter="6"

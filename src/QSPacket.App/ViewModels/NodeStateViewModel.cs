@@ -572,6 +572,51 @@ public sealed partial class NodeStateViewModel : ObservableObject
     [ObservableProperty] private int _warningCount;
     [ObservableProperty] private int _runtimeEventCount;
 
+    // ------------------------------------------------------- tab labels
+
+    /// <summary>
+    /// The Network tab labels carry their count, so the row says how much is
+    /// behind each tab without a second tile strip. A zero is left out: a word
+    /// with no number is quieter than "Nodes 0".
+    /// </summary>
+    public string NodesTabLabel => TabLabel("Nodes", NodeCount);
+
+    public string RoutesTabLabel => TabLabel("Routes", RouteCount);
+
+    public string LinksTabLabel => TabLabel("Links", LinkCount);
+
+    public string HeardTabLabel => TabLabel("Heard", MheardCount);
+
+    public string UsersTabLabel => TabLabel("Users", UserCount);
+
+    public string WarningsTabLabel => TabLabel("Warnings", WarningCount);
+
+    private static string TabLabel(string name, int count) => count > 0 ? $"{name} {count}" : name;
+
+    private DateTimeOffset _tabLabelsAt = DateTimeOffset.MinValue;
+
+    /// <summary>
+    /// Re-announces the tab labels at most once a second.
+    /// <para>
+    /// The node refreshes several times a second on a busy port. A label that
+    /// changed on every tick would redraw the whole row and read as a counter
+    /// that will not sit still.
+    /// </para>
+    /// </summary>
+    public void PublishTabLabels(DateTimeOffset now)
+    {
+        if (now - _tabLabelsAt < TimeSpan.FromSeconds(1)) return;
+
+        _tabLabelsAt = now;
+
+        OnPropertyChanged(nameof(NodesTabLabel));
+        OnPropertyChanged(nameof(RoutesTabLabel));
+        OnPropertyChanged(nameof(LinksTabLabel));
+        OnPropertyChanged(nameof(HeardTabLabel));
+        OnPropertyChanged(nameof(UsersTabLabel));
+        OnPropertyChanged(nameof(WarningsTabLabel));
+    }
+
     /// <summary>True when the Warnings view is showing runtime events rather than config warnings.</summary>
     [ObservableProperty] private bool _showRuntimeEvents;
 
@@ -691,6 +736,7 @@ public sealed partial class NodeStateViewModel : ObservableObject
         MapComment = _runtime.Identity.MapComment;
 
         ApplyPortRows(BuildPortRows());
+        PublishTabLabels(DateTimeOffset.Now);
         ApplyApps();
         Reconcile(Nodes, _runtime.RoutingTable.Nodes
             .OrderByDescending(n => n.Quality)

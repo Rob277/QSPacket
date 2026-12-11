@@ -29,59 +29,44 @@ public sealed partial class MainWindowViewModel
 
     public string ShellPath => _shellPath;
 
-    // ------------------------------------------------------------ panels
+    // ------------------------------------------------------------ sidebar
 
-    [ObservableProperty] private bool _showLeftPanel = true;
+    /// <summary>The width of the sidebar with its labels.</summary>
+    public const double SidebarWidth = 196;
 
-    [ObservableProperty] private bool _showRightPanel = true;
+    /// <summary>The width of the sidebar as an icon rail: letters only.</summary>
+    public const double SidebarRailWidth = 56;
 
-    [ObservableProperty] private bool _isFocusConsole;
+    /// <summary>True when the sidebar is drawn as a rail. Saved as LeftCollapsed.</summary>
+    [ObservableProperty] private bool _isSidebarCollapsed;
 
-    /// <summary>Focus mode is for reading: both sides go, and the console takes the room.</summary>
-    public bool IsLeftPanelVisible => ShowLeftPanel && !IsFocusConsole;
+    public GridLength SidebarColumnWidth => new(IsSidebarCollapsed ? SidebarRailWidth : SidebarWidth);
 
-    public bool IsRightPanelVisible => ShowRightPanel && !IsFocusConsole;
+    public string SidebarMenuText => IsSidebarCollapsed ? "Show the sidebar" : "Hide the sidebar";
 
-    public GridLength LeftColumnWidth => new(IsLeftPanelVisible ? _shell.LeftWidth : 0);
-
-    public GridLength RightColumnWidth => new(IsRightPanelVisible ? _shell.RightWidth : 0);
-
-    public GridLength LeftSplitterWidth => new(IsLeftPanelVisible ? 4 : 0);
-
-    public GridLength RightSplitterWidth => new(IsRightPanelVisible ? 4 : 0);
-
-    public string LeftPanelMenuText => ShowLeftPanel ? "Hide the left panel" : "Show the left panel";
-
-    public string RightPanelMenuText => ShowRightPanel ? "Hide the right panel" : "Show the right panel";
-
-    partial void OnShowLeftPanelChanged(bool value) => PanelChanged();
-
-    partial void OnShowRightPanelChanged(bool value) => PanelChanged();
-
-    partial void OnIsFocusConsoleChanged(bool value) => PanelChanged();
-
-    private void PanelChanged()
+    partial void OnIsSidebarCollapsedChanged(bool value)
     {
-        OnPropertyChanged(nameof(IsLeftPanelVisible));
-        OnPropertyChanged(nameof(IsRightPanelVisible));
-        OnPropertyChanged(nameof(LeftColumnWidth));
-        OnPropertyChanged(nameof(RightColumnWidth));
-        OnPropertyChanged(nameof(LeftSplitterWidth));
-        OnPropertyChanged(nameof(RightSplitterWidth));
-        OnPropertyChanged(nameof(LeftPanelMenuText));
-        OnPropertyChanged(nameof(RightPanelMenuText));
+        OnPropertyChanged(nameof(SidebarColumnWidth));
+        OnPropertyChanged(nameof(SidebarMenuText));
 
+        // The old key, so a layout written by an earlier build still loads.
+        _shell.LeftCollapsed = value;
         SaveShell();
     }
 
     [RelayCommand]
-    private void ToggleLeftPanel() => ShowLeftPanel = !ShowLeftPanel;
+    private void ToggleSidebar() => IsSidebarCollapsed = !IsSidebarCollapsed;
 
+    /// <summary>
+    /// Reading mode: the console takes the room and the sidebar becomes a rail.
+    /// The sidebar stays reachable, so this is not a state a sysop can get lost in.
+    /// </summary>
     [RelayCommand]
-    private void ToggleRightPanel() => ShowRightPanel = !ShowRightPanel;
-
-    [RelayCommand]
-    private void ToggleFocusConsole() => IsFocusConsole = !IsFocusConsole;
+    private void FocusConsole()
+    {
+        SelectedWorkspace = ConsoleWorkspace;
+        IsSidebarCollapsed = true;
+    }
 
     // ------------------------------------------------------------ text size
 
@@ -177,9 +162,7 @@ public sealed partial class MainWindowViewModel
         _shellPath = ShellStore.PathFor(ConfigPath);
         _shell = ShellStore.Load(_shellPath);
 
-        ShowLeftPanel = !_shell.LeftCollapsed;
-        ShowRightPanel = !_shell.RightCollapsed;
-        IsFocusConsole = false;
+        IsSidebarCollapsed = _shell.LeftCollapsed;
 
         ApplyUiScale();
 
@@ -196,13 +179,15 @@ public sealed partial class MainWindowViewModel
     /// Records a width the sysop dragged, clamped and saved. Called after the
     /// splitter settles, not on every pixel of the drag.
     /// </summary>
+    /// <summary>
+    /// Keeps the two width keys that earlier builds wrote. The sidebar has a
+    /// fixed width now and the right panel is gone, but a layout written by an
+    /// older build must still load and come back unchanged.
+    /// </summary>
     public void RecordPanelWidths(double left, double right)
     {
         if (left > 0) _shell.LeftWidth = ShellLimits.ClampLeftWidth(left);
         if (right > 0) _shell.RightWidth = ShellLimits.ClampRightWidth(right);
-
-        OnPropertyChanged(nameof(LeftColumnWidth));
-        OnPropertyChanged(nameof(RightColumnWidth));
 
         SaveShell();
     }
@@ -224,8 +209,7 @@ public sealed partial class MainWindowViewModel
     {
         if (_shellPath.Length == 0) return;
 
-        _shell.LeftCollapsed = !ShowLeftPanel;
-        _shell.RightCollapsed = !ShowRightPanel;
+        _shell.LeftCollapsed = IsSidebarCollapsed;
 
         try
         {

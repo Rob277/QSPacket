@@ -23,43 +23,45 @@ public class ShellViewTests
     }
 
     [Fact]
-    public void BothPanelsShowAtFirst()
+    public void TheSidebarShowsAtFirst()
     {
         MainWindowViewModel vm = Window(out _);
 
-        Assert.True(vm.IsLeftPanelVisible);
-        Assert.True(vm.IsRightPanelVisible);
-        Assert.NotEqual(0, vm.LeftColumnWidth.Value);
+        Assert.False(vm.IsSidebarCollapsed);
+        Assert.Equal(MainWindowViewModel.SidebarWidth, vm.SidebarColumnWidth.Value);
+        Assert.Equal("Hide the sidebar", vm.SidebarMenuText);
     }
 
     [Fact]
-    public void HidingAPanelTakesItsColumnToNothing()
+    public void CollapsingTheSidebarLeavesTheRail()
     {
         MainWindowViewModel vm = Window(out _);
 
-        vm.ToggleLeftPanelCommand.Execute(null);
+        vm.ToggleSidebarCommand.Execute(null);
 
-        Assert.False(vm.IsLeftPanelVisible);
-        Assert.Equal(0, vm.LeftColumnWidth.Value);
-        Assert.Equal(0, vm.LeftSplitterWidth.Value);
-        Assert.Equal("Show the left panel", vm.LeftPanelMenuText);
+        Assert.True(vm.IsSidebarCollapsed);
+        Assert.Equal(MainWindowViewModel.SidebarRailWidth, vm.SidebarColumnWidth.Value);
+        Assert.Equal("Show the sidebar", vm.SidebarMenuText);
+
+        vm.ToggleSidebarCommand.Execute(null);
+
+        Assert.Equal(MainWindowViewModel.SidebarWidth, vm.SidebarColumnWidth.Value);
     }
 
     [Fact]
-    public void FocusModeHidesBothAndComesBack()
+    public void FocusingTheConsoleOpensItAndShrinksTheSidebar()
     {
         MainWindowViewModel vm = Window(out _);
 
-        vm.ToggleFocusConsoleCommand.Execute(null);
+        vm.FocusConsoleCommand.Execute(null);
 
-        Assert.False(vm.IsLeftPanelVisible);
-        Assert.False(vm.IsRightPanelVisible);
+        Assert.True(vm.IsConsoleWorkspace);
+        Assert.True(vm.IsSidebarCollapsed);
 
-        vm.ToggleFocusConsoleCommand.Execute(null);
+        // The rail keeps a way back, so this is not a state to get lost in.
+        vm.ToggleSidebarCommand.Execute(null);
 
-        // The sysop's own choices survive the trip, so focus mode is not a reset.
-        Assert.True(vm.IsLeftPanelVisible);
-        Assert.True(vm.IsRightPanelVisible);
+        Assert.False(vm.IsSidebarCollapsed);
     }
 
     [Fact]
@@ -92,9 +94,6 @@ public class ShellViewTests
 
         vm.RecordPanelWidths(5000, 100);
 
-        Assert.Equal(ShellLimits.MaxLeftWidth, vm.LeftColumnWidth.Value);
-        Assert.Equal(ShellLimits.MinRightWidth, vm.RightColumnWidth.Value);
-
         ShellState saved = ShellStore.Load(ShellStore.PathFor(configPath));
 
         Assert.Equal(ShellLimits.MaxLeftWidth, saved.LeftWidth);
@@ -115,10 +114,15 @@ public class ShellViewTests
 
         vm.LoadShell();
 
-        Assert.False(vm.IsLeftPanelVisible);
-        Assert.True(vm.IsRightPanelVisible);
-        Assert.Equal(420, vm.RightColumnWidth.Value);
+        Assert.True(vm.IsSidebarCollapsed);
         Assert.Equal(1.2, vm.UiScale);
+
+        // The keys an older build wrote are read and written back unchanged.
+        vm.SaveShell();
+        ShellState saved = ShellStore.Load(ShellStore.PathFor(configPath));
+
+        Assert.Equal(420, saved.RightWidth);
+        Assert.Equal(ShellLimits.DefaultLeftWidth, saved.LeftWidth);
     }
 
     /// <summary>
