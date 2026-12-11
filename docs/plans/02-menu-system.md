@@ -2,6 +2,23 @@
 
 **Status:** done — M1 to M6 landed on 10 December 2026. **Owner:** Rob. **Last updated:** 10 December 2026.
 
+## Chunk checklist
+
+Checked against the code and the git log on 11 December 2026.
+
+| Chunk | What | Status | Where it is | Not verified |
+|---|---|---|---|---|
+| M1 | Keep the menus honest with a test | **done** | `c99375a`; `MenuLayoutTests` holds the letter, Setup path and ellipsis rules; the Node C and File R clashes are fixed | — |
+| M2 | Setup's sections as a list, not a tab strip | **done** | `99fc625`; section list beside the content, `ShowSection` drives it, `SetupSearchTests` reads the list | Checked by a rendered capture at 680x520, not by a person at 125% scaling |
+| M3a | Name every catalogued control | **done** | `73ff48c`; `Set_<DIRECTIVE>` names, a test fails if one goes missing | — |
+| M3b | Reveal a search result | **done** | `73ff48c`; section, Advanced, scroll, focus and a three-second flash | Scroll and focus not testable without a screen; the Advanced rule has a headless test |
+| M4a | Prove every setting has a menu path | **done** | `970dc64`; test walks the parser's handler tables, allow-list with a reason per line | — |
+| M4b | Modems from a blank configuration, UI only | **done as a table** | `970dc64`; the checklist below is filled in, ownership lines added under each port kind | No row was run on hardware: no TNC, radio audio, VARA modem or `ardopcf` on this machine. Every row is marked **not run** |
+| M5 | The command palette covers the same ground as the menus | **done** | `b0d3d53`; every Setup section in the palette, Help starts with "Search commands (Ctrl+K)" | — |
+| M6 | Setup workflows that replace data should say so | **done** | `de3de11`; Replace / Add choice, counts in the confirmation, README updated | — |
+
+Two follow-up commits, `87d36bc` and `1a0f59c`, simplified the reveal code and fixed the Ports and Beacons pages drawing over the footer.
+
 **Goal (the user's words):** make the menu system better, with more function and
 more intuitiveness, and let the whole program — modems included — be configured
 from the menus without editing a file.

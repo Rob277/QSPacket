@@ -2,6 +2,32 @@
 
 **Status:** done — G1 to G11. G2c was stopped by its own rule (see its note). **Owner:** Rob. **Last updated:** 10 December 2026.
 
+## Chunk checklist
+
+Checked against the code and the git log on 11 December 2026.
+
+| Chunk | What | Status | Where it is | Not verified |
+|---|---|---|---|---|
+| G1a | Four text styles in the theme | **done** | `f67eee5`; `TextBlock.caption/body/subhead/title` in `NodeTheme.axaml` | — |
+| G1b | Convert every window to the styles | **done** | 11 commits: Log `30750d3`, Topology `2f25115`, user directory `7995baa`, Mailbox `b42e8b4`, Forwarding `48f3e60`, Applications `e599d43`, Map `9e98686`, About `e0161f8`, Setup `5f506f8`, Setup wizard `9defd57`, main window `378364c` | Layout of each window was not looked at on a screen after conversion |
+| G2a | Row actions only when a row is selected | **done** | `001762c`; four row actions and Export rows bound to `HasSelection`, test `Row_actions_wait_for_a_row` | — |
+| G2b | Each fact in one place | **done** | `001762c`; port count only in the status chip, sessions count only in the chip, `PortsSummary` deleted | — |
+| G1c | A 12 px floor and readable grey | **done** | `59c4cea`; style setters raised to 12, 75 local sizes removed, contrast recorded in the commit (muted `#8A9199` = 5.30:1 on `#1B1D21`, 4.76:1 on `#23262B`, 5.69:1 on inset) | Contrast measured by calculation, not with a meter on a screen |
+| G2c | Tile opens the table in the middle | **stopped by its own rule** | Note under G2c; no measurement of the first question was available, so the right column stays | Never measured |
+| G2d | Table header overflow | **closed in plan 1 B4** | `89cc7a8`; measured at the minimum width and did not reproduce | Not reproduced |
+| G3a | Console labels | **done** | `f6910bb`; "Clear console" with a tooltip, two toolbar groups, disabled tab style | — |
+| G3b | Tab strip position | **decided** | `f6910bb`; tab strip stays at the bottom, reason in `docs/UI-REVIEW.md` §4 | — |
+| G4a | Mailbox find and scan | **done** | `7f50b8e`; one search box with Any/From/Subject/Text, P/B badge, bold unread, date and size columns | Not looked at on a screen |
+| G4b | Mailbox layout and actions | **done** | `7950692`; draggable remembered list width, Kill moved to the reader bar | Not looked at on a screen |
+| G5 | Forwarding | **done** | `a05bf54`; per-card Forward now / Retry / Hold-Release, next attempt, state badges, test `ACardActsOnItsOwnPeerNotOnTheChosenOne` | Not looked at on a screen |
+| G6 | Topology | **done** | `12c1a4a`; sortable routes and neighbours, quality bar, fading expiry style | Not looked at on a screen |
+| G7a | Statistics chart | **done** | `ae0781d`; scaled chart with axis and week marks, metric and range switches | Chart checked by its computed numbers, not by eye |
+| G7b | Statistics table and CSV | **done** | `ae0781d`; sortable numeric columns, **Export CSV** | — |
+| G8 | User directory | **done** | `87c0361`; All/Listed/Blocked filter, Blocked badge, number pickers with "0 = no limit", `SentToday`. Last port and per-caller held count are not in the store and were left out (note under G8) | — |
+| G9 | Applications | **done** | `7e6bcb7`; lamp per tab, dimmed off tab, reach line, test `TheReachLineIsBuiltFromTheCallsignAndAlias` | Not looked at on a screen |
+| G10 | Setup wizard | **done** | `c974baf`; step words instead of the 3 px bar, reasons under the callsign and alias fields, optional settings folded under **More**. Two tests | The stepper and the folded section were not looked at on a screen. The stepper uses the wizard's six real pages, not the five names in this plan |
+| G11 | README and first-run presentation | **done, two steps incomplete** | `a391399`; five-minute quick start, Coming from BPQ table, assistant stated as off by default with the control-operator line, Looking for test sysops, current counts | Step 3 not done: the screenshot still shows an idle node, because this machine has no traffic, routes or mail to show. Step 4 partly done: the feature bullets are not cut to one line each |
+
 **Goal:** the same node, easier to read and use, without changing what it does.
 
 **Rules for this plan**

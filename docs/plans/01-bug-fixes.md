@@ -1,6 +1,22 @@
 # Plan 1 — Bug fixes
 
-**Status:** open. **Owner:** Rob. **Last updated:** 10 December 2026.
+**Status:** done — B1 to B7 closed on 10 December 2026 (B4 measured as not a defect). **Owner:** Rob. **Last updated:** 11 December 2026.
+
+## Chunk checklist
+
+Checked against the code and the git log on 11 December 2026.
+
+| Chunk | What | Status | Where it is | Not verified |
+|---|---|---|---|---|
+| B1 | A lamp must not say "fault" when the answer is "off" | **done** | `89cc7a8`; `StateBrushConverter` in `Converters.cs`, `LampState` on port, session, application and HF rows; one test per state | No colour-blind check on a screen |
+| B2 | The Warnings tile is orange while it reads 0 | **done** | `89cc7a8`; `NodeStateViewModel.WarningCountBrush`, bound in `MainWindow.axaml:1033` | — |
+| B3 | Counts and empty text shown for applications that are off | **done** | `89cc7a8`; `NodeIdleText` in `NodeStateViewModel`, users line hidden when off | — |
+| B4 | The main window table header runs past the panel | **closed, not a defect** | `89cc7a8`; measured at the minimum window width with the Heard table open, no overflow | Not reproduced, so nothing was changed |
+| B5 | Removing an application has no confirmation | **done** | `89cc7a8`; `ApplicationsViewModel.ConfirmAsync`, wired in `ApplicationsWindow.axaml.cs`; agree, refuse and no-seam tests | — |
+| B6 | Port import writes the file behind the window's back | **done** | `89cc7a8`; `SetupMenuViewModel.ImportPortBlock` stages into the working copy, Apply writes it | — |
+| B7 | Setup has no unsaved-changes state | **done** | `89cc7a8`; `IsDirty` from serialised text, dirty mark, Cancel and window close ask | — |
+
+One extra commit, `d7c5b71`, fixed two lamps that still read wrong on a rendered window. No chunk is open.
 
 **Where this sits:** these are defects, not preferences. Each one either shows a
 wrong state, loses a value, or lets a destructive action happen without a warning.
