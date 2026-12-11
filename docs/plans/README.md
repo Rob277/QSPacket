@@ -8,7 +8,7 @@ lists the files it touches, the steps, and a "done when" line.
 | 1 | [Bug fixes](01-bug-fixes.md) | Wrong state, lost values, actions that need a warning. | **Done** — B1 to B7; B4 did not reproduce |
 | 2 | [Menu system and Setup navigation](02-menu-system.md) | Menus that reach every setting, Setup search that opens the field, and the modem checklist. | **Done** — M1 to M6; no modem row run on hardware |
 | 3 | [General UI and GUI](03-ui-gui.md) | Text styles, the main window, and each window's layout and reading order. | **Done** — G1 to G11; G2c stopped by its rule |
-| 4 | [The new sysop experience](04-sysop-experience.md) | Feedback for a first-time sysop: PTT test in the wizard, hardware picker, sparkline, fault chain, and the items not worth doing. | **Started** — N1 to N3 done; 8 chunks left; N9 dropped at review |
+| 4 | [The new sysop experience](04-sysop-experience.md) | Feedback for a first-time sysop: PTT test in the wizard, hardware picker, sparkline, fault chain, and the items not worth doing. | **Started** — N1 to N4 done; 7 chunks left; N9 dropped at review |
 
 Each plan file opens with a chunk checklist: the status of every chunk, the commit
 that landed it, and what was not verified. Each also ends with the issues it could

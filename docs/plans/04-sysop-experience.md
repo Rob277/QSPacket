@@ -1,6 +1,6 @@
 # Plan 4 — The new sysop experience
 
-**Status:** started — N1 to N3 done, N4 to N12 remain (N9 dropped). **Owner:** Rob. **Last updated:** 11 December 2026.
+**Status:** started — N1 to N4 done, N5 to N12 remain (N9 dropped). **Owner:** Rob. **Last updated:** 11 December 2026.
 
 **Where this came from:** an outside review of the program as a first-time sysop sees it.
 Its main point is right: QSPacket already does most of what a node needs, but it says
@@ -14,7 +14,7 @@ tell what is wrong when it is not working, without reading hex or a manual.
 
 ## Chunk checklist
 
-N1 to N3 are done. The "size" column is the order of work, smallest first. The "have" column
+N1 to N4 are done. The "size" column is the order of work, smallest first. The "have" column
 says what the program already does today, so no chunk builds a second copy of
 something that exists.
 
@@ -23,7 +23,7 @@ something that exists.
 | N1 | **Test PTT in the wizard** | small | Setup has the button and the honest refusals; the wizard had neither | **done** — see the note under N1 |
 | N2 | **Licence class beside the callsign** | small | The station panel and every table tooltip show it; the sessions strip and console line did not | **done** — see the note under N2 |
 | N3 | **Setup settings in the Ctrl+K palette** | small | Setup has its own search by label and directive; the palette covered screens and commands only | **done** — see the note under N3 |
-| N4 | **A "Paper" light theme** | small–medium | Six themes ship, including the high-contrast Shack; none is light-on-white | not started |
+| N4 | **A "Paper" light theme** | small–medium | Six themes shipped, including the high-contrast Shack; none was light-on-white | **done** — see the note under N4 |
 | N5 | **Plain-English notes on port timing** | medium | Config notes explain some directives; TXDelay, TXTail, Persist and Slot have none | not started |
 | N6 | **"What did you buy?" hardware picker** | medium | Four start presets by radio set, and a per-port kind list; no picker by hardware | not started |
 | N7 | **Traffic sparkline on each port card** | medium | The dashboard has minute rates, tiles and a fault list; no per-port history | not started |
@@ -167,6 +167,19 @@ touching a window.
 
 **Done when:** the contrast test covers seven presets and passes, and no window keeps a
 dark shade when Paper is selected.
+
+**Done, 11 December 2026.** "Paper" is the seventh preset: warm-white surface, white
+panel, dark ink, a blue accent and dark green, red and amber lamps. Adding it found one
+real bug: the derived quiet shades were lifted toward **white** until they could be seen,
+which on a light surface fades them instead. `AtLeast` now moves a shade away from its
+background, toward black on a light surface and white on a dark one, so the five dark
+presets keep exactly the shades they had and Paper gets dark grey quiet text. No window
+had a hard-coded colour: a search of the views finds none, and every colour in
+`NodeTheme.axaml` is a palette default that `AppTheme.Apply` overwrites. The theme picker
+lists presets from `ThemePresets.All`, so Paper appears with no list to edit. Five tests:
+the four contrast checks now run over Paper, plus a test that Paper is the light one and
+its ghost shade is dark ink. Not verified: no window was looked at with Paper selected,
+so the four busiest windows still need an eye.
 
 ---
 

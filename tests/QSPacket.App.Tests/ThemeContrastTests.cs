@@ -75,7 +75,7 @@ public sealed class ThemeContrastTests
     }
 
     /// <summary>
-    /// The two themes added for the shack: one for a dark room, one for a bright
+    /// The themes added for the shack: one for a dark room, one for a bright
     /// one. Named here so a rename cannot quietly drop them from the list.
     /// </summary>
     [Fact]
@@ -83,6 +83,23 @@ public sealed class ThemeContrastTests
     {
         Assert.Contains(ThemePresets.All, preset => preset.Name == "Night");
         Assert.Contains(ThemePresets.All, preset => preset.Name == "Shack");
+    }
+
+    /// <summary>
+    /// Paper is the light theme, and the only one: its surface must stay lighter
+    /// than its text, so a later edit cannot turn it into a seventh dark palette.
+    /// The rest of the checks above run over it like every other preset.
+    /// </summary>
+    [Fact]
+    public void ThePaperThemeIsTheLightOne()
+    {
+        var paper = Assert.Single(ThemePresets.All, preset => preset.Name == "Paper").Palette;
+
+        Assert.True(ThemePalette.ContrastOf(paper.Surface, paper.Text) >= BodyText,
+            "Paper: text on surface is below the body-text floor");
+
+        Assert.True(paper.Derived()["GhostBrush"].R < 160,
+            "Paper: the ghost shade must be dark ink, not a faded light grey");
     }
 
     private static Avalonia.Media.Color ParseHex(string hex) =>

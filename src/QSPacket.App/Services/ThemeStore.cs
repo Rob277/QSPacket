@@ -91,6 +91,25 @@ public static class ThemePresets
             Down = "#FF5252",
             Warn = "#FFC400",
         }),
+
+        // Paper: dark ink on a warm white page, for a bright room, a projector
+        // or a sysop who reads better on light backgrounds. The surface is warm
+        // rather than pure white, because a white window at full brightness is
+        // the glare this preset exists to avoid. Every shade is a dark version
+        // of the same meaning, so the lamps keep their meaning: green is up, red
+        // is down, amber is a warning.
+        new("Paper", new ThemePalette
+        {
+            Surface = "#FBF9F5",
+            Panel = "#FFFFFF",
+            Border = "#C9C3B8",
+            Text = "#1C2024",
+            Muted = "#5C6266",
+            Accent = "#1F6FB2",
+            Up = "#1E7A45",
+            Down = "#B3261E",
+            Warn = "#8A5A00",
+        }),
     ];
 }
 

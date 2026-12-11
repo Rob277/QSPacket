@@ -193,7 +193,7 @@ The View menu can hide the left or the right panel, or both at once with **Focus
 4. **Beacons** — the beacon text and interval per port
 5. **Callsigns** — choose database mode and optionally import the FCC database. The download is about 193 MB and only happens when you press the button; the node never fetches it on its own. If you set `CALLSIGNDBREFRESH` to a number of days, the main window raises a note when the imported database is older than that, naming its age, so a stale database is a reminder rather than a surprise
 6. **Models** — optional LLM model
-7. **Theme** — Default, Midnight, Amber, Phosphor, Night (red on black) and Shack (high contrast), each checked for contrast
+7. **Theme** — Default, Midnight, Amber, Phosphor, Night (red on black), Shack (high contrast) and Paper (dark ink on warm white, the light theme), each checked for contrast
 
 The **Start** tab offers a starting point for a new node (one VHF port and a BBS, the same with chat, a packet Winlink RMS, or the telnet console alone), or an import of an existing `bpq32.cfg` with the changed lines and the lines the parser could not use shown before anything is applied. A starting point can replace the ports and applications on screen or add to them, and its confirmation names the count before anything changes. It never writes a call sign, a locator or a password; those stay yours.
 

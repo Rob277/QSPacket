@@ -127,14 +127,18 @@ public sealed class ThemePalette
         Contrast(Parse(a, "#000000"), Parse(b, "#FFFFFF"));
 
     /// <summary>
-    /// Lifts a colour toward white until it reads against its background. The
-    /// palette keeps the sysop's choices; only a shade that could not be seen
-    /// is moved, and only as far as it has to be.
+    /// Moves a colour away from its background until it reads. The palette keeps
+    /// the sysop's choices; only a shade that could not be seen is moved, and
+    /// only as far as it has to be. "Away" is toward white on a dark surface and
+    /// toward black on a light one, because a light theme lifted toward white
+    /// would fade instead of stand out.
     /// </summary>
     private static Color AtLeast(Color colour, Color background, double target)
     {
+        Color away = Luminance(background) > 0.5 ? Colors.Black : Colors.White;
+
         for (int step = 0; step < 12 && Contrast(colour, background) < target; step++)
-            colour = Mix(colour, Colors.White, 0.08);
+            colour = Mix(colour, away, 0.08);
 
         return colour;
     }
