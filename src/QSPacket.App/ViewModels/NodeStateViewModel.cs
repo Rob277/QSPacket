@@ -316,6 +316,11 @@ public sealed partial class NodeStateViewModel : ObservableObject
         if (_ports is not null)
             _ports.PortStateChanged += (_, _) => RefreshFromAnyThread();
 
+        // One place for the empty state: whatever writes the port list, the
+        // page is told when the list becomes empty or stops being empty. The
+        // refresh path is not the only writer, so it cannot be the only teller.
+        Ports.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasPorts));
+
         Refresh();
 
         // The tile strip starts at 0, so no change event ever fires for the first
