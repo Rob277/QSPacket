@@ -2,8 +2,12 @@ using QSPacket.Core.Config;
 
 namespace QSPacket.Core.Node;
 
-/// <summary>One link in a port's chain: what it is, its state, and any detail.</summary>
-public sealed record PortFaultLink(string Name, string State, string Detail)
+/// <summary>
+/// One link in a port's chain: what it is, its state, any detail, and the short
+/// thing to check when this link is the one that failed.
+/// </summary>
+public sealed record PortFaultLink(
+    string Name, string State, string Detail, string Hint = "")
 {
     public bool HasFailed => State == PortFaultChain.Failed;
 }
@@ -26,8 +30,29 @@ public sealed record PortFaultChain(IReadOnlyList<PortFaultLink> Links)
     public const string Failed = "failed";
     public const string NotChecked = "not checked";
 
+    /// <summary>What to check on the cable, the modem program or the peer.</summary>
+    public const string CheckCable = "Check that the cable is seated and the TNC is switched on.";
+
+    public const string CheckDireWolf = "Start Dire Wolf, or check the port's audio device name.";
+
+    public const string CheckAudio = "Check the audio device name on the port, then start Dire Wolf.";
+
+    public const string CheckModem = "Start the modem program and check its port number.";
+
+    public const string CheckPeer = "Check the peer address and that the other end is up.";
+
+    public const string CheckListener = "Check the node's own listener and its port number.";
+
+    public const string CheckLoopback = "Stop and start the port.";
+
     /// <summary>The first link that failed, or null when none did.</summary>
     public PortFaultLink? FailedLink => Links.FirstOrDefault(link => link.HasFailed);
+
+    /// <summary>
+    /// What to check first, in one short line, for the failed link. Empty when
+    /// no link failed: a link nothing tried gets no advice.
+    /// </summary>
+    public string FailedAdvice => FailedLink?.Hint ?? "";
 
     /// <summary>True when the open attempt named the link it failed on.</summary>
     public bool HasFailedLink => FailedLink is not null;
@@ -79,29 +104,33 @@ public sealed record PortFaultChain(IReadOnlyList<PortFaultLink> Links)
         string type = config.Type.ToUpperInvariant();
         string host = config.IpAddr.Trim().Length > 0 ? config.IpAddr.Trim() : "127.0.0.1";
 
-        (string name, string detail) = type switch
+        (string name, string detail, string hint) = type switch
         {
-            "SOUNDCARD" => ("Dire Wolf", "started by QSPacket on a KISS TCP port"),
-            "VARA" => ($"{VaraName(config)} at {host}:{config.TcpPort ?? 0}", "the modem program holds the radio"),
-            "AXUDP" or "AXIP" => ($"Peer at {host}:{config.UdpPort ?? config.TcpPort ?? 0}", "an AX.25-over-IP link"),
-            "TELNET" => ($"Telnet listener on {host}:{config.TcpPort ?? 0}", "the node's own listener"),
-            "INTERNAL" => ("Loopback", "the node's own internal link"),
-            _ when config.TcpPort is > 0 => ($"Modem at {host}:{config.TcpPort}", "KISS over TCP"),
+            "SOUNDCARD" => ("Dire Wolf", "started by QSPacket on a KISS TCP port", CheckDireWolf),
+            "VARA" => ($"{VaraName(config)} at {host}:{config.TcpPort ?? 0}", "the modem program holds the radio", CheckModem),
+            "AXUDP" or "AXIP" => ($"Peer at {host}:{config.UdpPort ?? config.TcpPort ?? 0}", "an AX.25-over-IP link", CheckPeer),
+            "TELNET" => ($"Telnet listener on {host}:{config.TcpPort ?? 0}", "the node's own listener", CheckListener),
+            "INTERNAL" => ("Loopback", "the node's own internal link", CheckLoopback),
+            _ when config.TcpPort is > 0 => ($"Modem at {host}:{config.TcpPort}", "KISS over TCP", CheckModem),
             _ when config.ComPort.Trim().Length > 0 =>
-                ("Serial link", $"KISS to the TNC at {config.BaudRate ?? 0} baud"),
-            _ => ("Link", "no link named in the config"),
+                ("Serial link", $"KISS to the TNC at {config.BaudRate ?? 0} baud", CheckCable),
+            _ => ("Link", "no link named in the config", ""),
         };
 
-        return new PortFaultLink(name, State(status, PortFailureStage.Transport), detail);
+        return new PortFaultLink(name, State(status, PortFailureStage.Transport), detail, hint);
     }
 
     /// <summary>The COM port or the soundcard, when this kind of link has one.</summary>
-    private static PortFaultLink Device(PortStatus status, PortConfig config, string name) =>
-        new(name,
+    private static PortFaultLink Device(PortStatus status, PortConfig config, string name)
+    {
+        bool soundcard = config.Type.Equals("SOUNDCARD", StringComparison.OrdinalIgnoreCase);
+
+        return new PortFaultLink(
+            name,
             State(status, PortFailureStage.Device),
-            config.Type.Equals("SOUNDCARD", StringComparison.OrdinalIgnoreCase)
-                ? "the audio device Dire Wolf opens"
-                : "the serial port the TNC is on");
+            soundcard ? "the audio device Dire Wolf opens" : "the serial port the TNC is on",
+            soundcard ? CheckAudio : CheckCable);
+    }
 
     private static string? DeviceName(PortConfig config)
     {

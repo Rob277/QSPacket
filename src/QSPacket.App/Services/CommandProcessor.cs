@@ -71,6 +71,20 @@ public sealed class CommandProcessor
     public bool HasLicenses => _licenses is not null;
 
     /// <summary>
+    /// How many licence checks were asked for while no record could answer them:
+    /// either no database is loaded or it holds no records. The assistant's
+    /// rules read this, so an empty file that quietly blocks every lookup is
+    /// raised once rather than never.
+    /// </summary>
+    public int LicenceChecksWithEmptyDatabase { get; private set; }
+
+    private void NoteLicenceCheckIfEmpty()
+    {
+        if (_licenses is null || _licenses.RecordCount == 0)
+            LicenceChecksWithEmptyDatabase++;
+    }
+
+    /// <summary>
     /// Runs a command and returns its output, or null when the command is not
     /// recognised. Returning null rather than throwing lets the caller offer
     /// the assistant as a fallback.
@@ -443,6 +457,8 @@ public sealed class CommandProcessor
         if (parts.Length != 2 || !System.Text.RegularExpressions.Regex.IsMatch(call, @"^(?=.*[0-9])[A-Za-z0-9]{2,6}(?:-[0-9]{1,2})?$"))
             return "Please provide a callsign, for example: LOOKUP W4RSW. 'My callsign' is not known from the desktop session.";
 
+        NoteLicenceCheckIfEmpty();
+
         if (_licenses is null)
         {
             return "No licence database is loaded, so callsigns cannot be verified.\n" +
@@ -530,6 +546,8 @@ public sealed class CommandProcessor
         var port = _config.FindPort(portNum);
         if (port is null)
             return $"There is no port {portNum} in the configuration.";
+
+        NoteLicenceCheckIfEmpty();
 
         if (_policy is null)
         {

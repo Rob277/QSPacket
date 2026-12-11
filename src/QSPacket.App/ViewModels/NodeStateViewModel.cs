@@ -1065,6 +1065,14 @@ public sealed record PortRow(
 
     public bool HasFaultChainReason => FaultChainReason.Length > 0;
 
+    /// <summary>
+    /// What to check first, in one line, when a link failed. Empty for a port
+    /// that is up, and empty when no link was recorded as failed.
+    /// </summary>
+    public string FaultAdvice => IsActive ? "" : Diagnostics?.Chain?.FailedAdvice ?? "";
+
+    public bool HasFaultAdvice => FaultAdvice.Length > 0;
+
     public bool HasDiagnostics => Diagnostics is not null;
 
     public string SummaryText => Diagnostics?.Summary ?? StatusMessage;

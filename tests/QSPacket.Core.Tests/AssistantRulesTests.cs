@@ -165,6 +165,78 @@ public class AssistantRulesTests
         Assert.Single(rules.Evaluate([port], QuietNode, Start.AddMinutes(61)));
     }
 
+    private static AssistantNodeFact NodeWith(
+        IEnumerable<DateTimeOffset> failures, bool licenceCheck = false) =>
+        new(TimeSpan.FromMinutes(5), 1, failures.ToList(), licenceCheck);
+
+    [Fact]
+    public void Five_failed_connects_in_ten_minutes_are_called_out()
+    {
+        var rules = new AssistantRules();
+
+        var failures = Enumerable.Range(0, 5).Select(i => Start.AddMinutes(-i)).ToList();
+
+        var one = Assert.Single(
+            rules.Evaluate([], NodeWith(failures), Start), s => s.Id == "connect-failures");
+
+        Assert.Contains("could not connect", one.Text);
+        Assert.Equal("Show log", one.ActionLabel);
+    }
+
+    [Fact]
+    public void Four_failed_connects_are_not_enough()
+    {
+        var rules = new AssistantRules();
+
+        var failures = Enumerable.Range(0, 4).Select(i => Start.AddMinutes(-i)).ToList();
+
+        Assert.DoesNotContain(
+            rules.Evaluate([], NodeWith(failures), Start), s => s.Id == "connect-failures");
+    }
+
+    [Fact]
+    public void Failed_connects_older_than_ten_minutes_age_out()
+    {
+        var rules = new AssistantRules();
+
+        // Five failures, all more than ten minutes old, plus one recent: the
+        // old ones must not keep the rule awake.
+        var failures = Enumerable.Range(0, 5)
+            .Select(i => Start.AddMinutes(-11 - i))
+            .Append(Start.AddMinutes(-1))
+            .ToList();
+
+        Assert.DoesNotContain(
+            rules.Evaluate([], NodeWith(failures), Start), s => s.Id == "connect-failures");
+    }
+
+    [Fact]
+    public void A_licence_check_with_no_records_is_explained_once_without_a_button()
+    {
+        var rules = new AssistantRules();
+
+        var one = Assert.Single(
+            rules.Evaluate([], NodeWith([], licenceCheck: true), Start), s => s.Id == "licence-empty");
+
+        Assert.Equal(AssistantAction.Explain, one.Action);
+        Assert.Equal("", one.ActionLabel);
+        Assert.Contains("Import a database", one.Text);
+
+        // The hourly guard holds the same sentence back.
+        Assert.DoesNotContain(
+            rules.Evaluate([], NodeWith([], licenceCheck: true), Start.AddMinutes(10)),
+            s => s.Id == "licence-empty");
+    }
+
+    [Fact]
+    public void No_licence_check_asked_means_no_sentence()
+    {
+        var rules = new AssistantRules();
+
+        Assert.DoesNotContain(
+            rules.Evaluate([], NodeWith([], licenceCheck: false), Start), s => s.Id == "licence-empty");
+    }
+
     [Fact]
     public void Assistant_notices_are_on_by_default_and_can_be_turned_off()
     {

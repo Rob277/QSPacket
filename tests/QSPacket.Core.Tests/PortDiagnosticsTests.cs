@@ -288,6 +288,72 @@ public class PortDiagnosticsTests
     }
 
     [Fact]
+    public void A_serial_fault_says_to_check_the_cable_and_the_TNC()
+    {
+        var chain = PortFaultChain.Build(
+            Serial(up: false, PortFailureStage.Device, "Access to the port 'COM3' is denied."),
+            SerialConfig());
+
+        Assert.Equal("Check that the cable is seated and the TNC is switched on.", chain.FailedAdvice);
+        Assert.Same(chain.FailedLink, chain.Links.First(link => link.HasFailed));
+    }
+
+    [Fact]
+    public void A_soundcard_fault_says_to_start_Dire_Wolf_and_check_the_audio_name()
+    {
+        var status = new PortStatus
+        {
+            PortNum = 1,
+            Id = "vhf",
+            IsActive = false,
+            StatusMessage = "Could not start Dire Wolf.",
+            FailedStage = PortFailureStage.Transport,
+        };
+
+        var chain = PortFaultChain.Build(
+            status,
+            new PortConfig { PortNum = 1, Id = "vhf", Type = "SOUNDCARD", AudioDevice = "0.0.0.0" });
+
+        Assert.Equal("Start Dire Wolf, or check the port's audio device name.", chain.FailedAdvice);
+    }
+
+    [Fact]
+    public void An_up_port_has_no_advice()
+    {
+        var chain = PortFaultChain.Build(
+            Serial(up: true, PortFailureStage.Device), SerialConfig());
+
+        Assert.Equal("", chain.FailedAdvice);
+    }
+
+    [Fact]
+    public void A_port_down_with_no_recorded_stage_gets_no_advice()
+    {
+        var chain = PortFaultChain.Build(
+            Serial(up: false, PortFailureStage.None, "AXIPUDP is off in Setup, so this AXUDP link was not opened."),
+            SerialConfig());
+
+        Assert.Equal("", chain.FailedAdvice);
+    }
+
+    [Fact]
+    public void Every_advice_is_short_enough_for_the_card()
+    {
+        string[] hints =
+        [
+            PortFaultChain.CheckCable,
+            PortFaultChain.CheckDireWolf,
+            PortFaultChain.CheckAudio,
+            PortFaultChain.CheckModem,
+            PortFaultChain.CheckPeer,
+            PortFaultChain.CheckListener,
+            PortFaultChain.CheckLoopback,
+        ];
+
+        Assert.All(hints, hint => Assert.True(hint.Length <= 90, $"too long: {hint}"));
+    }
+
+    [Fact]
     public void BadFramesAreCountedInWords()
     {
         var status = Status();

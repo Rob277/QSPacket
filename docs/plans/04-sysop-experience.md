@@ -1,6 +1,6 @@
 # Plan 4 — The new sysop experience
 
-**Status:** started — N1 to N8 and N11 done, N10 and N12 remain (N9 dropped). **Owner:** Rob. **Last updated:** 11 December 2026.
+**Status:** started — N1 to N8, N11 and N13 done; N10 and N12 wait on decisions (N9 dropped). **Owner:** Rob. **Last updated:** 11 December 2026.
 
 **Where this came from:** an outside review of the program as a first-time sysop sees it.
 Its main point is right: QSPacket already does most of what a node needs, but it says
@@ -14,7 +14,7 @@ tell what is wrong when it is not working, without reading hex or a manual.
 
 ## Chunk checklist
 
-N1 to N8 and N11 are done. The "size" column is the order of work, smallest first. The "have" column
+N1 to N8, N11 and N13 are done. The "size" column is the order of work, smallest first. The "have" column
 says what the program already does today, so no chunk builds a second copy of
 something that exists.
 
@@ -29,9 +29,10 @@ something that exists.
 | N7 | **Traffic sparkline on each port card** | medium | The dashboard has minute rates, tiles and a fault list; no per-port history | **done** — see the note under N7 |
 | N8 | **Port fault chain** | medium–large | A down port showed one sentence of reason | **done** — see the note under N8 |
 | N9 | **Forwarding board** | — | The Forwarding window has per-peer cards, why each item waits, retry and transcript | **dropped** — the list stays |
-| N10 | **VU meter and RX audio monitor** | large, needs research | No audio level is measured anywhere in the program | not started — kept, waits on a decision and a test machine |
+| N10 | **VU meter and RX audio monitor** | large, needs research | No audio level is measured anywhere in the program | **decided** — a relative meter read from Dire Wolf's own output; see N10 |
 | N11 | **Assistant that suggests, not just answers** | large, needs care | `ASK` answered questions and `CONFIRM` applied a proposal; nothing watched the log | **done** — see the note under N11 |
-| N12 | **Web page as a node manager** | large, security decision | The status page is read-only, off by default, loopback only, token beyond it | not started — kept, waits on a security decision |
+| N13 | **"Check this node"** | medium | Ports, licences, warnings and notices each held one part of "is it working" | **done** — see the note under N13 |
+| N12 | **Web page as a node manager** | large, security decision | The status page is read-only, off by default, loopback only, token beyond it | waits on Rob — the plan recommends closing it; see N12 |
 
 ## Rules for this plan
 
@@ -378,8 +379,15 @@ the device, a closed TCP port failing at the link, a soundcard failure naming Di
 and its audio device, an up port with no failure, a down port with no recorded stage,
 and two through `PortManager` that check the recorded stage. Not verified: the line was
 not looked at on a screen. The App suite failed once during this chunk and then passed
-583 of 583 three runs in a row; the failure was not named in the output, and it is the
-same headless flake seen before.
+583 of 583 three runs in a row; the failure was not named in the output, and it is the same headless flake seen before.
+
+**Follow-up, same day.** The failed link now also says what to check, in the sysop's
+words, on a muted line under its reason: the cable and the TNC for a COM port, starting
+Dire Wolf for the soundcard, the modem program and its port number for TCP and VARA, the
+peer address for AXUDP, stop and start for a loopback. The hints live beside the links in
+`PortFaultChain`, so there is one copy, and a link that did not fail gets none: an up
+port, or a down port with no recorded stage, shows no advice. Five tests, including one
+that holds every hint to 90 characters.
 
 ---
 
@@ -432,6 +440,24 @@ second time on Windows.
 **Done when:** a decision is written down with its evidence. Do not start the meter
 until that decision exists.
 
+**Research answer, 11 December 2026.** Yes, Dire Wolf reports a level, but it is relative
+and not calibrated. Two forms: every heard line carries `audio level = 52(13/8)` (overall
+level, then mark and space strengths for AFSK), and `-a n` prints device statistics every
+n seconds, including `receive audio level CH0 90`. The User Guide says plainly that the
+level is not calibrated and is for comparing stations (typical stations around 50) and
+for troubleshooting. Another program can read either form from Dire Wolf's stdout or its
+log; the AGW and KISS interfaces do not carry it, and there is no documented calibration
+interface.
+
+**Decision:** build it, but as a *relative* meter read from Dire Wolf's own output, not
+by opening the audio device. Reasons: the device belongs to Dire Wolf on Windows, a
+second open is not possible, and the program must not stop the port to measure it. The
+form: parse the heard-line level and the `-a` statistics the process already writes, show
+a number with a word ("quiet", "good", "too hot"), and say on screen that it is relative,
+not dBm. A port whose modem reports nothing shows `no level` rather than a fake meter.
+Steps and tests to be written before code; the wizard's calibration page is the place it
+helps most.
+
 ---
 
 ## N11 — Assistant that suggests, not just answers (large, needs care)
@@ -457,11 +483,13 @@ cover new mail, an inbound connect and a port going down.
 **Done when:** each rule has a test with the facts that should fire it and the facts that
 should not, and no path from a rule to a write skips `CONFIRM`.
 
-**Done, 11 December 2026.** Four rules live in Core `AssistantRules`, all over facts the
+**Done, 11 December 2026.** Six rules live in Core `AssistantRules`, all over facts the
 node already has and with no model call: a port down for a minute (the sentence repeats
 the reason and names the link N8 recorded), a port that went down three times in ten
-minutes (flapping), a node that has sent no frame for an hour while a port is up, and a
-port whose `TXDELAY` is 0, which proposes the usual 300 ms for 1200 baud. Each suggestion
+minutes (flapping), a node that has sent no frame for an hour while a port is up, a port
+whose `TXDELAY` is 0, which proposes the usual 300 ms for 1200 baud, five failed
+outbound connects in ten minutes, and a licence check asked for while the database had
+no records. Each suggestion
 arrives as a notice of its own kind, on by default and switched in View → Notices, with a
 sentence and at most one button: **Show port** opens the dashboard and that port's
 details, **Show log** opens the log, **Propose change** puts the change in the bar. A
@@ -478,10 +506,11 @@ single port; there is no path from a rule to a second change or to a file.
 
 Deviations from the steps, all deliberate:
 
-- **Two of the suggested facts are not used.** The node keeps no count of failed outbound
-  connects and no record of "a licence check was asked for while the database had no
-  records", so a rule over either would invent the fact or scrape a log line. Adding a
-  counter is a small chunk of its own; until then those two rules are not written.
+- **The two missing facts were added the same day.** `NodeRuntime` keeps the last 20
+  failed connects (a locked ring, `NoteConnectFailure`), and `CommandProcessor` counts a
+  `LOOKUP` or `LICCHECK` made while no database or no records were loaded. The two rules
+  read those, so no rule scrapes a log line. The desktop connect path is counted; a
+  failure over RF or from a typed `CONNECT` is not yet, which is a known gap.
 - **Only one change is proposed, and only one value can be proven.** `TXDELAY` 0 is
   wrong for every mode: the modem starts data before it is on the air. The rule names the
   one value the packet standard uses at 1200 baud and nothing else. No other fact the node
@@ -490,18 +519,62 @@ Deviations from the steps, all deliberate:
   an hour, but no sentence counts down to the next one: the cap is there to keep a fault
   that stays true from talking every second, not to be content.
 
-Twenty tests: ten on the rules (a port down a minute names the reason and the failed
-link, a port already down at the first reading is not news, the same port speaks once an
-hour, three downs make a flap and it does not repeat, a silent hour with a port up fires,
-a quiet node with no port up does not, a `TXDELAY` of 0 proposes `TXDELAY=300` with both
-values named, a usual or absent value proposes nothing, the proposal is held to once an
-hour, and the notice setting defaults to on), and ten in the App (five on the notice
-adapter, and five on the bar: it names the directive and both values and writes nothing
-until Enter, Enter writes the one value and says so, Escape writes nothing, a value that
-does not parse is refused, and a port the config does not have is refused).
-The menu test that counts computed headers now expects eight. Not verified: no suggestion
-or bar was looked at on a screen, and the silent-hour rule was only tested with a supplied
-quiet time, not by leaving a node alone for an hour.
+Twenty-six tests: fifteen on the rules (the ten below, plus five failures fires and four
+does not, old failures age out of the ten-minute window, an empty database answers a
+check once and only when a check was asked, and the failure ring keeps 20 oldest first),
+one on the ring in `PortTests`, and ten in the App (five on the notice adapter, and five
+on the bar: it names the directive and both values and writes nothing until Enter, Enter
+writes the one value and says so, Escape writes nothing, a value that does not parse is
+refused, and a port the config does not have is refused). The ten below are: a port down
+a minute names the reason and the failed link, a port already down at the first reading is
+not news, the same port speaks once an hour, three downs make a flap and it does not
+repeat, a silent hour with a port up fires, a quiet node with no port up does not, a
+`TXDELAY` of 0 proposes `TXDELAY=300` with both values named, a usual or absent value
+proposes nothing, the proposal is held to once an hour, and the notice setting defaults
+to on).
+The menu test that counts computed headers now expects eight. Not verified at the time: no
+suggestion or bar had been looked at on a screen, and the silent-hour rule was only tested
+with a supplied quiet time, not by leaving a node alone for an hour. The screen check below
+covered the bar and its button; the silent-hour rule is still only tested with a supplied
+time.
+
+---
+
+## N13 — "Check this node" (medium, added 11 December 2026)
+
+**Why.** The dashboard shows counters, the cards show faults and the banner shows notes,
+but nothing answers the one question a new sysop asks: is this node ready? A sysop can
+read every panel and still not know whether to try a connection.
+
+**What exists.** Every fact the answer needs: the callsign, the ports and their fault
+chain, the licence database, whether the assistant model is present, and each soundcard
+port's audio device and PTT method.
+
+**Steps**
+1. Put a `Check this node` button in the station card.
+2. Build the report in Core from plain values, so it needs no node to test: one line per
+   fact, marked `ok`, `FAIL` or `--`, problems first.
+3. One sentence under it that counts the problems and says what to do next.
+4. Every failing line names where the fix lives, in the window's own words (Setup,
+   Station tab).
+5. The check runs nothing: no port opens, no radio is keyed, no frame is sent.
+
+**Done when:** pressing the button answers "is it ready?" in the console, a problem line
+names the fix, and a test proves the check opens nothing.
+
+**Done, 11 December 2026.** `CheckReport` and `CheckFacts` live in Core
+`Node/NodeCheck.cs`; the report has one item per fact and sorts problems first, then notes,
+then what is right. The button sits in the station card under the uptime line, and its
+command builds the facts from the running node: ports with the same fault advice the card
+shows, the licence record count, whether the assistant is on and its model present, and
+each soundcard port's PTT method and audio device. The console prints `Node check`, the
+lines, then one sentence: all passed, or how many need the sysop. The check holds no
+state and changes nothing; the tests build the report from values only. Eight Core tests
+(ready node passes, no callsign, a down port with the chain's advice, an empty database, a
+missing database as a note, assistant model missing versus off, a soundcard port with no
+PTT or audio, and problems sorted first with a counted summary) and two App tests (a blank
+node is told what to fix; a configured node still shows the licence note). The button and
+the two-row console toolbar were seen in headless screenshots at 1400x900 and 960x600.
 
 ---
 
@@ -522,6 +595,41 @@ configuration is a remote write path into the node. Before any code, answer:
 
 If the answers are not clear, stop. The read-only page already covers the common case:
 "is my node up, and is anyone using it".
+
+**Recommendation, 11 December 2026:** close N12 as "no", rather than answer the three
+questions. The read-only page already answers the question a phone is actually used for,
+and every reply to question 3 is a new remote write path with its own proof-of-sysop
+problem. Rob has not answered yet; until he does, this stays unbuilt.
+
+---
+
+## Screen check and where each fact is reported (11 December 2026)
+
+A headless render with Skia (`window.CaptureRenderedFrame()`) produced real pixels of the
+main window at 1400x900 and at its 960x600 minimum, and of Setup, on 11 December 2026. The
+pictures found one real defect: at the minimum width the console toolbar pushed **Find**
+and **History** past the panel edge, where they could not be clicked. The toolbar is now
+a docked title with a wrapping button row, so those two fall to a second line at 960 px;
+a new screenshot after the change shows all six buttons.
+
+What the pictures did not cover: DPI is fixed at 1.0 headless, so **125% scaling is still
+unchecked**; a port card with real ports was not captured, because the card list is a
+snapshot taken when the window is built and the harness could not start ports without
+touching audio devices; window chrome, dialogs and popups are not captured.
+
+Where each fact is reported, after N8, N11 and N13, so nothing is said twice by accident:
+
+| Fact | The one place it is worked out | Where it is read |
+|---|---|---|
+| Port state, reason, failed link, advice | `PortStatus` + `PortFaultChain` | Port card; the port-down notice; the node check |
+| A fault worth a sentence | `AssistantRules` (fixed rules, no model) | Notices |
+| A condition of the configuration | `ConfigNotes` | The banner |
+| Is the node ready | `CheckReport` | The console, on the button |
+
+The four surfaces read the same computed values; none of them computes a second answer.
+The timing explanations in `ConfigNotes` and the `TXDELAY` proposal in `AssistantRules`
+both name the same directive, but they do different jobs: one explains a value that is
+set, the other offers a value that is missing, and the proposal fires only at 0.
 
 ---
 

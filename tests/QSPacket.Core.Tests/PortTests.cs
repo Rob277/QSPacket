@@ -229,6 +229,21 @@ public class PortManagerTests
     /// bare exception type.
     /// </summary>
     [Fact]
+    public void RecentConnectFailures_KeepsTheLastTwentyOnly()
+    {
+        var runtime = new NodeRuntime();
+
+        for (int i = 0; i < 25; i++) runtime.NoteConnectFailure();
+
+        var failures = runtime.RecentConnectFailures;
+
+        Assert.Equal(NodeRuntime.ConnectFailureMemory, failures.Count);
+
+        for (int i = 1; i < failures.Count; i++)
+            Assert.True(failures[i] >= failures[i - 1], "the list is oldest first");
+    }
+
+    [Fact]
     public async Task OpenPort_WithAnImpossibleSerialPort_ExplainsTheProblem()
     {
         var runtime = new NodeRuntime();

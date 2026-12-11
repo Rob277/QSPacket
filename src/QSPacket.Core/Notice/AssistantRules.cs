@@ -11,6 +11,9 @@ public enum AssistantAction
 
     /// <summary>Put one change in the confirmation bar. Nothing is written until it is confirmed.</summary>
     ProposeChange,
+
+    /// <summary>A sentence only. No button, because there is nothing the window can open.</summary>
+    Explain,
 }
 
 /// <summary>One port as the rules see it: state, reason, and the link that failed.</summary>
@@ -18,7 +21,11 @@ public sealed record AssistantPortFact(
     int PortNum, string Id, bool IsUp, string Reason, string FailedLink, int? TxDelay = null);
 
 /// <summary>What the whole node looks like to the rules.</summary>
-public sealed record AssistantNodeFact(TimeSpan SilentFor, int PortsUp);
+public sealed record AssistantNodeFact(
+    TimeSpan SilentFor,
+    int PortsUp,
+    IReadOnlyList<DateTimeOffset>? ConnectFailures = null,
+    bool LicenceCheckWithNoRecords = false);
 
 /// <summary>
 /// One suggestion: a sentence a person reads, and at most one button. The id is
@@ -37,6 +44,7 @@ public sealed record AssistantSuggestion(
     {
         AssistantAction.ShowPort => "Show port",
         AssistantAction.ShowLog => "Show log",
+        AssistantAction.Explain => "",
         _ => "Propose change",
     };
 }
@@ -71,6 +79,11 @@ public sealed class AssistantRules
 
     /// <summary>How quiet the node must be before the silent-hour rule speaks.</summary>
     public const int SilentMinutes = 60;
+
+    /// <summary>How many failed connects, within the window, are worth a sentence.</summary>
+    public const int FailedConnectCount = 5;
+
+    public const int FailedConnectWindowMinutes = 10;
 
     private readonly Dictionary<int, DateTimeOffset> _downSince = [];
     private readonly Dictionary<int, List<DateTimeOffset>> _downTimes = [];
@@ -148,6 +161,41 @@ public sealed class AssistantRules
                     AssistantAction.ShowLog,
                     port.PortNum));
             }
+        }
+
+        int recentFailures = 0;
+
+        if (node.ConnectFailures is { } failures)
+        {
+            TimeSpan window = TimeSpan.FromMinutes(FailedConnectWindowMinutes);
+
+            foreach (var at in failures)
+            {
+                TimeSpan age = now - at;
+
+                if (age >= TimeSpan.Zero && age <= window) recentFailures++;
+            }
+        }
+
+        if (recentFailures >= FailedConnectCount)
+        {
+            Add(found, now, "connect-failures", new AssistantSuggestion(
+                "connect-failures",
+                $"{recentFailures} calls could not connect in the last ten minutes. That points at the modem " +
+                "program or the far end, not at this node: check that it is running and that the port it " +
+                "listens on is the one in Setup.",
+                AssistantAction.ShowLog,
+                0));
+        }
+
+        if (node.LicenceCheckWithNoRecords)
+        {
+            Add(found, now, "licence-empty", new AssistantSuggestion(
+                "licence-empty",
+                "A licence check was asked for while the licence database has no records, so no callsign " +
+                "can be verified. Import a database in Setup → Callsigns; until then every lookup will fail.",
+                AssistantAction.Explain,
+                0));
         }
 
         if (node.PortsUp > 0 && node.SilentFor.TotalMinutes >= SilentMinutes)

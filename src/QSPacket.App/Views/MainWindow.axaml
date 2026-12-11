@@ -394,6 +394,11 @@
                                                Foreground="{DynamicResource MutedBrush}"
                                                />
                                 </Grid>
+                                <Button Content="Check this node"
+                                        Command="{Binding CheckNodeCommand}"
+                                        HorizontalAlignment="Left"
+                                        MinWidth="120"
+                                        ToolTip.Tip="Checks callsign, ports, licences, assistant and audio in the console. Runs nothing and keys nothing." />
                             </StackPanel>
                         </Border>
 
@@ -478,6 +483,14 @@
                                                            IsVisible="{Binding HasFaultChainReason}"
                                                            Foreground="{DynamicResource WarnBrush}"
                                                            TextWrapping="Wrap" Margin="15,0,0,0" />
+                                                <!-- what to do about it, so a name is not the
+                                                     end of the trail for a new sysop -->
+                                                <TextBlock Classes="caption" Text="{Binding FaultAdvice}"
+                                                           IsVisible="{Binding HasFaultAdvice}"
+                                                           Foreground="{DynamicResource MutedBrush}"
+                                                           TextWrapping="Wrap" Margin="15,0,0,0"
+                                                           AutomationProperties.Name="What to check for this port"
+                                                           ToolTip.Tip="The first thing to check for the link that failed" />
 
                                                 <!-- port actions: details, the traffic for this
                                                      port alone, and a restart that asks first -->
@@ -637,11 +650,17 @@
                             Padding="8,4">
                         <!-- Session actions first, then a line, then the actions
                              that only change what this tab shows. -->
-                        <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+                        <!-- Two groups, wrapped rather than clipped: at the
+                             minimum width the last two buttons fall to a second
+                             line, where they can still be pressed. -->
+                        <DockPanel>
                             <TextBlock Classes="body" Text="Console"
+                                       DockPanel.Dock="Left"
                                        VerticalAlignment="Center"
+                                       Margin="0,0,10,0"
                                        Foreground="{DynamicResource MutedBrush}"
                                        FontWeight="SemiBold" />
+                            <WrapPanel Orientation="Horizontal" HorizontalAlignment="Right">
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
                                 <Button Content="Connect…"
                                         Command="{Binding OpenConnectCommand}"
@@ -673,7 +692,8 @@
                                         Classes="tab"
                                         ToolTip.Tip="Search the commands already typed, and put one back in the box (Ctrl+R)" />
                             </StackPanel>
-                        </Grid>
+                            </WrapPanel>
+                        </DockPanel>
                     </Border>
 
                     <!-- Pause: the console stops following while the sysop reads,

@@ -29,6 +29,11 @@ public sealed class NodeRuntime
     private readonly List<LinkStatus> _links = [];
     private readonly List<UserSession> _users = [];
 
+    /// <summary>How many failed connects are remembered for the suggestion rules.</summary>
+    public const int ConnectFailureMemory = 20;
+
+    private readonly List<DateTimeOffset> _connectFailures = [];
+
     /// <summary>Snapshot of port statuses, safe to enumerate while ports change.</summary>
     public IReadOnlyList<PortStatus> Ports
     {
@@ -43,6 +48,33 @@ public sealed class NodeRuntime
     public IReadOnlyList<UserSession> Users
     {
         get { lock (_gate) return _users.ToList(); }
+    }
+
+    /// <summary>
+    /// The times of the last <see cref="ConnectFailureMemory"/> outbound connects
+    /// that failed, newest last, in UTC.
+    /// <para>
+    /// Only failed attempts asked for by an operator are recorded, so a rule can
+    /// say "five calls could not connect" without guessing. The list is small and
+    /// trims itself: it is there to answer "is this happening now", not to be a
+    /// log.
+    /// </para>
+    /// </summary>
+    public IReadOnlyList<DateTimeOffset> RecentConnectFailures
+    {
+        get { lock (_gate) return _connectFailures.ToList(); }
+    }
+
+    /// <summary>Records one failed outbound connect. No state change is raised.</summary>
+    public void NoteConnectFailure()
+    {
+        lock (_gate)
+        {
+            _connectFailures.Add(DateTimeOffset.UtcNow);
+
+            if (_connectFailures.Count > ConnectFailureMemory)
+                _connectFailures.RemoveRange(0, _connectFailures.Count - ConnectFailureMemory);
+        }
     }
 
     /// <summary>Raised whenever node state changes, so views can refresh.</summary>

@@ -1766,7 +1766,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         if (silent < TimeSpan.Zero) silent = TimeSpan.Zero;
 
         Notices.SampleAssistant(
-            ports, new AssistantNodeFact(silent, ports.Count(port => port.IsUp)), now);
+            ports,
+            new AssistantNodeFact(
+                silent,
+                ports.Count(port => port.IsUp),
+                _runtime.RecentConnectFailures,
+                _commands.LicenceChecksWithEmptyDatabase > 0),
+            now);
     }
 
     /// <summary>
@@ -1844,6 +1850,50 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
         Notes = notes.Where(note => !dismissed.Contains(note.Id)).ToList();
         CurrentNote = Notes.FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Answers the one question a dashboard of counters cannot: is this node
+    /// ready? It reads facts the node already has and prints one line for each,
+    /// then one sentence. It opens no port, keys no radio and sends no frame.
+    /// </summary>
+    [RelayCommand]
+    private void CheckNode()
+    {
+        var ports = _runtime.Ports.Select(port =>
+        {
+            var config = Config.Ports.FirstOrDefault(c => c.PortNum == port.PortNum);
+            var chain = PortFaultChain.Build(port, config);
+
+            return new CheckPort(
+                port.PortNum,
+                port.Id,
+                port.IsActive,
+                port.StatusMessage ?? "",
+                chain.FailedAdvice,
+                config?.Type.Equals("SOUNDCARD", StringComparison.OrdinalIgnoreCase) == true,
+                config?.PttMethod ?? "",
+                config?.AudioDevice ?? "");
+        }).ToList();
+
+        var report = CheckReport.Build(new CheckFacts(
+            Config.NodeCall,
+            ports,
+            Licenses is not null,
+            Licenses?.RecordCount ?? 0,
+            Config.LlmEnabled,
+            ModelFileMissing()));
+
+        AppendLine(ConsoleLineKind.Info, "Node check");
+
+        foreach (var item in report.Items)
+        {
+            AppendLine(
+                item.State == CheckState.Problem ? ConsoleLineKind.Error : ConsoleLineKind.Output,
+                item.Line);
+        }
+
+        AppendLine(ConsoleLineKind.Info, report.Summary);
     }
 
     /// <summary>True when the assistant is on but the model it names is not there.</summary>
@@ -2050,6 +2100,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         }
         catch (Exception ex)
         {
+            _runtime.NoteConnectFailure();
             AppendLine(ConsoleLineKind.Error, $"Could not connect to {call}: {ex.Message}");
         }
     }
