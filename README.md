@@ -25,6 +25,28 @@ More detail is under [Quick start](#quick-start) and [Configure a port](#configu
 
 ## What it does
 
+### At a glance
+
+- **Node** — AX.25 sessions, NET/ROM routing, and KISS or soundcard ports.
+- **NET/ROM connects** — `C <call>` takes the best route and bridges the caller in.
+- **INP3 routing** — a measured route beats a guessed one.
+- **BBS** — personal mail, bulletins and FBB forwarding.
+- **Applications** — the aliases a caller can reach, each with a lamp.
+- **Soundcard modem** — Dire Wolf, started and configured for you.
+- **Assistant** — optional, local, and off by default.
+- **Licence-gated HF** — General class or higher for HF ports.
+- **Commands** — `NODES`, `C`, `B`, `FWD`, `BYE`: what a packet operator knows.
+- **Map** — the stations this node can place on a grid.
+- **Statistics** — one row per day, kept in `stats.json`.
+- **Topology** — a read-only view of the routing table.
+- **Forwarding queue** — why each peer's mail is or is not moving.
+- **Forwarding schedule** — backoff, a retry limit and an hour window.
+- **Logs and notices** — save diagnostics, read the log, see a notice.
+
+[The detail](#the-detail) explains each one.
+
+### The detail
+
 - **Node** — AX.25 connected-mode sessions, NET/ROM routing, ports (serial KISS TNC, TCP KISS modems, soundcard via Dire Wolf)
 - **NET/ROM connects** — `C <call>` or a destination alias takes the best route, opens an AX.25 link to the next node, opens an L4 circuit over it and bridges the caller into the circuit. A station that arrives over a circuit is handled exactly like one that dialled this node
 - **INP3 routing** — `INP3=1` probes neighbours with L3RTT frames, ingests RIF metrics from other nodes and prefers a route with a measured time over one known only by quality. Measured routes are advertised back to neighbours in RIF datagrams, and the Setup Menu has the switch. RIFs go only to neighbours that have shown they speak INP3 (by answering a probe or sending routing information), so a classic NET/ROM node such as TheNET still sees nothing but ordinary NODES broadcasts
@@ -134,7 +156,7 @@ The **Sessions** strip above the tables names each connected station: call, appl
 
 Each port in the PORTS card has three small actions. **Details** opens a panel with the state, the reason it is down, when it last sent and received, its rate over the last minute, the link it uses (KISS TCP or serial, AXUDP, Dire Wolf on a soundcard), the audio device, the PTT method, bad frames, and the last error that named the port. A value the node does not know reads as "not known" or "never"; it is never guessed. **Traffic** opens the traffic monitor narrowed to that port. **Restart** closes and reopens the port after a confirmation that says a station on it will be dropped for a moment; it is disabled, with the reason on hover, when the node is not running.
 
-The **mailbox window** has three search boxes above the list: a call sign (sender, recipient or copy), a subject, and text inside the message. They combine, a count line says how many are hidden ("showing 12 of 340"), an empty result says whether the mailbox is empty or the search found nothing, and the reader says to choose a message until one is chosen. **Housekeeping…** shows how long mail is kept: expiry is **off** until you set a number of days, the window first states exactly what would go and what is kept, and nothing is deleted until you agree to the number in the question. Unread personal mail, mail forwarding has not finished with, and mail belonging to a held peer are never removed. Each bulletin area may carry its own number of days, which overrides the node-wide one, and an area with mail in it cannot be removed: kill the bulletins or rename the area instead. A rename moves the area name on its bulletins and keeps their numbers, dates and read marks. The numbers are stored as `MAILEXPIRY=<days>` (0 is off) and `AREAEXPIRY=GENERAL,30|LOCAL,90` in the configuration; a pipe separates the parts because a semicolon starts a comment in that file.
+The **mailbox window** has one search box above the list and a choice of what it looks at: any field, a call sign (sender, recipient or copy), the subject, or the text inside the message. A count line says how many are hidden ("showing 12 of 340"), an empty result says whether the mailbox is empty or the search found nothing, and the reader says to choose a message until one is chosen. **Housekeeping…** shows how long mail is kept: expiry is **off** until you set a number of days, the window first states exactly what would go and what is kept, and nothing is deleted until you agree to the number in the question. Unread personal mail, mail forwarding has not finished with, and mail belonging to a held peer are never removed. Each bulletin area may carry its own number of days, which overrides the node-wide one, and an area with mail in it cannot be removed: kill the bulletins or rename the area instead. A rename moves the area name on its bulletins and keeps their numbers, dates and read marks. The numbers are stored as `MAILEXPIRY=<days>` (0 is off) and `AREAEXPIRY=GENERAL,30|LOCAL,90` in the configuration; a pipe separates the parts because a semicolon starts a comment in that file.
 
 The **user directory** (View > Show the user directory…) lists everyone the mailbox knows, searchable by call sign or by the note you wrote about them, with the first and last time they were seen, their visits, and the two limits you can set: messages per day (0 is no limit) and messages held here (0 is no limit). A **note** of up to 200 ASCII characters is yours alone. **Block** asks first, because a block refuses that call sign at the mailbox door until you lift it; **Lift block** does that in one click. A sysop is never blocked out of the board, and a lifted block lets the station in on the next login. The password hash is never read or written by this window, so editing a profile cannot change a caller's password. A record written before dates were kept reads "not known" rather than showing a date it does not have.
 

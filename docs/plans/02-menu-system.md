@@ -1,6 +1,6 @@
 # Plan 2 — Menu system and Setup navigation
 
-**Status:** done — M1 to M6 landed on 10 December 2026. **Owner:** Rob. **Last updated:** 10 December 2026.
+**Status:** done — M1 to M6 landed on 10 December 2026. **Owner:** Rob. **Last updated:** 11 December 2026.
 
 ## Chunk checklist
 
@@ -283,9 +283,10 @@ the ownership text, and mark the rows that could not be run.
    rendered capture at 680x520 with Advanced on and off, not on a screen at 125%.
 4. **One test failed once and has not failed since (low).**
    `The_preset_mode_buttons_are_one_choice` failed in one full run, then passed in the
-   next and in three focused runs on 11 December 2026. The likely cause is a stale
-   build, not the test. If it fails again in CI, treat it as a real fault and find the
-   shared state.
+   next and in three focused runs on 11 December 2026. It lives in
+   `MainWindowSmokeTests` and builds the real main window (`RunUi`), so a full run can
+   differ from a focused one. The likely cause of that one failure is a stale build.
+   If it fails again in CI, treat it as a real fault and find the shared state.
 5. **`MenuLayoutTests` reads XAML text (by design).** A menu built in code, or an item
    inside a data template, is outside the test. Keep new menus in the window file.
 

@@ -26,7 +26,7 @@ Checked against the code and the git log on 11 December 2026.
 | G8 | User directory | **done** | `87c0361`; All/Listed/Blocked filter, Blocked badge, number pickers with "0 = no limit", `SentToday`. Last port and per-caller held count are not in the store and were left out (note under G8) | — |
 | G9 | Applications | **done** | `7e6bcb7`; lamp per tab, dimmed off tab, reach line, test `TheReachLineIsBuiltFromTheCallsignAndAlias` | Not looked at on a screen |
 | G10 | Setup wizard | **done** | `c974baf`; step words instead of the 3 px bar, reasons under the callsign and alias fields, optional settings folded under **More**. Two tests | The stepper and the folded section were not looked at on a screen. The stepper uses the wizard's six real pages, not the five names in this plan |
-| G11 | README and first-run presentation | **done, two steps incomplete** | `a391399`; five-minute quick start, Coming from BPQ table, assistant stated as off by default with the control-operator line, Looking for test sysops, current counts | Step 3 not done: the screenshot still shows an idle node, because this machine has no traffic, routes or mail to show. Step 4 partly done: the feature bullets are not cut to one line each |
+| G11 | README and first-run presentation | **done, one step incomplete** | `a391399`, then a README pass; five-minute quick start, Coming from BPQ table, assistant stated as off by default with the control-operator line, Looking for test sysops, current counts, and an "At a glance" list of one-line bullets that links to the detail | Step 3 not done: the screenshot still shows an idle node, because this machine has no traffic, routes or mail to show |
 
 **Goal:** the same node, easier to read and use, without changing what it does.
 
@@ -352,9 +352,11 @@ reading the whole file.
 2. **The screenshot still shows an idle node (medium, release-facing).** G11 asks for a
    capture with traffic, routes and mail. This machine has none. Take it on a node that
    has run for a day, then update the caption and its date.
-3. **The feature bullets are not cut to one line each (low).** G11 step 4 is half done.
-   The assistant bullet is still a paragraph. Split the detail into a section and link
-   from a one-line bullet when the README is next touched.
+3. **The feature detail is still long (low).** G11 step 4 now has a one-line "At a
+   glance" list above the detail, and each line links to the detail section. The long
+   bullets were kept rather than cut, because each one holds facts a sysop needs
+   (limits, file names, defaults). Cutting them would lose that. No action unless the
+   README is shortened on purpose.
 4. **G2c was never measured (low).** The right column stays until reports show that a
    sysop rarely wants the table and the console together. Revisit with real reports,
    not with a guess.
@@ -362,7 +364,10 @@ reading the whole file.
    count of held messages per caller are not in the store. Showing them needs a new
    field written by the session and mail paths, which is not a UI change. The plan
    told us to stop rather than invent it; the note under G8 says which two.
-6. **The statistics chart was checked by numbers, not by eye (low).** The axis, the
+6. **Found and fixed in the 11 December check:** the README still said the mailbox has
+   three search boxes, which G4a replaced with one box and a field choice. Corrected.
+   The same check added the "At a glance" list to `README.md`.
+7. **The statistics chart was checked by numbers, not by eye (low).** The axis, the
    week marks and the bar heights come from tested calculations. Nobody has looked at
    the drawn chart, so a scaling fault in the view would not show in the tests.
 
