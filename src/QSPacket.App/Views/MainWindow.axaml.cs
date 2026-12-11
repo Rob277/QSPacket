@@ -903,8 +903,17 @@ public partial class MainWindow : Window
         // opens with that tab in front.
         if (which.StartsWith("setup:", StringComparison.Ordinal))
         {
+            string rest = which["setup:".Length..];
+
             ShowSetup(vm);
-            _setup?.ShowSection(which["setup:".Length..]);
+
+            // A section alone, or a section and one field: the palette names the
+            // field when a sysop searched for a setting rather than a page.
+            int colon = rest.LastIndexOf(':');
+
+            if (colon < 0) _setup?.ShowSection(rest);
+            else _setup?.ShowSetting(rest[..colon], rest[(colon + 1)..]);
+
             return;
         }
 

@@ -32,6 +32,14 @@ public sealed record PaletteItem(string Title, string Detail, PaletteKind Kind, 
 
     public static PaletteItem Answer(string title, string detail, string prefix) =>
         new(title, detail, PaletteKind.Answer, prefix);
+
+    /// <summary>
+    /// One Setup field, reached by its tab and its directive, so the palette can
+    /// open Setup on the right page and put the cursor in the field. The list is
+    /// built by the window from Setup's own catalogue, so the two cannot drift.
+    /// </summary>
+    public static PaletteItem Setting(string label, string tab, string directive) =>
+        new(label, $"Setup · {tab} · {directive}", PaletteKind.Screen, $"setup:{tab}:{directive}");
 }
 
 /// <summary>

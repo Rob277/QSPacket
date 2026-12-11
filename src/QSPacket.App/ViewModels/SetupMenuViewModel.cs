@@ -246,6 +246,17 @@ public sealed partial class SetupMenuViewModel : ObservableObject
     /// matching is testable; tab names are the TabItem headers, and a test
     /// holds the two together.
     /// </summary>
+    /// <summary>
+    /// The settings as command-palette entries, so Ctrl+K reaches a field by the
+    /// name a sysop knows or the directive in the file. Built from the same
+    /// catalogue the window's own search uses: one list, two doors.
+    /// </summary>
+    public static IReadOnlyList<QSPacket.Core.Shell.PaletteItem> PaletteEntries() =>
+        Catalogue
+            .Where(hit => hit.Directive != "action")
+            .Select(hit => QSPacket.Core.Shell.PaletteItem.Setting(hit.Label, hit.Tab, hit.Directive))
+            .ToList();
+
     public static IReadOnlyList<SettingHit> Catalogue =>
     [
         new("Node callsign", "NODECALL", "Station"),

@@ -1,6 +1,6 @@
 # Plan 4 — The new sysop experience
 
-**Status:** started — N1 and N2 done, N3 to N12 remain (N9 dropped). **Owner:** Rob. **Last updated:** 11 December 2026.
+**Status:** started — N1 to N3 done, N4 to N12 remain (N9 dropped). **Owner:** Rob. **Last updated:** 11 December 2026.
 
 **Where this came from:** an outside review of the program as a first-time sysop sees it.
 Its main point is right: QSPacket already does most of what a node needs, but it says
@@ -14,7 +14,7 @@ tell what is wrong when it is not working, without reading hex or a manual.
 
 ## Chunk checklist
 
-N1 and N2 are done. The "size" column is the order of work, smallest first. The "have" column
+N1 to N3 are done. The "size" column is the order of work, smallest first. The "have" column
 says what the program already does today, so no chunk builds a second copy of
 something that exists.
 
@@ -22,7 +22,7 @@ something that exists.
 |---|---|---|---|---|
 | N1 | **Test PTT in the wizard** | small | Setup has the button and the honest refusals; the wizard had neither | **done** — see the note under N1 |
 | N2 | **Licence class beside the callsign** | small | The station panel and every table tooltip show it; the sessions strip and console line did not | **done** — see the note under N2 |
-| N3 | **Setup settings in the Ctrl+K palette** | small | Setup has its own search by label and directive; the palette covers screens and commands only | not started |
+| N3 | **Setup settings in the Ctrl+K palette** | small | Setup has its own search by label and directive; the palette covered screens and commands only | **done** — see the note under N3 |
 | N4 | **A "Paper" light theme** | small–medium | Six themes ship, including the high-contrast Shack; none is light-on-white | not started |
 | N5 | **Plain-English notes on port timing** | medium | Config notes explain some directives; TXDelay, TXTail, Persist and Slot have none | not started |
 | N6 | **"What did you buy?" hardware picker** | medium | Four start presets by radio set, and a per-port kind list; no picker by hardware | not started |
@@ -131,6 +131,20 @@ filter.
 
 **Done when:** one box finds screens, commands and settings, and the Setup search box
 still works as before.
+
+**Done, 11 December 2026.** `PaletteItem.Setting` makes an entry whose key is
+`setup:<tab>:<directive>`, and `SetupMenuViewModel.PaletteEntries()` builds one per
+setting from the same catalogue the window's search uses, leaving out the two Start
+actions that are buttons, not fields. The palette searches screens, commands and those
+settings in one list. An empty box still lists only the screens and commands, so the
+settings cannot bury them; typing joins them in. Choosing a setting asks for
+`setup:<tab>:<directive>`, which the main window splits: the tab opens, then
+`SetupMenuWindow.ShowSetting` finds the catalogue hit and reuses the window's own
+`Reveal`, so the field is shown, scrolled to, focused and flashed exactly as a Setup
+search hit is. A directive that moved still opens its tab. Four tests: one entry per
+setting, a directive found through the palette, the chosen entry asking for the right
+tab and field, and the empty box listing only screens and commands. Not verified: the
+field was not focused on a screen.
 
 ---
 

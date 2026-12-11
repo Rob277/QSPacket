@@ -121,8 +121,13 @@ public class ShellViewTests
         Assert.Equal(1.2, vm.UiScale);
     }
 
+    /// <summary>
+    /// An empty box shows every screen and node command. The Setup fields are
+    /// left out until something is typed: seventy rows of settings would push
+    /// the screens off the list a sysop opens the palette to reach.
+    /// </summary>
     [Fact]
-    public void ThePaletteOpensWithTheWholeCatalogue()
+    public void ThePaletteOpensWithEveryScreenAndCommand()
     {
         MainWindowViewModel vm = Window(out _);
 
@@ -130,7 +135,19 @@ public class ShellViewTests
 
         Assert.True(vm.IsPaletteOpen);
         Assert.Equal(CommandPalette.Catalogue.Count, vm.PaletteItems.Count);
+        Assert.DoesNotContain(vm.PaletteItems, item => item.Key.Count(c => c == ':') == 2);
         Assert.NotNull(vm.PaletteSelection);
+    }
+
+    [Fact]
+    public void TypingADirectiveFindsTheSettingInThePalette()
+    {
+        MainWindowViewModel vm = Window(out _);
+        vm.OpenPaletteCommand.Execute(null);
+
+        vm.PaletteQuery = "PTTMETHOD";
+
+        Assert.Contains(vm.PaletteItems, item => item.Key == "setup:Ports:PTTMETHOD");
     }
 
     [Fact]

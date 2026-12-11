@@ -66,6 +66,27 @@ public partial class SetupMenuWindow : Window
             : section;
     }
 
+    /// <summary>
+    /// Opens a section and puts the cursor in one field of it, found by tab and
+    /// directive. The palette uses this, so a sysop who types PTT lands on the
+    /// field rather than at the top of the Ports page.
+    /// </summary>
+    public void ShowSetting(string tab, string directive)
+    {
+        SettingHit? hit = SetupMenuViewModel.Catalogue.FirstOrDefault(h =>
+            h.Directive.Equals(directive, StringComparison.OrdinalIgnoreCase) &&
+            h.Tab.Equals(tab, StringComparison.OrdinalIgnoreCase));
+
+        if (hit is null)
+        {
+            // A directive that moved still opens its page rather than nothing.
+            ShowSection(tab);
+            return;
+        }
+
+        Reveal(hit);
+    }
+
     /// <summary>The list on the left sets which section is on screen.</summary>
     private void OnSectionSelected(object? sender, SelectionChangedEventArgs e)
     {

@@ -193,9 +193,25 @@ public sealed partial class MainWindowViewModel
 
     public ObservableCollection<PaletteItem> PaletteItems { get; } = [];
 
+    private IReadOnlyList<PaletteItem>? _paletteCatalogue;
+
+    /// <summary>
+    /// Every entry the palette searches: screens and node commands from Core,
+    /// then one for each Setup field. Built once, because the Setup catalogue
+    /// does not change while the window is open.
+    /// </summary>
+    private IReadOnlyList<PaletteItem> PaletteCatalogue =>
+        _paletteCatalogue ??=
+        [
+            .. CommandPalette.Catalogue,
+            .. SetupMenuViewModel.PaletteEntries(),
+        ];
+
+    private int _paletteSourceCount = CommandPalette.Catalogue.Count;
+
     public string PaletteStatus => PaletteItems.Count == 0
         ? "Nothing matches."
-        : $"{PaletteItems.Count} of {CommandPalette.Catalogue.Count}";
+        : $"{PaletteItems.Count} of {_paletteSourceCount}";
 
     partial void OnPaletteQueryChanged(string value) => RefreshPalette();
 
@@ -216,12 +232,19 @@ public sealed partial class MainWindowViewModel
 
     private void RefreshPalette()
     {
-        IReadOnlyList<PaletteItem> matches = CommandPalette.Filter(PaletteQuery);
+        // An empty box lists the screens and commands only. The Settings join the
+        // search once something is typed, so they cannot bury the screens a sysop
+        // opens the palette to reach.
+        bool typing = !string.IsNullOrWhiteSpace(PaletteQuery);
+
+        IReadOnlyList<PaletteItem> source = typing ? PaletteCatalogue : CommandPalette.Catalogue;
+        IReadOnlyList<PaletteItem> matches = CommandPalette.Filter(PaletteQuery, source);
 
         PaletteItems.Clear();
         foreach (PaletteItem item in matches) PaletteItems.Add(item);
 
         PaletteSelection = PaletteItems.FirstOrDefault();
+        _paletteSourceCount = source.Count;
 
         OnPropertyChanged(nameof(PaletteStatus));
     }

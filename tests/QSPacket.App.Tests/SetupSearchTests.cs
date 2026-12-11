@@ -50,6 +50,60 @@ public class SetupSearchTests
         Assert.Contains(setup.SearchResults, hit => hit.Directive == "RMSTELNETPORT");
     }
 
+    // ------------------------------------------------------- the Ctrl+K palette
+
+    /// <summary>
+    /// The palette offers each setting once, with the tab and directive in its
+    /// key, so one search box finds a screen, a node command and a setting.
+    /// </summary>
+    [Fact]
+    public void Every_setting_is_offered_in_the_palette()
+    {
+        var entries = SetupMenuViewModel.PaletteEntries();
+
+        Assert.Equal(SetupMenuViewModel.Catalogue.Count(hit => hit.Directive != "action"), entries.Count);
+
+        var ptt = Assert.Single(entries.Where(e => e.Key == "setup:Ports:PTTMETHOD"));
+
+        Assert.Equal("PTT method", ptt.Title);
+        Assert.Contains("Ports", ptt.Detail);
+    }
+
+    [Fact]
+    public void A_directive_typed_into_the_palette_finds_its_setting()
+    {
+        var entries = SetupMenuViewModel.PaletteEntries();
+        var all = QSPacket.Core.Shell.CommandPalette.Catalogue.Concat(entries).ToList();
+
+        var matches = QSPacket.Core.Shell.CommandPalette.Filter("PTTMETHOD", all);
+
+        Assert.Contains(matches, item => item.Key == "setup:Ports:PTTMETHOD");
+    }
+
+    /// <summary>
+    /// Choosing a setting asks the main window for Setup on that tab, with the
+    /// directive after it, which is what puts the cursor in the field.
+    /// </summary>
+    [Fact]
+    public async Task Choosing_a_setting_opens_its_tab_and_names_the_field()
+    {
+        var main = new MainWindowViewModel
+        {
+            ConfigPath = Path.Combine(
+                Path.GetTempPath(), "qspacket-palette-" + Guid.NewGuid().ToString("N"), "qspacket.cfg"),
+        };
+
+        string? asked = null;
+        main.WindowRequested += (_, which) => asked = which;
+
+        var entry = SetupMenuViewModel.PaletteEntries()
+            .Single(e => e.Key == "setup:Ports:PTTMETHOD");
+
+        await main.RunPaletteItemAsync(entry);
+
+        Assert.Equal("setup:Ports:PTTMETHOD", asked);
+    }
+
     [Fact]
     public void A_search_for_something_absent_returns_nothing()
     {
