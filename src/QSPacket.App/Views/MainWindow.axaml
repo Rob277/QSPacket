@@ -454,6 +454,16 @@
                                                            TextWrapping="Wrap"
                                                            Margin="15,1,0,0" />
 
+                                                <!-- the last minute of traffic, second by second:
+                                                     the shape a rate number cannot show -->
+                                                <TextBlock Classes="caption" Text="{Binding Spark}"
+                                                           IsVisible="{Binding HasSpark}"
+                                                           Foreground="{DynamicResource AccentBrush}"
+                                                           FontFamily="Cascadia Mono,Consolas,monospace"
+                                                           Margin="15,1,0,0"
+                                                           AutomationProperties.Name="Traffic for the last minute on this port"
+                                                           ToolTip.Tip="Frames in and out on this port, second by second, for the last minute. A flat line means no traffic." />
+
                                                 <!-- port actions: details, the traffic for this
                                                      port alone, and a restart that asks first -->
                                                 <StackPanel Orientation="Horizontal" Spacing="5" Margin="15,3,0,0">

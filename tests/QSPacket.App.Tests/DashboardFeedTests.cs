@@ -34,6 +34,78 @@ public sealed class DashboardFeedTests
         Assert.False(dashboard.HasDownPorts);
     }
 
+    // -------------------------------------------------------------- sparkline
+
+    private static readonly DateTime Noon = new(2026, 12, 11, 12, 0, 0, DateTimeKind.Utc);
+
+    [Fact]
+    public void ASparklineIsAFlatLineBeforeThereIsTraffic()
+    {
+        var spark = new PortSparkline();
+
+        Assert.Equal("", spark.Render());
+
+        spark.Sample(Noon, 0, 0);
+
+        string line = spark.Render();
+        Assert.Equal(PortSparkline.Marks, line.Length);
+        Assert.Equal(new string('▁', PortSparkline.Marks), line);
+    }
+
+    [Fact]
+    public void FramesLandInTheNewestMark()
+    {
+        var spark = new PortSparkline();
+        spark.Sample(Noon, 0, 0);
+        spark.Sample(Noon.AddSeconds(1), 10, 5);
+
+        var totals = spark.Totals();
+
+        Assert.Equal(15, totals[^1]);
+        Assert.EndsWith("█", spark.Render());
+    }
+
+    /// <summary>
+    /// The window is one minute: after that much quiet the old marks have rolled
+    /// out, so a port that stopped shows a flat line rather than its last burst.
+    /// </summary>
+    [Fact]
+    public void TrafficAgesOutAfterAMinute()
+    {
+        var spark = new PortSparkline();
+        spark.Sample(Noon, 0, 0);
+        spark.Sample(Noon.AddSeconds(1), 40, 40);
+        spark.Sample(Noon.AddSeconds(61), 40, 40);
+
+        Assert.All(spark.Totals(), total => Assert.Equal(0, total));
+        Assert.Equal(new string('▁', PortSparkline.Marks), spark.Render());
+    }
+
+    /// <summary>
+    /// A restart puts the counters back to zero. That is no traffic, not a
+    /// negative burst, and the line must not go blank or throw.
+    /// </summary>
+    [Fact]
+    public void CountersThatGoBackwardsCountAsNoTraffic()
+    {
+        var spark = new PortSparkline();
+        spark.Sample(Noon, 100, 100);
+        spark.Sample(Noon.AddSeconds(1), 0, 0);
+
+        Assert.All(spark.Totals(), total => Assert.Equal(0, total));
+        Assert.Equal(PortSparkline.Marks, spark.Render().Length);
+    }
+
+    [Fact]
+    public async Task FeedKeepsOneSparklinePerPort()
+    {
+        await using var shell = new MainWindowViewModel();
+
+        shell.Feed.SampleRates([], 0, 0, DateTime.UtcNow);
+
+        Assert.Null(shell.Feed.SparkFor(1));
+    }
+
     [Fact]
     public async Task FeedKeepsOneRateSamplerPerPort()
     {

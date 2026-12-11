@@ -32,6 +32,9 @@ public sealed class DashboardFeed
     /// <summary>One rate sampler per port, for the details panel.</summary>
     private readonly Dictionary<int, TrafficRate> _portRates = [];
 
+    /// <summary>One traffic line per port, for the port card.</summary>
+    private readonly Dictionary<int, PortSparkline> _portSpark = [];
+
     /// <summary>Samples the per-port counters and the whole-node counters.</summary>
     public void SampleRates(IReadOnlyList<PortStatus> ports, long totalRx, long totalTx, DateTime now)
     {
@@ -46,8 +49,20 @@ public sealed class DashboardFeed
             }
 
             rate.Sample(now, port.FramesRx, port.FramesTx);
+
+            if (!_portSpark.TryGetValue(port.PortNum, out var spark))
+            {
+                spark = new PortSparkline();
+                _portSpark[port.PortNum] = spark;
+            }
+
+            spark.Sample(now, port.FramesRx, port.FramesTx);
         }
     }
+
+    /// <summary>The traffic line for one port, or null before its first sample.</summary>
+    public PortSparkline? SparkFor(int portNum) =>
+        _portSpark.TryGetValue(portNum, out var spark) ? spark : null;
 
     /// <summary>The rates for one port, or null when it has not been sampled yet.</summary>
     public TrafficRate? RateFor(int portNum) =>

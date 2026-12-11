@@ -1,6 +1,6 @@
 # Plan 4 — The new sysop experience
 
-**Status:** started — N1 to N6 done, N7 to N12 remain (N9 dropped). **Owner:** Rob. **Last updated:** 11 December 2026.
+**Status:** started — N1 to N7 done, N8 to N12 remain (N9 dropped). **Owner:** Rob. **Last updated:** 11 December 2026.
 
 **Where this came from:** an outside review of the program as a first-time sysop sees it.
 Its main point is right: QSPacket already does most of what a node needs, but it says
@@ -14,7 +14,7 @@ tell what is wrong when it is not working, without reading hex or a manual.
 
 ## Chunk checklist
 
-N1 to N6 are done. The "size" column is the order of work, smallest first. The "have" column
+N1 to N7 are done. The "size" column is the order of work, smallest first. The "have" column
 says what the program already does today, so no chunk builds a second copy of
 something that exists.
 
@@ -26,7 +26,7 @@ something that exists.
 | N4 | **A "Paper" light theme** | small–medium | Six themes shipped, including the high-contrast Shack; none was light-on-white | **done** — see the note under N4 |
 | N5 | **Plain-English notes on port timing** | medium | Config notes explain some directives; TXDelay, TXTail, Persist and Slot had none | **done** — see the note under N5 |
 | N6 | **"What did you buy?" hardware picker** | medium | Four start presets by radio set, and a per-port kind list; no picker by hardware | **done** — see the note under N6 |
-| N7 | **Traffic sparkline on each port card** | medium | The dashboard has minute rates, tiles and a fault list; no per-port history | not started |
+| N7 | **Traffic sparkline on each port card** | medium | The dashboard has minute rates, tiles and a fault list; no per-port history | **done** — see the note under N7 |
 | N8 | **Port fault chain** | medium–large | A down port shows one sentence of reason | not started |
 | N9 | **Forwarding board** | — | The Forwarding window has per-peer cards, why each item waits, retry and transcript | **dropped** — the list stays |
 | N10 | **VU meter and RX audio monitor** | large, needs research | No audio level is measured anywhere in the program | not started — kept, waits on a decision and a test machine |
@@ -324,6 +324,22 @@ bar. There is no per-port history.
 
 **Done when:** each open port has a sparkline that moves with traffic and stops when
 the port stops.
+
+**Done, 11 December 2026.** `PortSparkline` keeps 60 one-second buckets of frames in and
+out and draws 30 marks of two seconds each, in block glyphs on the port card, under the
+station line. Two differences from this plan, both deliberate: two seconds share one
+mark because thirty fit a card where sixty would not, and the line is drawn with
+monospace glyphs rather than a custom control, which keeps it readable at the 12 px
+floor and costs no new drawing code. Heights scale to the busiest mark in the minute,
+because the card already shows the totals; a port with no traffic is a flat line of the
+lowest mark, never an empty box. The counters are sampled once a second in
+`DashboardFeed`, and the row is passed the rendered line through one
+`SparklineProvider` hook; the port row signature includes the line, so a change
+redraws the card and an idle port does not. A counter that goes backwards, as it does
+when a port restarts, counts as no traffic. Five tests: a flat line before traffic,
+frames landing in the newest mark, traffic ageing out after a minute, counters going
+backwards, and one line per port. Not verified: the line was not looked at on a screen,
+so its width on a narrow card still needs an eye.
 
 ---
 

@@ -54,6 +54,13 @@ public sealed partial class NodeStateViewModel : ObservableObject
     /// </summary>
     public Func<int, PortDiagnostics?>? DiagnosticsProvider { get; set; }
 
+    /// <summary>
+    /// The traffic line for a port, from the feed's one-second samples. Null
+    /// until the window wires it, so a headless view model shows none rather
+    /// than inventing a line.
+    /// </summary>
+    public Func<int, string>? SparklineProvider { get; set; }
+
     [RelayCommand]
     private void TogglePortDetails(int portNum)
     {
@@ -766,6 +773,7 @@ public sealed partial class NodeStateViewModel : ObservableObject
                 with
                 {
                     Diagnostics = DiagnosticsProvider?.Invoke(p.PortNum),
+                    Spark = SparklineProvider?.Invoke(p.PortNum) ?? "",
                     IsDetailsOpen = _detailsOpen.Contains(p.PortNum),
                     CanRestart = canRestart,
                     RestartHint = canRestart
@@ -785,7 +793,7 @@ public sealed partial class NodeStateViewModel : ObservableObject
     {
         string signature = string.Join('\u001F', rows.Select(r =>
             $"{r.PortNum}|{r.Id}|{r.State}|{r.StatusMessage}|{r.Quality}|"
-            + $"{r.FramesTx}|{r.FramesRx}|{r.FramesBad}|{r.IsTransmitting}|{r.IsReceiving}|{r.StationLine}|"
+            + $"{r.FramesTx}|{r.FramesRx}|{r.FramesBad}|{r.IsTransmitting}|{r.IsReceiving}|{r.StationLine}|{r.Spark}|"
             + $"{r.IsDetailsOpen}|{r.CanRestart}|{string.Join('~', r.Diagnostics?.Lines.Select(l => $"{l.Label}={l.Value}") ?? [])}"));
 
         if (signature == _portsSignature) return;
@@ -1018,6 +1026,14 @@ public sealed record PortRow(
     /// <summary>The connected stations, on one wrapping line under the port.</summary>
     public string StationLine =>
         Stations.Count == 0 ? "" : "\u21B3 " + string.Join(", ", Stations);
+
+    /// <summary>
+    /// The last minute of traffic as block marks, or empty before the first
+    /// sample. A port with no traffic is a flat line, not an empty box.
+    /// </summary>
+    public string Spark { get; init; } = "";
+
+    public bool HasSpark => Spark.Length > 0;
 
     /// <summary>What the details panel shows, or null when the window has none.</summary>
     public PortDiagnostics? Diagnostics { get; init; }

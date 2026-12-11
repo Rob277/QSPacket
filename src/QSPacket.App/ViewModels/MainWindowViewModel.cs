@@ -77,6 +77,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         State.RestartPortAsync = RestartPortAsync;
         State.ShowTrafficForPort = ShowTrafficForPort;
         State.DiagnosticsProvider = PortDiagnosticsFor;
+        State.SparklineProvider = portNum => Feed.SparkFor(portNum)?.Render() ?? "";
 
         // Slot 1 is the console and is never dropped, so the tab strip always
         // holds a live connection to the node itself.
