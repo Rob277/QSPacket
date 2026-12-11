@@ -452,9 +452,11 @@ interface.
 **Decision:** build it, but as a *relative* meter read from Dire Wolf's own output, not
 by opening the audio device. Reasons: the device belongs to Dire Wolf on Windows, a
 second open is not possible, and the program must not stop the port to measure it. The
-form: parse the heard-line level and the `-a` statistics the process already writes, show
-a number with a word ("quiet", "good", "too hot"), and say on screen that it is relative,
-not dBm. A port whose modem reports nothing shows `no level` rather than a fake meter.
+form: parse the heard-line level and the `-a` statistics the process already writes, and
+show the number with its source, as `52 (relative, from Dire Wolf)` — the same words on
+the port card and in the details panel. It is relative, not dBm, and no word such as
+"good" is invented, because the level is not calibrated. A port whose modem reports
+nothing shows no level line rather than a fake meter.
 Steps and tests to be written before code; the wizard's calibration page is the place it
 helps most.
 
@@ -674,8 +676,19 @@ window's extent is exactly 1560x1014 at 130% with both bars automatic, and a 160
 window at 100% stretches to fill it, with no scroll bars. The console toolbar also left a stray
 separator tick at the start of its wrapped second line; it is gone. Setup and the wizard
 were looked at at their smallest sizes and needed no change: their body scrolls, and the
-footer buttons stay whole. A 130% frame at 1560x1014 is a complete window with every
-label 30% larger, which is what the setting promises.
+footer buttons stay whole. A 130% frame at 1560x1014 first showed the right panel drawn
+outside the window: the transform measured its child with the window's own width and then
+scaled it, so at 130% the content took 1560 layout units and drew 2028. The content now
+has a maximum width of the viewport divided by the text size, so the start window holds
+the whole layout at any size and a larger window still stretches to fill. A second frame
+shows the right panel whole. `SmallWindowScrollTests` holds this end too: at 130% the
+start window has no sideways extent.
+
+The wizard's Ports page was captured with a soundcard port selected. **Listen 10 s** and
+its whole answer — `Heard nothing on hf in 10 seconds. Check the antenna, the squelch and
+the audio level, then listen again.` — are visible, wrapped and above the footer. The
+port list sat in the middle of the tall form, because a fixed-height list stretches and
+is then centred in its row; it now sits at the top, beside the fields it selects.
 
 The port card has now been captured with real ports. A harness writes a config with two
 ports and calls `StartAsync`, so the node opens them for real: a serial TNC on COM254,
@@ -685,13 +698,19 @@ The card then shows what a sysop sees: vhf down with the chain on three wrapped 
 failing hop, the advice `Check that the cable is seated and the TNC is switched on.` on two
 lines, and the sparkline under the header with real counters behind it. The `Check this
 node` button and the Details, Traffic and Restart buttons are whole at 1200 wide, the
-floor, and at 130%. Nothing in the card clipped.
+floor, and at 130%. Nothing in the card clipped. A new frame shows the rest of the card's
+lines: `no frame yet` under the loopback's sparkline, `52 (relative, from Dire Wolf)`
+under it (the level is put there for the picture, because no Dire Wolf runs on this
+machine), and **Try again** under the serial port's advice, enabled.
 
 The console did clip on the same frame, which is why it changed: real log lines carry the
 whole serial error, and a style set `NoWrap` while the console turns horizontal scrolling
 off, so the end of a line ran past the edge. Lines now wrap, and each row is capped at the
-console's viewport width, because the list measures a row at the length of the whole line
-and wrapping needs a finite width to start.
+console's width, because the list measures a row at the length of the whole line and
+wrapping needs a finite width to start. The first cap named the list's own scroll viewer,
+which an item template cannot see, so the cap quietly stayed infinite and the lines still
+clipped; a frame at 130% showed it. The cap now comes from the list itself, with room for
+its padding, and the same frame wraps both long serial lines in full.
 
 What the pictures still do not cover: DPI is fixed at 1.0 headless, so true OS scaling is
 approximated by the smaller layout area; window chrome, dialogs and popups are not

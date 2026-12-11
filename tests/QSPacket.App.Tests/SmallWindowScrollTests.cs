@@ -68,6 +68,47 @@ public class SmallWindowScrollTests
     });
 
     /// <summary>
+    /// At a larger text size the start window must hold the whole width. The
+    /// transform measures its child with the window's full width and then
+    /// scales it, so without a maximum the content used the extra room and its
+    /// right edge, the right panel, was drawn outside the window.
+    /// </summary>
+    [Fact]
+    public Task A_large_text_size_in_the_start_window_fits_without_sideways_scroll() => RunUi(async () =>
+    {
+        var vm = new MainWindowViewModel
+        {
+            ConfigPath = Path.Combine(
+                Path.GetTempPath(), "qspacket-start-" + Guid.NewGuid().ToString("N"), "qspacket.cfg"),
+        };
+
+        var window = new MainWindow { DataContext = vm };
+        window.Show();
+
+        try
+        {
+            while (vm.UiScale < 1.3) vm.ZoomInCommand.Execute(null);
+
+            window.Width = vm.StartWindowWidth;
+            window.Height = vm.StartWindowHeight;
+
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var scroll = window.GetVisualDescendants().OfType<ScrollViewer>().First();
+
+            Assert.Equal(scroll.Viewport.Width, scroll.Extent.Width, 1);
+            Assert.Equal(scroll.Viewport.Height, scroll.Extent.Height, 1);
+        }
+        finally
+        {
+            window.Close();
+            await vm.DisposeAsync();
+        }
+    });
+
+    /// <summary>
     /// The window opens at the design size at 100%, and grows with the text
     /// size, from the same base value the content minimum uses.
     /// </summary>

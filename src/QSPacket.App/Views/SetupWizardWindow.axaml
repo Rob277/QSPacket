@@ -228,7 +228,11 @@
                                TextWrapping="Wrap" />
 
                     <Grid ColumnDefinitions="200,*" ColumnSpacing="12">
-                        <Panel Grid.Column="0">
+                        <!--  At the top, beside the form's first fields. A
+                              stretched panel centres the fixed-height list in
+                              the tall form and leaves it far below the buttons
+                              that add to it.  -->
+                        <Panel Grid.Column="0" VerticalAlignment="Top">
                             <ListBox ItemsSource="{Binding Ports}"
                                      SelectedItem="{Binding SelectedPort}"
                                      Height="300">

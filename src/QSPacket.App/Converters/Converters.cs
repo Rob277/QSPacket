@@ -161,6 +161,37 @@ public sealed class SeverityBrushConverter : IValueConverter
         throw new NotSupportedException();
 }
 
+/// <summary>
+/// The first value divided by the second: the room a scaled layout has, in its
+/// own units.
+/// <para>
+/// The layout transform measures its child with the window's width and then
+/// scales it. At a text size above 100% that lets the child take more than the
+/// window holds, so its right edge is drawn off the window. A maximum width of
+/// the viewport divided by the scale keeps the scaled content inside the window
+/// without stopping it from filling a larger window.
+/// </para>
+/// </summary>
+public sealed class ScaleDivideConverter : IMultiValueConverter
+{
+    public object? Convert(IList<object?> values, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (values.Count < 2
+            || values[0] is not double size
+            || values[1] is not double scale
+            || scale <= 0
+            || double.IsNaN(size))
+        {
+            return double.PositiveInfinity;
+        }
+
+        return size / scale;
+    }
+
+    public object[] ConvertBack(object? value, Type[] targetTypes, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
 /// <summary>True when the value is a warning or an error.</summary>
 public sealed class IsProblemConverter : IValueConverter
 {
