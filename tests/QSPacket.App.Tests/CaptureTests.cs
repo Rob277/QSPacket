@@ -74,9 +74,20 @@ public sealed class CaptureTests
         Assert.True(focused.IsFocused, "the command box does not report focus");
         Shot(window, folder, "focus-default");
 
+        // Every preset's Dashboard, in one row: the fastest way to see whether a
+        // theme answers every token or falls back to a dark shade.
+        foreach (var preset in ThemePresets.All)
+        {
+            ApplyTheme(preset.Name);
+            vm.ShowDashboardCommand.Execute(null);
+            Shot(window, folder, "dashboard-preset-" + preset.Name.ToLowerInvariant());
+        }
+
         // Paper: the same two, because a light page is where a lifted shade
         // and a focus ring are easiest to get wrong.
         ApplyTheme("Paper");
+        vm.ShowConsoleCommand.Execute(null);
+        Settle(window);
         Shot(window, folder, "sidebar-console-paper");
         window.GetVisualDescendants().OfType<TextBox>().First(box => box.IsEffectivelyVisible)
             .Focus(NavigationMethod.Tab);
