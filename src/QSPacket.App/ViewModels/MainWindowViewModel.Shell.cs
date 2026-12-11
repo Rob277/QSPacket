@@ -92,18 +92,35 @@ public sealed partial class MainWindowViewModel
     /// The window's own scale. Applied to the root layout rather than to each
     /// font: the tables, the tiles and the labels carry their own sizes, so a
     /// scale here reaches all of them and cannot leave one behind.
+    /// <para>
+    /// It is one object whose values change, never a new one per notification.
+    /// `LayoutTransformControl` follows a transform that changes, not a
+    /// transform that is replaced: with a fresh object each time the layout
+    /// stayed at the old scale while the drawing moved, so the window drew a
+    /// 100% layout at 130% and cut off its right and bottom edges.
+    /// </para>
     /// </summary>
-    public ITransform UiTransform => new ScaleTransform(UiScale, UiScale);
+    public ITransform UiTransform => _uiTransform;
+
+    private readonly ScaleTransform _uiTransform = new(1, 1);
+
+    /// <summary>Writes the scale into the one transform the window binds to.</summary>
+    private void ApplyUiScale()
+    {
+        _uiTransform.ScaleX = UiScale;
+        _uiTransform.ScaleY = UiScale;
+    }
 
     /// <summary>
     /// The smallest window that still fits the layout at this text size. The
-    /// window's floor is 960x600 at 100%, so at 125% the floor is 1200x750.
-    /// Without this the content is scaled but the window is not, and the bottom
-    /// and right edges are clipped.
+    /// design size is 1200x780 and the old 960x600 floor never fitted it: at
+    /// 960 the three columns and the console toolbar are wider than the window.
+    /// So the floor is the design size, grown with the text size, and the
+    /// window scrolls if a small screen is still smaller than that.
     /// </summary>
-    public double MinWindowWidth => 960 * UiScale;
+    public double MinWindowWidth => 1200 * UiScale;
 
-    public double MinWindowHeight => 600 * UiScale;
+    public double MinWindowHeight => 780 * UiScale;
 
     public string TextScaleLabel => $"Text size: {_shell.TextScalePercent}%";
 
@@ -119,6 +136,8 @@ public sealed partial class MainWindowViewModel
     private void SetScale(int percent)
     {
         _shell.TextScalePercent = ShellLimits.ClampScale(percent);
+
+        ApplyUiScale();
 
         OnPropertyChanged(nameof(UiScale));
         OnPropertyChanged(nameof(UiTransform));
@@ -144,6 +163,8 @@ public sealed partial class MainWindowViewModel
         ShowLeftPanel = !_shell.LeftCollapsed;
         ShowRightPanel = !_shell.RightCollapsed;
         IsFocusConsole = false;
+
+        ApplyUiScale();
 
         OnPropertyChanged(nameof(UiScale));
         OnPropertyChanged(nameof(UiTransform));

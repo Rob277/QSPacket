@@ -620,15 +620,26 @@ a new screenshot after the change shows all six buttons.
 
 **125% scaling, checked 11 December 2026.** Headless DPI is fixed at 1.0, so the check
 copied what a 125% screen leaves rather than the DPI itself: the main window at 1200x750
-(the smallest area a 1366x768 laptop has at 125%), Setup at 700x560, the wizard at
-640x520, and the main window again at the app's own 130% text size. Two real faults came
-out of it. The window's floor stayed 960x600 while the layout grew, so the bottom and
-right edges were clipped at a large text size; the floor now grows with the text size
-(1248x780 at 130%) and the window is fitted to the screen's work area when it opens, so
-it cannot open taller than the desktop. The console toolbar also left a stray separator
-tick at the start of its wrapped second line; it is gone. Setup and the wizard were
-looked at at their smallest sizes and needed no change: their body scrolls, and the
-footer buttons stay whole.
+(the smallest area a 1366x768 laptop has at 125%), Setup at 700x560, and the wizard at
+640x520. That found real clipping, and comparing 100% with 130% then found a worse fault:
+**the text-size setting only changed its own number.**
+
+The window binds the text size to a `LayoutTransformControl`, and the view model made a
+new `ScaleTransform` on every notification. The control followed only the first one, so
+the layout stayed at 100% while the menu said 130%: the two screenshots were identical.
+The scale is now one transform object whose values change, which the control does follow.
+With that fixed, two things in the same path were wrong and are gone: a second render
+transform on top drew the content twice and cut the right and bottom edges, and an outer
+scroll viewer changed how the content was measured and made it larger than the window.
+One transform is what the window needs.
+
+The floor is now the design size, 1200x780, grown by the text size; it was 960x600, which
+never fitted the three columns. The window is fitted to the screen's work area when it
+opens, so it cannot open taller than the desktop. The console toolbar also left a stray
+separator tick at the start of its wrapped second line; it is gone. Setup and the wizard
+were looked at at their smallest sizes and needed no change: their body scrolls, and the
+footer buttons stay whole. A 130% frame at 1560x1014 is a complete window with every
+label 30% larger, which is what the setting promises.
 
 What the pictures still do not cover: DPI is fixed at 1.0 headless, so true OS scaling is
 approximated by the smaller layout area; a port card with real ports was not captured,

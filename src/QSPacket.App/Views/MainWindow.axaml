@@ -60,6 +60,10 @@
     <!--  The text size scales the whole content, not one font at a time:
           every label here carries its own size, so a scale applied anywhere
           else would leave some of them behind.  -->
+    <!-- One transform, and it is the same object each time. The layout
+         transform gives the scaled content its room and draws it at the scaled
+         size; a second render transform on top of it drew everything twice and
+         cut the right and bottom edges. -->
     <LayoutTransformControl LayoutTransform="{Binding UiTransform}">
     <DockPanel LastChildFill="True">
 
