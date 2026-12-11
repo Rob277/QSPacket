@@ -146,6 +146,125 @@ public sealed class CaptureTests
         return Task.CompletedTask;
     });
 
+    /// <summary>
+    /// The selected surfaces next to a healthy marker, in the three presets
+    /// where the accent tint is most likely to be confused with one.
+    /// <para>
+    /// A selected tab, an active segment and a healthy dot are three different
+    /// facts in three different tints. This picture puts them on one screen so
+    /// a reviewer can see whether they stay apart by eye.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public Task CaptureSelectionNextToAHealthyMarker() => RunUi(() =>
+    {
+        string folder = CaptureFolder();
+        Directory.CreateDirectory(folder);
+
+        foreach (string preset in new[] { "Default", "Night", "Paper" })
+        {
+            ApplyTheme(preset);
+
+            var body = new StackPanel { Spacing = 18, Margin = new Avalonia.Thickness(24) };
+
+            body.Children.Add(Caption("pageTitle", "Selected surfaces against a healthy marker"));
+            body.Children.Add(Caption("sectionHeading", "SERVICES"));
+            body.Children.Add(ServiceRow("Healthy", "Winlink RMS", "On", "Healthy", round: true));
+            body.Children.Add(ServiceRow("WarningAmber", "Winlink HF (ARDOP)", "Starting", "WarningAmber", round: true));
+            body.Children.Add(ServiceRow("FaultRed", "BBS", "Failed", "FaultRed", round: false));
+
+            body.Children.Add(Caption("sectionHeading", "TABS"));
+            body.Children.Add(Tabs());
+
+            body.Children.Add(Caption("sectionHeading", "SECTIONS"));
+            body.Children.Add(Segments());
+
+            var window = new Window
+            {
+                Content = body,
+                Width = 560,
+                Height = 460,
+                Background = Token("AppBackground"),
+            };
+
+            window.Show();
+            Shot(window, folder, "selection-" + preset.ToLowerInvariant());
+            window.Close();
+        }
+
+        ApplyTheme("Default");
+        return Task.CompletedTask;
+    });
+
+    private static TextBlock Caption(string style, string text)
+    {
+        var block = new TextBlock { Text = text, Foreground = Token("MutedText") };
+        block.Classes.Add(style);
+        return block;
+    }
+
+    /// <summary>One service line, drawn the way the Services card draws it.</summary>
+    private static StackPanel ServiceRow(string token, string name, string word, string wordToken, bool round)
+    {
+        var marker = new Border
+        {
+            Width = 8,
+            Height = 8,
+            CornerRadius = new Avalonia.CornerRadius(round ? 4 : 0),
+            Background = Token(token),
+            BorderBrush = Token(token),
+            BorderThickness = new Avalonia.Thickness(1.5),
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+        };
+
+        var line = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8 };
+        line.Children.Add(marker);
+        line.Children.Add(new TextBlock { Text = name, Foreground = Token("MainText"), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
+        line.Children.Add(new TextBlock { Text = word, Foreground = Token(wordToken), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
+
+        return line;
+    }
+
+    /// <summary>A real tab strip, with the middle tab selected.</summary>
+    private static TabControl Tabs() =>
+        new()
+        {
+            ItemsSource = new[] { "Session", "Monitor", "Node" },
+            SelectedIndex = 1,
+            // The header row only: the page under the tabs is not the subject,
+            // and a second copy of the word would confuse the picture.
+            Height = 44,
+            Background = Avalonia.Media.Brushes.Transparent,
+            ContentTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<string>((_, _) => new Border()),
+        };
+
+    /// <summary>One active segment among quiet ones.</summary>
+    private static WrapPanel Segments()
+    {
+        var row = new WrapPanel { Orientation = Avalonia.Layout.Orientation.Horizontal };
+
+        (string Label, string? State)[] segments =
+        [
+            ("Nodes", null),
+            ("Routes 12", "active"),
+            ("Links", null),
+        ];
+
+        foreach (var (label, state) in segments)
+        {
+            var button = new Button { Content = label };
+            button.Classes.Add("seg");
+            if (state is not null) button.Classes.Add(state);
+            row.Children.Add(button);
+        }
+
+        return row;
+    }
+
+    private static Avalonia.Media.IBrush Token(string name) =>
+        new Avalonia.Media.SolidColorBrush(
+            (Avalonia.Media.Color)Application.Current!.Resources[name + "Color"]!);
+
     /// <summary>Two made-up port rows, so the cards and the counts have something to show.</summary>
     private static void FillSamplePorts(MainWindowViewModel vm)
     {
