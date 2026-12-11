@@ -85,6 +85,24 @@ public class PortCardRealDataTests
                 .First(t => t.Classes.Contains("console") && t.Text!.Contains("Could not open serial port"));
 
             Assert.True(consoleLine.Bounds.Height > 25, $"line height {consoleLine.Bounds.Height}");
+
+            // At the 130% start window the same line must still wrap, and the
+            // scaled content must not grow past the window: it once did, and
+            // the right panel was drawn outside it.
+            while (vm.UiScale < 1.3) vm.ZoomInCommand.Execute(null);
+            window.Width = vm.StartWindowWidth;
+            window.Height = vm.StartWindowHeight;
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var root = window.GetVisualDescendants().OfType<ScrollViewer>().First();
+            Assert.Equal(root.Viewport.Width, root.Extent.Width, 1);
+            Assert.Equal(root.Viewport.Height, root.Extent.Height, 1);
+
+            var wrapped = window.GetVisualDescendants().OfType<SelectableTextBlock>()
+                .First(t => t.Classes.Contains("console") && t.Text!.Contains("Could not open serial port"));
+            Assert.True(wrapped.Bounds.Height > 25, $"line height {wrapped.Bounds.Height} at 130%");
         }
         finally
         {

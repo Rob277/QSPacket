@@ -756,8 +756,11 @@ gains. Each is one commit.
 1. **A visual guard, not only a capture.** The port card is now rendered in a test with
 two real ports (a loopback and a serial TNC on a missing COM port) and the test checks
 that the fault chain and the advice stay inside the card, that **Try again** is there, and
-that the long serial error in the console wraps. Most chunks ended with "not verified: not
-looked at on a screen", and both bugs found that way would have failed this test.
+that the long serial error in the console wraps. It also moves to the 130% start window:
+there the same line must still wrap, and the root viewport must equal the content extent,
+so the row cap and the scaled width cannot break again unseen. Most chunks ended with
+"not verified: not looked at on a screen", and both bugs found that way would have failed
+this test.
 2. **Try again on the faulted link.** The advice named a cable or a program and then
 stopped. A down port now carries the button under the advice, and a restart of a down port
 skips the confirmation because nothing is dropped.
