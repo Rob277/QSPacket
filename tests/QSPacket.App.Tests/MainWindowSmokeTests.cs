@@ -118,8 +118,10 @@ public sealed class MainWindowSmokeTests
         var hit = SetupMenuViewModel.Catalogue.Single(hit => hit.Directive == "TELNETPORT");
         window.Reveal(hit);
 
-        await Task.Delay(100);
-        Dispatcher.UIThread.RunJobs();
+        // Wait for the answer, not for a guessed number of milliseconds: the
+        // reveal scrolls and opens Advanced, and a slow machine must not turn
+        // that into a failure.
+        await WaitUntilAsync(() => setup.ShowAdvanced);
 
         Assert.Equal("Network", setup.SelectedSection);
         Assert.True(setup.ShowAdvanced, "the port field is behind Advanced, so Advanced must open");
@@ -142,10 +144,13 @@ public sealed class MainWindowSmokeTests
         {
             vm.State.SelectTableCommand.Execute(index);
             Dispatcher.UIThread.RunJobs();
-            await Task.Delay(50);
-            Dispatcher.UIThread.RunJobs();
 
             var grid = window.GetVisualDescendants().OfType<DataGrid>().First(g => g.IsVisible);
+
+            // The columns get their widths from a layout pass. Wait for that
+            // pass to finish instead of sleeping a fixed time.
+            await WaitUntilAsync(() => grid.Columns.Count > 0 && grid.Columns.All(c => c.ActualWidth > 0));
+
             double columns = grid.Columns.Sum(c => c.ActualWidth);
 
             Assert.True(
@@ -179,6 +184,23 @@ public sealed class MainWindowSmokeTests
         Dispatcher.UIThread.RunJobs();
         return Task.CompletedTask;
     });
+
+    /// <summary>
+    /// Pumps the dispatcher until a condition holds, or fails after a generous
+    /// second. Used instead of a fixed sleep so a slow machine is not a flake.
+    /// </summary>
+    private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMs = 2000)
+    {
+        for (int waited = 0; waited < timeoutMs; waited += 10)
+        {
+            Dispatcher.UIThread.RunJobs();
+            if (condition()) return;
+            await Task.Delay(10);
+        }
+
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(condition(), "the condition did not hold within " + timeoutMs + " ms");
+    }
 
     [Fact]
     public Task The_main_window_builds_shows_and_ticks() => RunUi(async () =>

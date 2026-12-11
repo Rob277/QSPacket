@@ -1,6 +1,6 @@
 # Plan 4 — The new sysop experience
 
-**Status:** started — N1 to N8, N11 and N13 done; N10 decided (relative audio meter); N9 dropped and N12 not built. **Owner:** Rob. **Last updated:** 11 December 2026.
+**Status:** started — N1 to N8, N10, N11 and N13 done; N9 dropped and N12 not built. The extra steps after the chunks are in "After the chunks". **Owner:** Rob. **Last updated:** 11 December 2026.
 
 **Where this came from:** an outside review of the program as a first-time sysop sees it.
 Its main point is right: QSPacket already does most of what a node needs, but it says
@@ -29,7 +29,7 @@ something that exists.
 | N7 | **Traffic sparkline on each port card** | medium | The dashboard has minute rates, tiles and a fault list; no per-port history | **done** — see the note under N7 |
 | N8 | **Port fault chain** | medium–large | A down port showed one sentence of reason | **done** — see the note under N8 |
 | N9 | **Forwarding board** | — | The Forwarding window has per-peer cards, why each item waits, retry and transcript | **dropped** — the list stays |
-| N10 | **VU meter and RX audio monitor** | large, needs research | No audio level is measured anywhere in the program | **decided** — a relative meter read from Dire Wolf's own output; see N10 |
+| N10 | **VU meter and RX audio monitor** | large, needs research | No audio level is measured anywhere in the program | **done** — a relative meter read from Dire Wolf's own output; see N10 |
 | N11 | **Assistant that suggests, not just answers** | large, needs care | `ASK` answered questions and `CONFIRM` applied a proposal; nothing watched the log | **done** — see the note under N11 |
 | N13 | **"Check this node"** | medium | Ports, licences, warnings and notices each held one part of "is it working" | **done** — see the note under N13 |
 | N12 | **Web page as a node manager** | large, security decision | The status page is read-only, off by default, loopback only, token beyond it | **decided** — not built; see N12 |
@@ -458,6 +458,16 @@ not dBm. A port whose modem reports nothing shows `no level` rather than a fake 
 Steps and tests to be written before code; the wizard's calibration page is the place it
 helps most.
 
+**Done, 11 December 2026.** `DireWolfProcess` reads its error stream line by line instead
+of to the end, because reading to the end keeps the number behind a pipe nobody drains.
+It keeps the level from `audio level = N` and exposes it; `PortManager.AudioLevel` reads
+it by port; `PortDiagnostics` puts `42 (relative, from Dire Wolf)` on the details panel and
+the port card shows the same line under the last-frame age. A port whose Dire Wolf has not
+reported shows nothing, and no other kind of port has a level. Four tests: the heard line,
+case and spacing, other lines, and a level that was never reported. Not verified: a real
+Dire Wolf, which is not on this machine; the parser is checked against the documented
+line shape.
+
 ---
 
 ## N11 — Assistant that suggests, not just answers (large, needs care)
@@ -719,6 +729,40 @@ set, the other offers a value that is missing, and the proposal fires only at 0.
 - **Theme presets beyond one light theme.** Six dark presets and one light one is
   enough. A preset per taste is a maintenance cost with no new capability.
 
+## After the chunks (11 December 2026)
+
+With N1 to N13 closed or dropped, these eight steps came next, ranked by what a new sysop
+gains. Each is one commit.
+
+1. **A visual guard, not only a capture.** The port card is now rendered in a test with
+two real ports (a loopback and a serial TNC on a missing COM port) and the test checks
+that the fault chain and the advice stay inside the card, that **Try again** is there, and
+that the long serial error in the console wraps. Most chunks ended with "not verified: not
+looked at on a screen", and both bugs found that way would have failed this test.
+2. **Try again on the faulted link.** The advice named a cable or a program and then
+stopped. A down port now carries the button under the advice, and a restart of a down port
+skips the confirmation because nothing is dropped.
+3. **Copy report.** The node check can be copied as one block, from the same builder the
+console uses, so the two cannot disagree.
+4. **Listen 10 s in the wizard.** Test PTT proved the radio keys; nothing proved it hears.
+The wizard's port page reads the running node's counters for one port over ten seconds and
+answers in one sentence. It transmits nothing and refuses honestly when the node is not
+running or the port is down. Four tests on the words.
+5. **Last-frame age.** An open port says how long since its last frame, because a flat
+sparkline cannot tell quiet from dead. Four tests on the words and on the down-port case.
+6. **The Dire Wolf path.** A soundcard fault now names the path the node will run, and
+Setup can open that folder. The advice keeps its one-line length by naming the bare case
+beside QSPacket or on PATH.
+7. **The App suite's waits.** The unnamed failure was not reproduced in three full runs.
+The two fixed sleeps in the smoke tests that waited for layout were replaced with a
+condition and a generous timeout, so a slow machine cannot turn them into a flake. The
+1200 ms tick test still waits for a real timer on purpose.
+8. **N12 closed** as not built, and N10 built as the relative meter the research chose.
+
+Not verified: a real screen, a real Dire Wolf and a real radio. DPI is fixed at 1.0 in the
+headless tests, the audio level is checked against the documented line shape, and the
+wizard's Listen button needs a running node to be seen at work.
+
 ## Answers from Rob, 11 December 2026
 
 1. **N6 page order:** not decided yet. The question needs new words first, because
@@ -729,4 +773,6 @@ set, the other offers a value that is missing, and the proposal fires only at 0.
    dropped.
 3. **N10 and N12:** both stay in the plan, marked as waiting. N10 waits on a research
    decision about reading the audio level. N12 waits on the security decision about a
-   remote write path. Neither starts before its answer is written down here.
+   remote write path. Neither starts before its answer is written down here. (Later:
+   N10 was built as the relative meter the research chose, and N12 was closed as not
+   built.)
