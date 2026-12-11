@@ -133,7 +133,7 @@ public static class ConfigNotes
             notes.Add(new ConfigNote(
                 "no-callsign", NoteSeverity.Error,
                 "This node has no callsign, so it will not go on the air. " +
-                "File > Setup, Station tab, sets one."));
+                "Setup → Station sets one."));
         }
 
         if (config.Ports.Count == 0)
@@ -141,7 +141,7 @@ public static class ConfigNotes
             notes.Add(new ConfigNote(
                 "no-ports", NoteSeverity.Warning,
                 "No ports are configured, so nothing can connect over the air. " +
-                "File > Setup, Ports tab, adds one."));
+                "Setup → Ports adds one."));
         }
 
         AddExposure(notes, "telnet-exposed", config.TelnetEnabled, config.TelnetBind, config.TelnetPort,
@@ -175,7 +175,7 @@ public static class ConfigNotes
             notes.Add(new ConfigNote(
                 "no-model", NoteSeverity.Warning,
                 "The assistant is on but its model file is not there, so it will not answer. " +
-                "File > Setup, Models tab, downloads one."));
+                "Setup → Models downloads one."));
         }
 
         // The database's age is only worth a note when a sysop asked for a
@@ -188,7 +188,7 @@ public static class ConfigNotes
                 notes.Add(new ConfigNote(
                     "licence-db-old", NoteSeverity.Info,
                     $"The licence database was built {age} day(s) ago, and the refresh interval " +
-                    $"is {config.CallsignDbRefreshIntervalDays}. File > Setup, Callsigns tab, " +
+                    $"is {config.CallsignDbRefreshIntervalDays}. Setup → Callsigns " +
                     "downloads the current one; the node will not do it on its own."));
             }
         }

@@ -356,9 +356,46 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// </summary>
     public LampState NodeLamp => IsRunning ? LampState.Up : LampState.Off;
 
-    partial void OnIsRunningChanged(bool value) => OnPropertyChanged(nameof(NodeLamp));
+    partial void OnIsRunningChanged(bool value)
+    {
+        OnPropertyChanged(nameof(NodeLamp));
+        OnPropertyChanged(nameof(IsStopped));
+        OnPropertyChanged(nameof(CanConnect));
+        OnPropertyChanged(nameof(ConnectReason));
+        StartNodeCommand.NotifyCanExecuteChanged();
+        StopNodeCommand.NotifyCanExecuteChanged();
+    }
 
     [ObservableProperty] private bool _isFirstRun;
+
+    /// <summary>
+    /// The two things a node needs before it can go on the air, in the words
+    /// of the notes that already say so.
+    /// </summary>
+    [ObservableProperty] private IReadOnlyList<ReadinessRow> _readiness = [];
+
+    /// <summary>
+    /// True when the node is configured but not running: the ports are closed
+    /// on purpose, and Start node is the way back.
+    /// </summary>
+    public bool IsStopped => !IsRunning && !IsFirstRun;
+
+    /// <summary>Connecting needs a running node.</summary>
+    public bool CanConnect => IsRunning;
+
+    /// <summary>Why Connect is off, or what it does when it is on.</summary>
+    public string ConnectReason =>
+        IsFirstRun ? "Set a call sign in Setup before connecting to a station."
+        : IsRunning ? "Open the connect bar in the Console"
+        : "The node is stopped. Start it before connecting to a station.";
+
+    partial void OnIsFirstRunChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsStopped));
+        OnPropertyChanged(nameof(CanConnect));
+        OnPropertyChanged(nameof(ConnectReason));
+        StartNodeCommand.NotifyCanExecuteChanged();
+    }
 
     /// <summary>The console subject, and a pass-through for its lines.</summary>
     public ConsoleViewModel Console { get; } = new();
@@ -507,8 +544,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         _commands.UpdateConfig(Config);
         State.ApplyConfig(Config);
         _runtime.ApplyConfig(Config);
+        State.NodeRunning = true;
 
         IsFirstRun = Config.NodeCall.Length == 0;
+        Readiness = NodeReadiness.Build(Config);
 
         AppendLine(ConsoleLineKind.Info, $"Configuration: {ConfigPath}");
 
@@ -1669,18 +1708,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     private async Task ReloadConfig() => await ReloadConfigAsync();
 
     /// <summary>
-    /// Reloads configuration and restarts ports. Called after the wizard or
-    /// setup menu saves, so the running node reflects the new settings without
-    /// needing a restart.
+    /// Releases everything the running node owns, in the order that keeps a
+    /// half-closed service from writing to a file it no longer holds.
     /// </summary>
-    public async Task ReloadConfigAsync()
+    private async Task DetachHostAsync()
     {
-        StatusMessage = "Reloading…";
-
-        // A reload is the way out of safe mode: the operator has read the
-        // warning, so the network services are allowed to start again.
-        _safeMode = false;
-
         // Beacons and NET/ROM first: both send through the port manager, so
         // they must detach before the ports they depend on are torn down.
         if (_host is not null) await _host.StopRoutingAsync();
@@ -1707,6 +1739,74 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             await _host.DisposeAsync();
             _host = null;
         }
+    }
+
+    /// <summary>
+    /// Starts a node that is configured but stopped. This is the same path a
+    /// reload uses, so a started node is the node the window has been reading.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanStartNode))]
+    private async Task StartNodeAsync()
+    {
+        if (IsRunning || IsFirstRun) return;
+
+        StatusMessage = "Starting…";
+
+        await LoadLicenseDatabaseAsync();
+        State.NodeRunning = true;
+        await StartPortsAsync();
+        IsRunning = true;
+        State.Refresh();
+        StatusMessage = "Running";
+
+        AppendLine(ConsoleLineKind.Info, "Node started.");
+        RefreshNotes();
+        RefreshDashboard();
+    }
+
+    /// <summary>Start node is offered only for a configured node that is stopped.</summary>
+    public bool CanStartNode => !IsRunning && !IsFirstRun;
+
+    /// <summary>
+    /// Stops the node without closing the window. Every port closes and the
+    /// services let go; the configuration is untouched, so Start node brings
+    /// the same node back.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanStopNode))]
+    private async Task StopNodeAsync()
+    {
+        if (!IsRunning) return;
+
+        StatusMessage = "Stopping…";
+
+        await DetachHostAsync();
+
+        State.NodeRunning = false;
+        IsRunning = false;
+        State.Refresh();
+        StatusMessage = "Stopped";
+
+        AppendLine(ConsoleLineKind.Info, "Node stopped. The ports are closed until Start node.");
+        RefreshDashboard();
+    }
+
+    /// <summary>Stop node is offered only while the node runs.</summary>
+    public bool CanStopNode => IsRunning;
+
+    /// <summary>
+    /// Reloads configuration and restarts ports. Called after the wizard or
+    /// setup menu saves, so the running node reflects the new settings without
+    /// needing a restart.
+    /// </summary>
+    public async Task ReloadConfigAsync()
+    {
+        StatusMessage = "Reloading…";
+
+        // A reload is the way out of safe mode: the operator has read the
+        // warning, so the network services are allowed to start again.
+        _safeMode = false;
+
+        await DetachHostAsync();
 
         Config = _parser.ParseFile(ConfigPath);
         _configTextAsLoaded = File.Exists(ConfigPath) ? File.ReadAllText(ConfigPath) : "";
@@ -1717,6 +1817,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         State.ApplyConfig(Config);
         _runtime.ApplyConfig(Config);
         IsFirstRun = Config.NodeCall.Length == 0;
+        Readiness = NodeReadiness.Build(Config);
 
         AppendLine(ConsoleLineKind.Info, "Configuration reloaded.");
 
@@ -1725,11 +1826,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
         if (!IsFirstRun)
         {
+            State.NodeRunning = true;
             await StartPortsAsync();
             IsRunning = true;
         }
         else
         {
+            State.NodeRunning = false;
             IsRunning = false;
         }
 

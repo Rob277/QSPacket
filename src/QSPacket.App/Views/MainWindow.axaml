@@ -125,6 +125,10 @@
             <MenuItem Header="_Node">
                 <MenuItem Header="_Connect to a station…" Command="{Binding OpenConnectCommand}"
                           ToolTip.Tip="Open an AX.25 session to a station" />
+                <MenuItem Header="_Start node" Command="{Binding StartNodeCommand}"
+                          ToolTip.Tip="Open the ports of a node that was stopped. The configuration is not read again." />
+                <MenuItem Header="Sto_p node" Command="{Binding StopNodeCommand}"
+                          ToolTip.Tip="Close every port and stop the services, without closing the window." />
                 <MenuItem Header="_Disconnect" Command="{Binding DisconnectCommand}"
                           ToolTip.Tip="End the session in the open tab" />
                 <MenuItem Header="Send a _file (YAPP)…" Command="{Binding ToggleYappCommand}"
@@ -454,8 +458,9 @@
                             <Button Grid.Column="1" Classes="accent"
                                     Content="Connect to station"
                                     Command="{Binding ConnectFromDashboardCommand}"
+                                    IsEnabled="{Binding CanConnect}"
                                     VerticalAlignment="Center"
-                                    ToolTip.Tip="Open the connect bar in the Console" />
+                                    ToolTip.Tip="{Binding ConnectReason}" />
                         </Grid>
 
                         <Grid ColumnDefinitions="*,320" ColumnSpacing="16">
@@ -519,18 +524,65 @@
                                         </UniformGrid>
                                     </Border>
 
-                                    <!--  A node with no call sign is not a fault: it is
-                                          a node that has not been set up yet, and the
-                                          next step is one click away.  -->
-                                    <StackPanel Spacing="4" IsVisible="{Binding IsFirstRun}">
-                                        <TextBlock Classes="body"
-                                                   Text="No call sign yet. Setup names the node and adds a radio port."
-                                                   Foreground="{DynamicResource MutedBrush}"
-                                                   TextWrapping="Wrap" />
-                                        <Button Classes="quiet" Content="Open Setup"
-                                                Command="{Binding OpenSetupMenuCommand}"
-                                                HorizontalAlignment="Left" />
-                                    </StackPanel>
+                                    <!--  Not configured: no call sign, so the node has not
+                                          gone on the air. The checklist is the same two
+                                          checks the console and the Warnings table use.  -->
+                                    <Border IsVisible="{Binding IsFirstRun}"
+                                            Background="{DynamicResource InsetBrush}"
+                                            CornerRadius="6" Padding="14,10">
+                                        <StackPanel Spacing="8">
+                                            <TextBlock Classes="subhead" Text="Not configured" />
+                                            <TextBlock Classes="body"
+                                                       Text="This node has no call sign yet, so it has not gone on the air."
+                                                       Foreground="{DynamicResource MutedBrush}"
+                                                       TextWrapping="Wrap" />
+
+                                            <ItemsControl ItemsSource="{Binding Readiness}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Grid ColumnDefinitions="Auto,*" Margin="0,2">
+                                                            <TextBlock Classes="caption"
+                                                                       Text="{Binding StateWord}"
+                                                                       MinWidth="48"
+                                                                       Foreground="{Binding StateBrush, Converter={StaticResource PaletteBrush}}" />
+                                                            <StackPanel Grid.Column="1" Spacing="1">
+                                                                <TextBlock Classes="caption" Text="{Binding Title}"
+                                                                           Foreground="{DynamicResource MainTextBrush}" />
+                                                                <TextBlock Classes="caption" Text="{Binding Sentence}"
+                                                                           Foreground="{DynamicResource MutedTextBrush}"
+                                                                           TextWrapping="Wrap" />
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+
+                                            <WrapPanel Orientation="Horizontal">
+                                                <Button Classes="accent" Content="Run Setup Wizard"
+                                                        Command="{Binding OpenSetupWizardCommand}"
+                                                        Margin="0,0,6,0" />
+                                                <Button Content="Open Setup"
+                                                        Command="{Binding OpenSetupMenuCommand}" />
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!--  Stopped: configured, not running. A closed port
+                                          is a choice, not a fault, so nothing here is red.  -->
+                                    <Border IsVisible="{Binding IsStopped}"
+                                            Background="{DynamicResource InsetBrush}"
+                                            CornerRadius="6" Padding="14,10">
+                                        <StackPanel Spacing="6">
+                                            <TextBlock Classes="subhead" Text="Stopped" />
+                                            <TextBlock Classes="body"
+                                                       Text="The node is stopped, so its ports are closed. The configuration is untouched."
+                                                       Foreground="{DynamicResource MutedBrush}"
+                                                       TextWrapping="Wrap" />
+                                            <Button Classes="accent" Content="Start node"
+                                                    Command="{Binding StartNodeCommand}"
+                                                    HorizontalAlignment="Left" />
+                                        </StackPanel>
+                                    </Border>
 
                                     <WrapPanel Orientation="Horizontal">
                                         <Button Content="Check this node"
