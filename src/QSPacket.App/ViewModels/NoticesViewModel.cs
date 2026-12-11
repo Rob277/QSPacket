@@ -15,12 +15,24 @@ namespace QSPacket.App.ViewModels;
 /// </summary>
 public sealed class NoticeItem
 {
-    public NoticeItem(Notice notice, Action<NoticeItem> open, Action<NoticeItem> dismiss)
+    public NoticeItem(
+        Notice notice,
+        Action<NoticeItem> open,
+        Action<NoticeItem> dismiss,
+        string actionLabel = "",
+        Action<NoticeItem>? action = null)
     {
         Notice = notice;
+        ActionLabel = actionLabel;
+        HasAction = actionLabel.Length > 0 && action is not null;
 
         Open = new RelayCommand(() => open(this));
         Dismiss = new RelayCommand(() => dismiss(this));
+        Run = new RelayCommand(() =>
+        {
+            dismiss(this);
+            action?.Invoke(this);
+        });
     }
 
     public Notice Notice { get; }
@@ -34,6 +46,16 @@ public sealed class NoticeItem
     public IRelayCommand Open { get; }
 
     public IRelayCommand Dismiss { get; }
+
+    /// <summary>
+    /// The one button an assistant suggestion carries. A suggestion that is
+    /// only a sentence has no button at all.
+    /// </summary>
+    public bool HasAction { get; }
+
+    public string ActionLabel { get; }
+
+    public IRelayCommand Run { get; }
 }
 
 /// <summary>
@@ -49,6 +71,12 @@ public sealed class NoticeItem
 public sealed partial class NoticesViewModel : ObservableObject
 {
     private readonly NoticeSampler _sampler = new();
+
+    /// <summary>The fixed rules that let the assistant speak first.</summary>
+    private readonly AssistantRules _rules = new();
+
+    /// <summary>What a suggestion's one button does. The window wires it.</summary>
+    public Action<AssistantSuggestion>? RunSuggestion { get; set; }
 
     /// <summary>The settings live in the shell store, so they survive a restart.</summary>
     private readonly Func<NoticeSettings> _settings;
@@ -77,6 +105,8 @@ public sealed partial class NoticesViewModel : ObservableObject
 
     public string ForwardMenuText => MenuText("A forwarding run", _settings().Forward);
 
+    public string AssistantMenuText => MenuText("An assistant suggestion", _settings().Assistant);
+
     private static string MenuText(string what, bool on) => $"{what}: {(on ? "on" : "off")}";
 
     [RelayCommand]
@@ -91,6 +121,9 @@ public sealed partial class NoticesViewModel : ObservableObject
     [RelayCommand]
     private void ToggleForward() => Set(NoticeKind.Forward, !_settings().Forward);
 
+    [RelayCommand]
+    private void ToggleAssistant() => Set(NoticeKind.Assistant, !_settings().Assistant);
+
     private void Set(NoticeKind kind, bool on)
     {
         var settings = _settings();
@@ -100,6 +133,7 @@ public sealed partial class NoticesViewModel : ObservableObject
             case NoticeKind.NewMail: settings.NewMail = on; break;
             case NoticeKind.InboundConnect: settings.InboundConnect = on; break;
             case NoticeKind.PortDown: settings.PortDown = on; break;
+            case NoticeKind.Assistant: settings.Assistant = on; break;
             default: settings.Forward = on; break;
         }
 
@@ -107,6 +141,7 @@ public sealed partial class NoticesViewModel : ObservableObject
         OnPropertyChanged(nameof(InboundMenuText));
         OnPropertyChanged(nameof(PortDownMenuText));
         OnPropertyChanged(nameof(ForwardMenuText));
+        OnPropertyChanged(nameof(AssistantMenuText));
 
         _save();
     }
@@ -121,6 +156,30 @@ public sealed partial class NoticesViewModel : ObservableObject
         foreach (var notice in _sampler.Sample(sample, _settings(), now))
         {
             Items.Insert(0, new NoticeItem(notice, Open, Dismiss));
+        }
+
+        while (Items.Count > 4) Items.RemoveAt(Items.Count - 1);
+
+        OnPropertyChanged(nameof(HasNotices));
+    }
+
+    /// <summary>
+    /// Adds the suggestions the fixed rules found. The rules never call a model
+    /// and never change a value: each one is a sentence and at most one button,
+    /// and the same suggestion is held back for an hour.
+    /// </summary>
+    public void SampleAssistant(
+        IReadOnlyList<AssistantPortFact> ports, AssistantNodeFact node, DateTimeOffset now)
+    {
+        if (!_settings().Assistant) return;
+
+        foreach (var suggestion in _rules.Evaluate(ports, node, now))
+        {
+            var notice = new Notice(NoticeKind.Assistant, suggestion.Id, suggestion.Text, now);
+
+            Items.Insert(0, new NoticeItem(
+                notice, Open, Dismiss, suggestion.ActionLabel,
+                _ => RunSuggestion?.Invoke(suggestion)));
         }
 
         while (Items.Count > 4) Items.RemoveAt(Items.Count - 1);

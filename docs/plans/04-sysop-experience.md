@@ -1,6 +1,6 @@
 # Plan 4 — The new sysop experience
 
-**Status:** started — N1 to N8 done, N10 to N12 remain (N9 dropped). **Owner:** Rob. **Last updated:** 11 December 2026.
+**Status:** started — N1 to N8 and N11 done, N10 and N12 remain (N9 dropped). **Owner:** Rob. **Last updated:** 11 December 2026.
 
 **Where this came from:** an outside review of the program as a first-time sysop sees it.
 Its main point is right: QSPacket already does most of what a node needs, but it says
@@ -14,7 +14,7 @@ tell what is wrong when it is not working, without reading hex or a manual.
 
 ## Chunk checklist
 
-N1 to N8 are done. The "size" column is the order of work, smallest first. The "have" column
+N1 to N8 and N11 are done. The "size" column is the order of work, smallest first. The "have" column
 says what the program already does today, so no chunk builds a second copy of
 something that exists.
 
@@ -30,7 +30,7 @@ something that exists.
 | N8 | **Port fault chain** | medium–large | A down port showed one sentence of reason | **done** — see the note under N8 |
 | N9 | **Forwarding board** | — | The Forwarding window has per-peer cards, why each item waits, retry and transcript | **dropped** — the list stays |
 | N10 | **VU meter and RX audio monitor** | large, needs research | No audio level is measured anywhere in the program | not started — kept, waits on a decision and a test machine |
-| N11 | **Assistant that suggests, not just answers** | large, needs care | `ASK` answers questions, and `CONFIRM` applies a proposal; nothing watches the log | not started |
+| N11 | **Assistant that suggests, not just answers** | large, needs care | `ASK` answered questions and `CONFIRM` applied a proposal; nothing watched the log | **done** — see the note under N11 |
 | N12 | **Web page as a node manager** | large, security decision | The status page is read-only, off by default, loopback only, token beyond it | not started — kept, waits on a security decision |
 
 ## Rules for this plan
@@ -456,6 +456,41 @@ cover new mail, an inbound connect and a port going down.
 
 **Done when:** each rule has a test with the facts that should fire it and the facts that
 should not, and no path from a rule to a write skips `CONFIRM`.
+
+**Done, 11 December 2026.** Three rules live in Core `AssistantRules`, all over facts the
+node already has and with no model call: a port down for a minute (the sentence repeats
+the reason and names the link N8 recorded), a port that went down three times in ten
+minutes (flapping), and a node that has sent no frame for an hour while a port is up.
+Each suggestion arrives as a notice of its own kind, on by default and switched in
+View → Notices, with a sentence and at most one button: **Show port** opens the dashboard
+and that port's details, **Show log** opens the log. A suggestion that only explains has
+no button at all.
+
+Deviations from the steps, all deliberate:
+
+- **Two of the suggested facts are not used.** The node keeps no count of failed outbound
+  connects and no record of "a licence check was asked for while the database had no
+  records", so a rule over either would invent the fact or scrape a log line. Adding a
+  counter is a small chunk of its own; until then those two rules are not written.
+- **No rule proposes a change.** No fact the node keeps comes with a value the node can
+  prove is right, and a suggestion that is wrong is worse than none. So the existing
+  proposal and `CONFIRM` path is not used here: a change stays the sysop's own action in
+  Setup, which shows the summary and asks before it applies. There is no path from a rule
+  to a write, because rules cannot write.
+- **The hourly cap is silent.** The same suggestion about the same port is held back for
+  an hour, but no sentence counts down to the next one: the cap is there to keep a fault
+  that stays true from talking every second, not to be content.
+
+Twelve tests: seven on the rules (a port down a minute names the reason and the failed
+link, a port already down at the first reading is not news, the same port speaks once an
+hour, three downs make a flap and it does not repeat, a silent hour with a port up fires,
+a quiet node with no port up does not, and the notice setting defaults to on), and five in
+the App on the notice adapter (one sentence with one button, the button runs the window
+action and dismisses, the setting turns suggestions off, a silent-hour suggestion carries
+Show log, and the View → Notices line names the kind). The menu test that counts computed
+headers now expects eight. Not verified: no suggestion was looked at on a screen, and the
+silent-hour rule was only tested with a supplied quiet time, not by leaving a node alone
+for an hour.
 
 ---
 

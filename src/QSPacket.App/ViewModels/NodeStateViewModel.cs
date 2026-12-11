@@ -865,6 +865,16 @@ public sealed partial class NodeStateViewModel : ObservableObject
             : $"{link.RemoteCall} ({link.State})";
     }
 
+    /// <summary>
+    /// Opens one port's details, for a notice's button. It opens rather than
+    /// toggles, so a suggestion can never close the panel it points at.
+    /// </summary>
+    public void ShowPortDetails(int portNum)
+    {
+        _detailsOpen.Add(portNum);
+        ApplyPortRows(BuildPortRows());
+    }
+
     /// <summary>The newest of a set of timestamps, or null when there are none.</summary>
     private static DateTimeOffset? Newest(IEnumerable<DateTimeOffset> moments)
     {

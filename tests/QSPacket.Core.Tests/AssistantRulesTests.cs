@@ -1,0 +1,136 @@
+using QSPacket.Core.Notice;
+using Xunit;
+
+namespace QSPacket.Core.Tests;
+
+/// <summary>
+/// The assistant's fixed rules: they read facts the node already has, call no
+/// model, change nothing, and each one speaks once an hour at most.
+/// </summary>
+public class AssistantRulesTests
+{
+    private static readonly DateTimeOffset Start =
+        new(2026, 12, 11, 9, 0, 0, TimeSpan.Zero);
+
+    private static AssistantPortFact Port(int num, bool up, string reason = "", string failed = "") =>
+        new(num, num == 1 ? "vhf" : $"port{num}", up, reason, failed);
+
+    private static AssistantNodeFact QuietNode => new(TimeSpan.FromMinutes(5), 1);
+
+    [Fact]
+    public void A_port_down_for_a_minute_gets_one_sentence_naming_the_failed_link()
+    {
+        var rules = new AssistantRules();
+
+        Assert.Empty(rules.Evaluate([Port(1, true)], QuietNode, Start));
+        Assert.Empty(rules.Evaluate(
+            [Port(1, false, "cannot open COM3", "COM3")], QuietNode, Start.AddSeconds(30)));
+
+        var found = rules.Evaluate(
+            [Port(1, false, "cannot open COM3", "COM3")], QuietNode, Start.AddMinutes(2));
+
+        var one = Assert.Single(found);
+        Assert.Contains("Port vhf has been down", one.Text);
+        Assert.Contains("cannot open COM3", one.Text);
+        Assert.Contains("COM3", one.Text);
+        Assert.Equal("Show port", one.ActionLabel);
+        Assert.Equal(1, one.PortNum);
+    }
+
+    [Fact]
+    public void A_port_already_down_at_the_first_reading_is_not_news()
+    {
+        var rules = new AssistantRules();
+
+        Assert.Empty(rules.Evaluate(
+            [Port(1, false, "cannot open COM3")], QuietNode, Start));
+
+        Assert.Single(rules.Evaluate(
+            [Port(1, false, "cannot open COM3")], QuietNode, Start.AddMinutes(1)));
+    }
+
+    [Fact]
+    public void The_same_down_port_speaks_once_in_an_hour()
+    {
+        var rules = new AssistantRules();
+        rules.Evaluate([Port(1, true)], QuietNode, Start);
+        rules.Evaluate([Port(1, false, "cannot open COM3")], QuietNode, Start.AddSeconds(5));
+
+        Assert.Single(rules.Evaluate(
+            [Port(1, false, "cannot open COM3")], QuietNode, Start.AddSeconds(70)));
+
+        Assert.Empty(rules.Evaluate(
+            [Port(1, false, "cannot open COM3")], QuietNode, Start.AddMinutes(10)));
+
+        // An hour later, and still down, it is worth saying again.
+        Assert.Single(rules.Evaluate(
+            [Port(1, false, "cannot open COM3")], QuietNode, Start.AddMinutes(62)));
+    }
+
+    [Fact]
+    public void A_port_that_keeps_going_down_is_called_flapping()
+    {
+        var rules = new AssistantRules();
+
+        int second = 0;
+
+        var found = new List<AssistantSuggestion>();
+
+        void Reading(bool up)
+        {
+            found.AddRange(rules.Evaluate(
+                [Port(1, up, up ? "" : "cannot open COM3")], QuietNode, Start.AddSeconds(second)));
+            second += 10;
+        }
+
+        Reading(true);
+        Reading(false);
+        Reading(true);
+        Reading(false);
+        Reading(true);
+        Reading(false);
+
+        // The third down in a minute is what makes it flapping.
+        var flap = Assert.Single(found, s => s.Id == "port-flap-1");
+        Assert.Contains("3 times", flap.Text);
+        Assert.Equal("Show log", flap.ActionLabel);
+
+        // And it does not repeat on the next reading.
+        Assert.DoesNotContain(
+            rules.Evaluate([Port(1, false, "cannot open COM3")], QuietNode, Start.AddSeconds(second)),
+            s => s.Id == "port-flap-1");
+    }
+
+    [Fact]
+    public void A_node_silent_for_an_hour_with_a_port_up_gets_a_suggestion()
+    {
+        var rules = new AssistantRules();
+
+        var node = new AssistantNodeFact(TimeSpan.FromMinutes(61), 1);
+
+        var one = Assert.Single(rules.Evaluate([Port(1, true)], node, Start));
+
+        Assert.Contains("No port has sent a frame for an hour", one.Text);
+        Assert.Equal(AssistantAction.ShowLog, one.Action);
+    }
+
+    [Fact]
+    public void A_quiet_node_with_no_port_up_gets_no_silent_hour_suggestion()
+    {
+        var rules = new AssistantRules();
+
+        var node = new AssistantNodeFact(TimeSpan.FromHours(3), 0);
+
+        Assert.Empty(rules.Evaluate([Port(1, false, "stopped")], node, Start));
+    }
+
+    [Fact]
+    public void Assistant_notices_are_on_by_default_and_can_be_turned_off()
+    {
+        var settings = new NoticeSettings();
+        Assert.True(settings.IsOn(NoticeKind.Assistant));
+
+        settings.Assistant = false;
+        Assert.False(settings.Copy().IsOn(NoticeKind.Assistant));
+    }
+}

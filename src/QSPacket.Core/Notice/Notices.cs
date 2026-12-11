@@ -3,13 +3,16 @@ using QSPacket.Core.Node;
 
 namespace QSPacket.Core.Notice;
 
-/// <summary>The four things worth interrupting a sysop for.</summary>
+/// <summary>The things worth interrupting a sysop for.</summary>
 public enum NoticeKind
 {
     NewMail,
     InboundConnect,
     PortDown,
     Forward,
+
+    /// <summary>A fixed rule in <see cref="AssistantRules"/> saw something worth a sentence.</summary>
+    Assistant,
 }
 
 /// <summary>
@@ -33,11 +36,18 @@ public sealed class NoticeSettings
 
     public bool Forward { get; set; }
 
+    /// <summary>
+    /// On by default: a suggestion appears only when a rule has something
+    /// specific to say, and each one is capped to once an hour.
+    /// </summary>
+    public bool Assistant { get; set; } = true;
+
     public bool IsOn(NoticeKind kind) => kind switch
     {
         NoticeKind.NewMail => NewMail,
         NoticeKind.InboundConnect => InboundConnect,
         NoticeKind.PortDown => PortDown,
+        NoticeKind.Assistant => Assistant,
         _ => Forward,
     };
 
@@ -47,6 +57,7 @@ public sealed class NoticeSettings
         InboundConnect = InboundConnect,
         PortDown = PortDown,
         Forward = Forward,
+        Assistant = Assistant,
     };
 }
 

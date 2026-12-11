@@ -180,6 +180,7 @@
                     <MenuItem Header="{Binding Notices.InboundMenuText}" Command="{Binding Notices.ToggleInboundCommand}" />
                     <MenuItem Header="{Binding Notices.PortDownMenuText}" Command="{Binding Notices.TogglePortDownCommand}" />
                     <MenuItem Header="{Binding Notices.ForwardMenuText}" Command="{Binding Notices.ToggleForwardCommand}" />
+                    <MenuItem Header="{Binding Notices.AssistantMenuText}" Command="{Binding Notices.ToggleAssistantCommand}" />
                 </MenuItem>
             </MenuItem>
 
@@ -1765,6 +1766,10 @@
                                     IsVisible="{Binding OpensMailbox}"
                                     Command="{Binding Open}"
                                     ToolTip.Tip="Open the mailbox" />
+                            <Button Content="{Binding ActionLabel}" MinWidth="56"
+                                    IsVisible="{Binding HasAction}"
+                                    Command="{Binding Run}"
+                                    ToolTip.Tip="Show what the suggestion is about" />
                             <Button Content="Dismiss" MinWidth="56"
                                     Command="{Binding Dismiss}" />
                         </StackPanel>

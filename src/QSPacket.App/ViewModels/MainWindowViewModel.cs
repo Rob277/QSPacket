@@ -17,6 +17,7 @@ using QSPacket.Core.ConsoleTools;
 using QSPacket.Core.Internet;
 using QSPacket.Core.Licensing;
 using QSPacket.Core.Node;
+using QSPacket.Core.Notice;
 using QSPacket.Core.Ports;
 using QSPacket.Core.Rms;
 using QSPacket.Core.Services;
@@ -65,6 +66,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         StatusBar = new StatusBarViewModel();
         State = new NodeStateViewModel(_runtime, statusBar: StatusBar);
         Notices = new NoticesViewModel(() => _shell.Notices, SaveShell, () => ShowMailbox());
+
+        // A suggestion's one button either opens the port it names or the log.
+        // It never changes a setting: that stays the sysop's decision in Setup.
+        Notices.RunSuggestion = suggestion =>
+        {
+            if (suggestion.Action == AssistantAction.ShowPort)
+            {
+                State.ShowTable(7);
+                State.ShowPortDetails(suggestion.PortNum);
+            }
+            else
+            {
+                WindowRequested?.Invoke(this, "log");
+            }
+        };
         State.AppStatusProvider = ApplicationStatus;
         Monitor = new TrafficMonitorViewModel(PortIdFor);
 
@@ -1605,6 +1621,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         Feed.SampleRates(_runtime.Ports, State.TotalFramesRx, State.TotalFramesTx, DateTime.UtcNow);
         StatusBar.PendingMail = Mailbox?.Store?.PendingForward.Count ?? 0;
         State.TickSessions(DateTimeOffset.Now);
+        SampleAssistant();
 
         Feed.Refresh(Dashboard, State, new DashboardReadings(
             Sessions: Sessions?.ActiveSessionCount ?? 0,
@@ -1640,6 +1657,47 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             _host?.Events.Snapshot() ?? [],
             rate?.FramesOutPerMinute ?? 0,
             rate?.FramesInPerMinute ?? 0);
+    }
+
+    /// <summary>
+    /// Feeds the assistant's fixed rules the facts the node already has: a down
+    /// port, a port that keeps going down, and how long since any port sent a
+    /// frame. No model is called and nothing is changed here.
+    /// </summary>
+    private void SampleAssistant()
+    {
+        DateTimeOffset now = DateTimeOffset.Now;
+
+        var ports = _runtime.Ports.Select(port =>
+        {
+            var config = Config.Ports.FirstOrDefault(c => c.PortNum == port.PortNum);
+
+            string failed = port.IsActive
+                ? ""
+                : PortFaultChain.Build(port, config).FailedLink?.Name ?? "";
+
+            return new AssistantPortFact(
+                port.PortNum, port.Id, port.IsActive, port.StatusMessage ?? "", failed);
+        }).ToList();
+
+        DateTimeOffset? newest = null;
+
+        foreach (var port in _runtime.Ports)
+        {
+            foreach (var at in new[] { port.LastTx, port.LastRx })
+            {
+                if (at is { } moment && (newest is null || moment > newest)) newest = moment;
+            }
+        }
+
+        TimeSpan silent = newest is { } last
+            ? now - last
+            : _runtime.Stats.Uptime;
+
+        if (silent < TimeSpan.Zero) silent = TimeSpan.Zero;
+
+        Notices.SampleAssistant(
+            ports, new AssistantNodeFact(silent, ports.Count(port => port.IsUp)), now);
     }
 
     /// <summary>

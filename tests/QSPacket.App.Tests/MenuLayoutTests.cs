@@ -58,10 +58,10 @@ public class MenuLayoutTests
     [Fact]
     public void Exactly_the_known_headers_are_bindings()
     {
-        // Seven computed headers: the two panel lines, the text size parent and
-        // its three steps, and the four notices toggles. A new binding means a
+        // Eight computed headers: the two panel lines, the text size parent and
+        // its three steps, and the five notices toggles. A new binding means a
         // new menu entry whose letter nothing checks, so it has to be counted.
-        Assert.Equal(7, Entries().Count(entry => entry.IsBinding));
+        Assert.Equal(8, Entries().Count(entry => entry.IsBinding));
     }
 
     [Fact]
