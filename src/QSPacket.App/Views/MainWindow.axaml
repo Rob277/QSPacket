@@ -641,6 +641,15 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
+                                    <!--  Three rows at most. The rest are counted and
+                                          linked to the table that owns them, so a
+                                          long list never hides the newest fault.  -->
+                                    <Button Classes="quiet"
+                                            Content="{Binding Dashboard.MoreFaultsText}"
+                                            IsVisible="{Binding Dashboard.HasMoreFaults}"
+                                            Command="{Binding Dashboard.ShowWarningsCommand}"
+                                            HorizontalAlignment="Left"
+                                            ToolTip.Tip="Open the Warnings table, where every row is listed" />
                                     <TextBlock Classes="caption"
                                                Text="{Binding Dashboard.PortsText}"
                                                Foreground="{DynamicResource GhostBrush}" />

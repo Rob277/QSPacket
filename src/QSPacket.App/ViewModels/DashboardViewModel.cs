@@ -38,6 +38,12 @@ public sealed partial class DashboardViewModel : ObservableObject
 
     public ObservableCollection<ActivityRow> Faults { get; } = [];
 
+    /// <summary>
+    /// How many rows Attention shows at once. Three is what a sysop reads in
+    /// one glance; the rest are counted and linked, not dropped.
+    /// </summary>
+    public const int AttentionCap = 3;
+
     [ObservableProperty]
     private string _selectedFilter = "All";
 
@@ -70,7 +76,21 @@ public sealed partial class DashboardViewModel : ObservableObject
     /// somewhere else: a tile that says "2 faults" over one row is worse than
     /// no tile.
     /// </summary>
-    public string FaultsText => DashboardSnapshot.FaultsWord(Faults.Count);
+    public string FaultsText => DashboardSnapshot.FaultsWord(Faults.Count + MoreFaults);
+
+    /// <summary>
+    /// How many rows are left after the three on screen. The count is the
+    /// owner's, not a second number kept somewhere else.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasMoreFaults))]
+    [NotifyPropertyChangedFor(nameof(MoreFaultsText))]
+    private int _moreFaults;
+
+    public bool HasMoreFaults => MoreFaults > 0;
+
+    /// <summary>The line under the list, as a link to where the rest live.</summary>
+    public string MoreFaultsText => $"and {MoreFaults} more";
 
     public string DownText => DownPorts.Count == 0
         ? ""
@@ -131,21 +151,31 @@ public sealed partial class DashboardViewModel : ObservableObject
     {
         Faults.Clear();
 
-        foreach (var row in _faults.Take(RecentActivity.DefaultCap))
+        // One list: the rows the feed supplied, plus a port that is down with
+        // no note about it. A note already written about that port is the same
+        // fact in another shape, so it is not added twice.
+        var all = new List<ActivityRow>(_faults);
+
+        foreach (string port in DownPorts)
+        {
+            string name = port.Split('(')[0].Trim();
+            if (all.Any(row => row.Text.Contains(name, StringComparison.OrdinalIgnoreCase)))
+                continue;
+
+            all.Add(new ActivityRow("", "error", $"Port is down: {port}", ActivityEntry.Error));
+        }
+
+        // A fault outranks a warning, and within one severity the order the feed
+        // gave is kept: that is recency where the source has a time, and the
+        // node's own priority where it does not. OrderByDescending is stable.
+        List<ActivityRow> ordered = all.OrderByDescending(row => row.Level).ToList();
+
+        foreach (var row in ordered.Take(AttentionCap))
         {
             Faults.Add(row);
         }
 
-        foreach (string port in DownPorts)
-        {
-            // The list names the port and, in brackets, why it is down. A fault
-            // note already written about it is the same fact in another shape.
-            string name = port.Split('(')[0].Trim();
-            if (Faults.Any(row => row.Text.Contains(name, StringComparison.OrdinalIgnoreCase)))
-                continue;
-
-            Faults.Add(new ActivityRow("", "error", $"Port is down: {port}", ActivityEntry.Error));
-        }
+        MoreFaults = Math.Max(0, ordered.Count - AttentionCap);
 
         OnPropertyChanged(nameof(FaultsText));
         OnPropertyChanged(nameof(HasFaults));
