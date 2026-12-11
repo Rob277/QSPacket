@@ -9,7 +9,7 @@
         x:Class="QSPacket.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="QSPacket"
-        Width="1200" Height="780"
+        Width="{Binding StartWindowWidth}" Height="{Binding StartWindowHeight}"
         MinWidth="{Binding MinWindowWidth}" MinHeight="{Binding MinWindowHeight}"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource SurfaceBrush}">

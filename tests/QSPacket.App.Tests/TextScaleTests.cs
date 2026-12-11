@@ -27,16 +27,22 @@ public class TextScaleTests
         Assert.Equal(QSPacket.Core.Shell.ShellLimits.BaseWindowHeight, main.BaseWindowHeight);
         Assert.Equal(1200, main.MinWindowWidth);
         Assert.Equal(780, main.MinWindowHeight);
+        Assert.Equal(1200, main.StartWindowWidth);
+        Assert.Equal(780, main.StartWindowHeight);
 
         main.ZoomInCommand.Execute(null);
 
         Assert.True(main.UiScale > 1.0, "one step up must change the scale");
         Assert.Equal(1200 * main.UiScale, main.MinWindowWidth);
         Assert.Equal(780 * main.UiScale, main.MinWindowHeight);
+        Assert.Equal(1200 * main.UiScale, main.StartWindowWidth);
+        Assert.Equal(780 * main.UiScale, main.StartWindowHeight);
 
         main.ZoomResetCommand.Execute(null);
 
         Assert.Equal(1200, main.MinWindowWidth);
         Assert.Equal(780, main.MinWindowHeight);
+        Assert.Equal(1200, main.StartWindowWidth);
+        Assert.Equal(780, main.StartWindowHeight);
     }
 }

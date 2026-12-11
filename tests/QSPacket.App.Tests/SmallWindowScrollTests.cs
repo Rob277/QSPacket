@@ -68,6 +68,45 @@ public class SmallWindowScrollTests
     });
 
     /// <summary>
+    /// The window opens at the design size at 100%, and grows with the text
+    /// size, from the same base value the content minimum uses.
+    /// </summary>
+    [Fact]
+    public Task The_window_opens_at_the_design_size_and_grows_with_the_text_size() => RunUi(async () =>
+    {
+        var vm = new MainWindowViewModel
+        {
+            ConfigPath = Path.Combine(
+                Path.GetTempPath(), "qspacket-open-" + Guid.NewGuid().ToString("N"), "qspacket.cfg"),
+        };
+
+        var window = new MainWindow { DataContext = vm };
+        window.Show();
+
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            Assert.Equal(1200, window.Width, 1);
+            Assert.Equal(780, window.Height, 1);
+
+            vm.ZoomInCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            Assert.Equal(vm.StartWindowWidth, window.Width, 1);
+            Assert.Equal(vm.StartWindowHeight, window.Height, 1);
+            Assert.True(vm.StartWindowWidth > 1200);
+        }
+        finally
+        {
+            window.Close();
+            await vm.DisposeAsync();
+        }
+    });
+
+    /// <summary>
     /// A window with room must still fill it: no scroll bars, and the content
     /// at the window's own size rather than stuck at the base layout.
     /// </summary>

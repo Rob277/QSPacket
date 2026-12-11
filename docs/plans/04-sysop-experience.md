@@ -652,7 +652,9 @@ transform control, and the measured extent came out at 1454x838, not 1560x1014: 
 control reports its child's size through the transform and the minimum on it did not
 survive that. The minimum now sits on the content panel itself, in layout units. Its
 1200x780 value lives once, in `ShellLimits`, and the window's floor multiplies it, so the
-XAML no longer carries a second copy. `SmallWindowScrollTests` holds both ends: the small
+XAML no longer carries a second copy. The window's own start size is bound too: it opens
+at 1200x780 at 100% and at the design size times the text size after a zoom, instead of
+the literals `Width="1200" Height="780"` that were left in the window markup. `SmallWindowScrollTests` holds both ends: the small
 window's extent is exactly 1560x1014 at 130% with both bars automatic, and a 1600x950
 window at 100% stretches to fill it, with no scroll bars. The console toolbar also left a stray
 separator tick at the start of its wrapped second line; it is gone. Setup and the wizard

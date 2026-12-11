@@ -121,13 +121,21 @@ public sealed partial class MainWindowViewModel
     public double BaseWindowHeight => ShellLimits.BaseWindowHeight;
 
     /// <summary>
+    /// The size the window opens at: the design size at 100%, and the design
+    /// size grown with the text size, so a larger text still has room.
+    /// </summary>
+    public double StartWindowWidth => BaseWindowWidth * UiScale;
+
+    public double StartWindowHeight => BaseWindowHeight * UiScale;
+
+    /// <summary>
     /// The smallest window that still fits the layout at this text size. It is
     /// the design size grown with the text size, and the window scrolls if a
     /// small screen is still smaller than that.
     /// </summary>
-    public double MinWindowWidth => BaseWindowWidth * UiScale;
+    public double MinWindowWidth => StartWindowWidth;
 
-    public double MinWindowHeight => BaseWindowHeight * UiScale;
+    public double MinWindowHeight => StartWindowHeight;
 
     public string TextScaleLabel => $"Text size: {_shell.TextScalePercent}%";
 
@@ -148,6 +156,8 @@ public sealed partial class MainWindowViewModel
 
         OnPropertyChanged(nameof(UiScale));
         OnPropertyChanged(nameof(UiTransform));
+        OnPropertyChanged(nameof(StartWindowWidth));
+        OnPropertyChanged(nameof(StartWindowHeight));
         OnPropertyChanged(nameof(MinWindowWidth));
         OnPropertyChanged(nameof(MinWindowHeight));
         OnPropertyChanged(nameof(TextScaleLabel));
@@ -175,6 +185,8 @@ public sealed partial class MainWindowViewModel
 
         OnPropertyChanged(nameof(UiScale));
         OnPropertyChanged(nameof(UiTransform));
+        OnPropertyChanged(nameof(StartWindowWidth));
+        OnPropertyChanged(nameof(StartWindowHeight));
         OnPropertyChanged(nameof(MinWindowWidth));
         OnPropertyChanged(nameof(MinWindowHeight));
         OnPropertyChanged(nameof(TextScaleLabel));
