@@ -133,6 +133,37 @@ public sealed partial class TerminalTabViewModel : ObservableObject
     /// <summary>True for the tab whose conversation is on screen.</summary>
     [ObservableProperty] private bool _isSelected;
 
+    /// <summary>
+    /// True while the sysop is looking at this conversation. The shell sets it
+    /// from the workspace and the selected tab, so a line that arrives in a tab
+    /// nobody is reading is counted and one that arrives on screen is not.
+    /// </summary>
+    [ObservableProperty] private bool _isWatched;
+
+    /// <summary>Lines that arrived while this tab was not watched.</summary>
+    [ObservableProperty] private int _unreadCount;
+
+    public bool HasUnread => UnreadCount > 0;
+
+    /// <summary>The count after the tab's name, for a screen reader.</summary>
+    public string UnreadWords => UnreadCount == 1 ? "1 new line" : $"{UnreadCount} new lines";
+
+    /// <summary>Counts lines the sysop has not seen. Never negative.</summary>
+    public void MarkUnread(int lines)
+    {
+        if (lines > 0) UnreadCount += lines;
+    }
+
+    /// <summary>Clears the mark. Called when the tab becomes the one on screen.</summary>
+    public void ClearUnread() => UnreadCount = 0;
+
+    partial void OnUnreadCountChanged(int value)
+    {
+        OnPropertyChanged(nameof(HasUnread));
+        OnPropertyChanged(nameof(UnreadWords));
+        OnPropertyChanged(nameof(TabAccessibleName));
+    }
+
     /// <summary>State of the conversation, for the tab colour and its words.</summary>
     [ObservableProperty] private TerminalState _state;
 
@@ -164,7 +195,9 @@ public sealed partial class TerminalTabViewModel : ObservableObject
     public string StateBrushKey => TerminalStateWords.BrushKey(State);
 
     /// <summary>What a screen reader reads for the tab.</summary>
-    public string TabAccessibleName => $"{TabLabel}, {StateWord}";
+    public string TabAccessibleName => HasUnread
+        ? $"{TabLabel}, {StateWord}, {UnreadWords}"
+        : $"{TabLabel}, {StateWord}";
 
     /// <summary>
     /// One line above a session's output: who is at the far end, which
@@ -205,6 +238,8 @@ public sealed partial class TerminalTabViewModel : ObservableObject
     {
         if (string.IsNullOrEmpty(text)) return;
 
+        int lines = 0;
+
         lock (_gate)
         {
             string normalised = text.Replace("\r\n", "\n").Replace('\r', '\n');
@@ -213,9 +248,15 @@ public sealed partial class TerminalTabViewModel : ObservableObject
             if (_buffer.Length > MaxCharacters)
                 _buffer.Remove(0, _buffer.Length - MaxCharacters);
 
-            if (normalised.Contains('\n')) Publish();
+            if (normalised.Contains('\n'))
+            {
+                Publish();
+                lines = normalised.Count(character => character == '\n');
+            }
             else _pending = true;
         }
+
+        if (!IsWatched) MarkUnread(lines);
     }
 
     /// <summary>
@@ -224,10 +265,17 @@ public sealed partial class TerminalTabViewModel : ObservableObject
     /// </summary>
     public void Flush()
     {
+        bool published;
+
         lock (_gate)
         {
+            published = _pending;
             if (_pending) Publish();
         }
+
+        // One flush is one publish, whatever the chunk holds: counted as one
+        // line so a character-at-a-time echo cannot inflate the badge.
+        if (published && !IsWatched) MarkUnread(1);
     }
 
     /// <summary>True while text is waiting for the next flush.</summary>

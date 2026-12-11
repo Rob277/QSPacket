@@ -722,15 +722,9 @@ What the pictures still do not cover: DPI is fixed at 1.0 headless, so true OS s
 approximated by the smaller layout area; window chrome, dialogs and popups are not
 captured.
 
-Where each fact is reported, after N8, N11 and N13, so nothing is said twice by accident:
-
-| Fact | The one place it is worked out | Where it is read |
-|---|---|---|
-| Port state, reason, failed link, advice | `PortStatus` + `PortFaultChain` | Port card; the port-down notice; the node check |
-| What a compact port card offers | `PortRow` (`IsFault`, `CanRestart`) | Details and Traffic always; Try again only when the port has failed; Restart and the sparkline inside Details |
-| A fault worth a sentence | `AssistantRules` (fixed rules, no model) | Notices |
-| A condition of the configuration | `ConfigNotes` | The banner |
-| Is the node ready | `CheckReport` | The console, on the button |
+Where each fact is reported, after N8, N11 and N13, so nothing is said twice by
+accident: see [`docs/ui-redesign/control-inventory.md`](../ui-redesign/control-inventory.md).
+That file is the single copy of the inventory; this plan does not repeat it.
 
 The four surfaces read the same computed values; none of them computes a second answer.
 The timing explanations in `ConfigNotes` and the `TXDELAY` proposal in `AssistantRules`

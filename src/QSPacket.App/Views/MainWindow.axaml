@@ -352,12 +352,30 @@
                                 Command="{Binding SelectWorkspaceCommand}"
                                 CommandParameter="dashboard"
                                 ToolTip.Tip="Dashboard" />
-                        <Button Classes="nav" Content="C" MinWidth="0"
+                        <Button Classes="nav" MinWidth="0"
                                 HorizontalContentAlignment="Center"
-                                AutomationProperties.Name="Console"
+                                AutomationProperties.Name="{Binding ConsoleNavName}"
                                 Command="{Binding SelectWorkspaceCommand}"
                                 CommandParameter="console"
-                                ToolTip.Tip="Console" />
+                                ToolTip.Tip="{Binding ConsoleNavName}">
+                            <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="1">
+                                <TextBlock Text="C" VerticalAlignment="Center" />
+                                <!--  A count, not a bare dot: the rail is as wide as
+                                      it can be, and the number says how much
+                                      is waiting.  -->
+                                <Border Grid.Column="1"
+                                        IsVisible="{Binding HasUnread}"
+                                        Background="{DynamicResource AccentBrush}"
+                                        CornerRadius="6" Padding="3,0"
+                                        MinWidth="12"
+                                        VerticalAlignment="Top">
+                                    <TextBlock Text="{Binding UnreadBadgeText}"
+                                               FontSize="9"
+                                               Foreground="{DynamicResource AccentTextBrush}"
+                                               HorizontalAlignment="Center" />
+                                </Border>
+                            </Grid>
+                        </Button>
                         <Button Classes="nav" Content="N" MinWidth="0"
                                 HorizontalContentAlignment="Center"
                                 AutomationProperties.Name="Network"
@@ -399,13 +417,27 @@
                                     Classes.active="{Binding IsConsoleWorkspace}"
                                     Command="{Binding SelectWorkspaceCommand}"
                                     CommandParameter="console"
+                                    AutomationProperties.Name="{Binding ConsoleNavName}"
                                     ToolTip.Tip="Type node commands and talk to stations (Ctrl+2)">
-                                <Grid ColumnDefinitions="4,*">
+                                <Grid ColumnDefinitions="4,*,Auto">
                                     <Border Grid.Column="0" Margin="-10,-7,0,-7"
                                             CornerRadius="2"
                                             Background="{DynamicResource SelectionIndicatorBrush}"
                                             IsVisible="{Binding IsConsoleWorkspace}" />
                                     <TextBlock Grid.Column="1" Text="Console" />
+                                    <!--  New lines in any conversation, while the
+                                          console is not on screen.  -->
+                                    <Border Grid.Column="2"
+                                            IsVisible="{Binding HasUnread}"
+                                            Background="{DynamicResource AccentBrush}"
+                                            CornerRadius="7" Padding="5,0"
+                                            MinWidth="16"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding UnreadBadgeText}"
+                                                   FontSize="10"
+                                                   Foreground="{DynamicResource AccentTextBrush}"
+                                                   HorizontalAlignment="Center" />
+                                    </Border>
                                 </Grid>
                             </Button>
                             <Button Classes="nav"
@@ -654,9 +686,9 @@
                                     <Button Classes="quiet"
                                             Content="{Binding Dashboard.MoreFaultsText}"
                                             IsVisible="{Binding Dashboard.HasMoreFaults}"
-                                            Command="{Binding Dashboard.ShowWarningsCommand}"
+                                            Command="{Binding Dashboard.ShowMoreCommand}"
                                             HorizontalAlignment="Left"
-                                            ToolTip.Tip="Open the Warnings table, where every row is listed" />
+                                            ToolTip.Tip="{Binding Dashboard.MoreFaultsTip}" />
                                     <TextBlock Classes="caption"
                                                Text="{Binding Dashboard.PortsText}"
                                                Foreground="{DynamicResource GhostBrush}" />
@@ -777,7 +809,7 @@
                                                       has failed: a working port has nothing to
                                                       retry.  -->
                                                 <StackPanel Orientation="Horizontal" Spacing="4">
-                                                    <Button Classes="tab" Content="Details" Padding="7,1"
+                                                    <Button Classes="tab" Content="Details" Padding="7,1" MinWidth="58"
                                                             Command="{Binding $parent[ItemsControl].DataContext.State.TogglePortDetailsCommand}"
                                                             CommandParameter="{Binding PortNum}"
                                                             ToolTip.Tip="Show what this port is linked to, when it last worked, and its last error" />
@@ -785,7 +817,7 @@
                                                             Command="{Binding $parent[ItemsControl].DataContext.ShowPortTrafficFromDashboardCommand}"
                                                             CommandParameter="{Binding PortNum}"
                                                             ToolTip.Tip="Open the traffic monitor filtered to this port" />
-                                                    <Button Classes="tab" Content="Try again" Padding="7,1"
+                                                    <Button Classes="tab" Content="Try again" Padding="7,1" MinWidth="58"
                                                             IsVisible="{Binding IsFault}"
                                                             IsEnabled="{Binding CanRestart}"
                                                             AutomationProperties.Name="Try this port again"
@@ -853,7 +885,7 @@
                                             <!--  The summary takes whatever is left, so a
                                                   long reason is trimmed before a button
                                                   is.  -->
-                                            <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*"
+                                            <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,*"
                                                   ColumnSpacing="10">
                                                 <Border Width="8" Height="8"
                                                         CornerRadius="{Binding Lamp, Converter={StaticResource MarkerShape}}"
@@ -874,20 +906,25 @@
                                                 <TextBlock Grid.Column="3" Classes="caption"
                                                            Text="{Binding FramesRx, StringFormat='RX {0}'}"
                                                            Foreground="{DynamicResource MutedBrush}"
+                                                           TextTrimming="CharacterEllipsis"
                                                            VerticalAlignment="Center" />
                                                 <StackPanel Grid.Column="4" Orientation="Horizontal"
                                                             Spacing="4" VerticalAlignment="Center">
-                                                    <!--  Fixed width: a short row must not pare
-                                                          the buttons down to an ellipsis.  -->
-                                                    <Button Classes="tab" Content="Details" Padding="7,1" Width="80"
+                                                    <!--  The action column is sized by its
+                                                          buttons, and a button by its own
+                                                          label at any text scale. When the
+                                                          row is short, RX and the summary
+                                                          give way, never the words on a
+                                                          button.  -->
+                                                    <Button Classes="tab" Content="Details" Padding="7,1" MinWidth="58"
                                                             Command="{Binding $parent[ItemsControl].DataContext.State.TogglePortDetailsCommand}"
                                                             CommandParameter="{Binding PortNum}"
                                                             ToolTip.Tip="Show what this port is linked to, when it last worked, and its last error" />
-                                                    <Button Classes="tab" Content="Traffic" Padding="7,1" Width="80"
+                                                    <Button Classes="tab" Content="Traffic" Padding="7,1" MinWidth="58"
                                                             Command="{Binding $parent[ItemsControl].DataContext.ShowPortTrafficFromDashboardCommand}"
                                                             CommandParameter="{Binding PortNum}"
                                                             ToolTip.Tip="Open the traffic monitor filtered to this port" />
-                                                    <Button Classes="tab" Content="Try again" Padding="7,1" Width="86"
+                                                    <Button Classes="tab" Content="Try again" Padding="7,1" MinWidth="58"
                                                             IsVisible="{Binding IsFault}"
                                                             IsEnabled="{Binding CanRestart}"
                                                             AutomationProperties.Name="Try this port again"
@@ -1253,15 +1290,26 @@
                                          accessible name carries the state word, so a
                                          tab is legible without seeing the colour. -->
                                     <StackPanel Orientation="Horizontal" Margin="0,0,6,0">
-                                        <Button Content="{Binding TabLabel}"
-                                                AutomationProperties.Name="{Binding TabAccessibleName}"
+                                        <Button AutomationProperties.Name="{Binding TabAccessibleName}"
                                                 Classes="tab"
                                                 Classes.selected="{Binding IsSelected}"
                                                 BorderBrush="{Binding StateBrushKey, Converter={StaticResource PaletteBrush}}"
                                                 BorderThickness="0,0,0,2"
                                                 Command="{Binding $parent[ItemsControl].DataContext.SelectTerminalCommand}"
                                                 CommandParameter="{Binding}"
-                                                ToolTip.Tip="{Binding SessionHeader}" />
+                                                ToolTip.Tip="{Binding SessionHeader}">
+                                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                                <TextBlock Text="{Binding TabLabel}"
+                                                           VerticalAlignment="Center" />
+                                                <!--  A line nobody has read: a dot and
+                                                      the count in the accessible name.  -->
+                                                <Border IsVisible="{Binding HasUnread}"
+                                                        Width="7" Height="7"
+                                                        CornerRadius="4"
+                                                        Background="{DynamicResource AccentBrush}"
+                                                        VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
                                         <Button Content="x"
                                                 AutomationProperties.Name="Close tab"
                                                 Classes="tab"
@@ -1501,6 +1549,7 @@
                             <StackPanel Spacing="5">
                                 <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
                                     <TextBox Grid.Column="0"
+                                             x:Name="TableSearchBox"
                                              Text="{Binding State.VisibleTable.Search, Mode=TwoWay}"
                                              PlaceholderText="Find a call, alias or port"
  MinHeight="26"
@@ -1949,6 +1998,19 @@
     </DockPanel>
     </LayoutTransformControl>
     </ScrollViewer>
+
+    <!--  The console's tail control, drawn over the page rather than inside
+          it: the page is what scrolled, so a control in the page would be
+          above the fold exactly when it is needed.  -->
+    <Button Classes="tab"
+            Content="{Binding Console.NewLinesText}"
+            IsVisible="{Binding ShowsNewLines}"
+            Command="{Binding Console.JumpToNewestCommand}"
+            HorizontalAlignment="Right" VerticalAlignment="Bottom"
+            Margin="0,0,26,18"
+            FontSize="12"
+            AutomationProperties.Name="{Binding Console.NewLinesText}"
+            ToolTip.Tip="Go to the newest line. The console stays where you put it until you press this." />
 
     <!--  Notices: the four things worth a glance while the console keeps
           scrolling. Dismissed one by one, newest on top.  -->

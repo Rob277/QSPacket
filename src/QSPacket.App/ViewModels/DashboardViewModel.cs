@@ -17,16 +17,20 @@ namespace QSPacket.App.ViewModels;
 public sealed partial class DashboardViewModel : ObservableObject
 {
     private readonly Action? _showWarnings;
+    private readonly Action? _showLog;
     private DashboardSnapshot _snapshot = DashboardSnapshot.Empty;
     private IReadOnlyList<ActivityEntry> _entries = [];
     private IReadOnlyList<ActivityRow> _faults = [];
+    private IReadOnlyList<ActivityRow> _hidden = [];
 
-    public DashboardViewModel(Action? showWarnings = null)
+    public DashboardViewModel(Action? showWarnings = null, Action? showLog = null)
     {
         _showWarnings = showWarnings;
+        _showLog = showLog;
         FilterChoices = ["All", "Warning and worse", "Errors"];
         SelectedFilter = FilterChoices[0];
         ShowWarningsCommand = new RelayCommand(() => _showWarnings?.Invoke());
+        ShowMoreCommand = new RelayCommand(ShowMore);
     }
 
     public IReadOnlyList<string> FilterChoices { get; }
@@ -91,6 +95,21 @@ public sealed partial class DashboardViewModel : ObservableObject
 
     /// <summary>The line under the list, as a link to where the rest live.</summary>
     public string MoreFaultsText => $"and {MoreFaults} more";
+
+    /// <summary>
+    /// Where the cap's remainder is read. A configuration warning is a row in
+    /// the Warnings table, so a remainder of warnings links there. A fault is
+    /// not: the table lists the configuration and the runtime events, not every
+    /// row Attention built, so a remainder with a fault in it links to the log.
+    /// </summary>
+    public bool MoreFaultsAreWarnings => _hidden.All(row => row.Level == ActivityEntry.Warning);
+
+    public string MoreFaultsTarget => MoreFaultsAreWarnings ? "Warnings table" : "log";
+
+    public string MoreFaultsTip => $"Open the {MoreFaultsTarget}, where every row is listed";
+
+    /// <summary>Opens the owner that holds every hidden row.</summary>
+    public RelayCommand ShowMoreCommand { get; }
 
     public string DownText => DownPorts.Count == 0
         ? ""
@@ -175,11 +194,26 @@ public sealed partial class DashboardViewModel : ObservableObject
             Faults.Add(row);
         }
 
-        MoreFaults = Math.Max(0, ordered.Count - AttentionCap);
+        _hidden = ordered.Skip(AttentionCap).ToList();
+        MoreFaults = _hidden.Count;
 
+        OnPropertyChanged(nameof(MoreFaultsAreWarnings));
+        OnPropertyChanged(nameof(MoreFaultsTarget));
+        OnPropertyChanged(nameof(MoreFaultsTip));
         OnPropertyChanged(nameof(FaultsText));
         OnPropertyChanged(nameof(HasFaults));
         OnPropertyChanged(nameof(FaultsEmptyText));
+    }
+
+    /// <summary>
+    /// Follows the "and N more" line to the place that holds every hidden row.
+    /// Warnings have a table of their own; anything else is read in the log.
+    /// </summary>
+    private void ShowMore()
+    {
+        if (MoreFaultsAreWarnings) _showWarnings?.Invoke();
+        else if (_showLog is not null) _showLog();
+        else _showWarnings?.Invoke();
     }
 
     private void RebuildActivity()

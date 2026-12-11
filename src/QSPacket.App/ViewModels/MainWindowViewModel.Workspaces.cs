@@ -33,6 +33,12 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(IsDashboardWorkspace));
         OnPropertyChanged(nameof(IsConsoleWorkspace));
         OnPropertyChanged(nameof(IsNetworkWorkspace));
+
+        // Viewing the Console clears the mark on the tab on screen.
+        UpdateWatched();
+        if (IsConsoleWorkspace) SelectedTerminal?.ClearUnread();
+        NotifyUnread();
+        OnPropertyChanged(nameof(ShowsNewLines));
     }
 
     [RelayCommand]

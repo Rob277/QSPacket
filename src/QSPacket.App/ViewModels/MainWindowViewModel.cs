@@ -93,11 +93,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
         // "Show warnings" on the Dashboard opens the Warnings table, which is
         // where the detail behind a fault is written down.
-        Dashboard = new DashboardViewModel(() =>
-        {
-            SelectedWorkspace = NetworkWorkspace;
-            State.ShowTable(5);
-        });
+        Dashboard = new DashboardViewModel(
+            () =>
+            {
+                SelectedWorkspace = NetworkWorkspace;
+                State.ShowTable(5);
+            },
+            () => OpenLogCommand.Execute(null));
 
         // The port rows can act on a port. The window supplies the confirm
         // dialog and the restart itself, so this class never reaches for one.
@@ -108,9 +110,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
         // Slot 1 is the console and is never dropped, so the tab strip always
         // holds a live connection to the node itself.
+        Console.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ConsoleViewModel.HasNewLines))
+                OnPropertyChanged(nameof(ShowsNewLines));
+        };
+
         var consoleTab = new TerminalTabViewModel(1, "Console", isConsole: true) { IsConnected = true };
         Terminals.Add(consoleTab);
+        TrackUnread(consoleTab);
         SelectedTerminal = consoleTab;
+        UpdateWatched();
         Config = new QspacketConfig();
         _commands = new CommandProcessor(_runtime, Config, null, PortNumber => Ports?.IsPortRunning(PortNumber) ?? false);
 
@@ -177,6 +187,67 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
     [ObservableProperty] private TerminalTabViewModel? _selectedTerminal;
     [ObservableProperty] private bool _isConnectBarOpen;
+
+    // ------------------------------------------------------------ unread lines
+
+    /// <summary>The console's own tab, always the first one.</summary>
+    public TerminalTabViewModel? ConsoleTab => Terminals.FirstOrDefault(tab => tab.IsConsole);
+
+    /// <summary>Lines in every conversation that the sysop has not looked at.</summary>
+    public int UnreadTotal => Terminals.Sum(tab => tab.UnreadCount);
+
+    public bool HasUnread => UnreadTotal > 0;
+
+    /// <summary>The badge on the Console item. Two digits is all it shows.</summary>
+    public string UnreadBadgeText => UnreadTotal > 99
+        ? "99+"
+        : UnreadTotal.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// The Console item's accessible name. The count is spoken, so the badge is
+    /// not the only place it exists.
+    /// </summary>
+    public string ConsoleNavName => HasUnread
+        ? $"Console, {UnreadTotal} new line{(UnreadTotal == 1 ? "" : "s")}"
+        : "Console";
+
+    /// <summary>True once the window is on screen. Lines before that are not news.</summary>
+    [ObservableProperty] private bool _isWindowShown;
+
+    /// <summary>Called by the window when it opens.</summary>
+    public void NoteWindowShown() => IsWindowShown = true;
+
+    /// <summary>Marks a tab's unread count as changed for the badges.</summary>
+    private void NotifyUnread()
+    {
+        OnPropertyChanged(nameof(UnreadTotal));
+        OnPropertyChanged(nameof(HasUnread));
+        OnPropertyChanged(nameof(UnreadBadgeText));
+        OnPropertyChanged(nameof(ConsoleNavName));
+    }
+
+    /// <summary>Keeps one tab's count reaching the badge.</summary>
+    private void TrackUnread(TerminalTabViewModel tab) =>
+        tab.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(TerminalTabViewModel.UnreadCount)) NotifyUnread();
+        };
+
+    /// <summary>
+    /// One tab is watched: the selected one, while the Console workspace is on
+    /// screen. Every other tab counts what it receives.
+    /// </summary>
+    private void UpdateWatched()
+    {
+        foreach (var tab in Terminals)
+            tab.IsWatched = ReferenceEquals(tab, SelectedTerminal) && IsConsoleWorkspace;
+    }
+
+    /// <summary>A line on the console is unread when the console is not watched.</summary>
+    private void MarkConsoleUnread()
+    {
+        if (ConsoleTab is { IsWatched: false } tab) tab.MarkUnread(1);
+    }
     [ObservableProperty] private string _connectCall = "";
     [ObservableProperty] private PortOption? _connectPort;
 
@@ -192,6 +263,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     {
         foreach (var tab in Terminals)
             tab.IsSelected = ReferenceEquals(tab, value);
+
+        UpdateWatched();
+        if (value?.IsWatched == true) value.ClearUnread();
+        NotifyUnread();
 
         OnPropertyChanged(nameof(EntryHint));
 
@@ -402,6 +477,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
     /// <summary>The console subject, and a pass-through for its lines.</summary>
     public ConsoleViewModel Console { get; } = new();
+
+    /// <summary>
+    /// The tail control above the command line. It belongs to the window, not
+    /// the console page, because a sysop who scrolled up has scrolled the page
+    /// and a control inside it would be above the fold.
+    /// </summary>
+    public bool ShowsNewLines => IsConsoleWorkspace && Console.HasNewLines;
 
     public ObservableCollection<ConsoleLine> Lines => Console.Lines;
 
@@ -2269,6 +2351,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             tab.Append($"*** Connected to {remote} on {portLabel} ***\n");
 
             Terminals.Add(tab);
+            TrackUnread(tab);
             SelectedTerminal = tab;
             IsConnectBarOpen = false;
             ConnectCall = "";
@@ -2512,7 +2595,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         // from another thread throws, and the throw lands in the node's session
         // code, which is how a telnet caller used to be dropped at the callsign
         // prompt with nothing on screen and nothing in the log.
-        Services.UiDispatch.Run(() => Console.Append(kind, text));
+        Services.UiDispatch.Run(() =>
+        {
+            Console.Append(kind, text);
+
+            // A line that arrived before the window was on screen is not a
+            // badge: the sysop was not looking away from anything.
+            if (IsWindowShown) MarkConsoleUnread();
+        });
 
         // The screen is not a record: it is capped and it dies with the window.
         // The same line goes to the log beside the configuration, so a sysop

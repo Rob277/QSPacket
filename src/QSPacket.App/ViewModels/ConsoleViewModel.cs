@@ -149,6 +149,13 @@ public sealed partial class ConsoleViewModel : ObservableObject
             PausedLineCount++;
         }
 
+        // Scrolled up, or paused: the line is waiting, and the count says how
+        // many arrived while the sysop was reading something else.
+        if (IsConsolePaused || !IsFollowingNewest)
+        {
+            NewLineCount++;
+        }
+
         // A find bar counts what arrived, but the match the sysop is reading
         // must not move under them.
         if (IsFindOpen) RefreshFindCounts();
@@ -161,7 +168,53 @@ public sealed partial class ConsoleViewModel : ObservableObject
     private void ResumeConsole()
     {
         IsConsolePaused = false;
+        NoteAtBottom();
         ResumeScrollRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    // ------------------------------------------------------- following the tail
+
+    /// <summary>
+    /// True while the view is at the newest line. The view writes it from the
+    /// scroll position, so the rule is the position and not a second opinion.
+    /// </summary>
+    [ObservableProperty] private bool _isFollowingNewest = true;
+
+    /// <summary>Lines that arrived while the console was not at the bottom.</summary>
+    [ObservableProperty] private int _newLineCount;
+
+    public bool HasNewLines => NewLineCount > 0;
+
+    public string NewLinesText => NewLineCount == 1 ? "1 new line ↓" : $"{NewLineCount} new lines ↓";
+
+    /// <summary>Raised when the tail button asks the view to go to the newest line.</summary>
+    public event EventHandler? NewestRequested;
+
+    /// <summary>The view found the newest line on screen: nothing is waiting.</summary>
+    public void NoteAtBottom()
+    {
+        IsFollowingNewest = true;
+        NewLineCount = 0;
+    }
+
+    /// <summary>Goes back to the newest line and clears the wait.</summary>
+    [RelayCommand]
+    private void JumpToNewest()
+    {
+        IsConsolePaused = false;
+        NoteAtBottom();
+        NewestRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    partial void OnNewLineCountChanged(int value)
+    {
+        OnPropertyChanged(nameof(HasNewLines));
+        OnPropertyChanged(nameof(NewLinesText));
+    }
+
+    partial void OnIsFollowingNewestChanged(bool value)
+    {
+        if (value) NewLineCount = 0;
     }
 
     // ------------------------------------------------------------------ find text

@@ -6,6 +6,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using QSPacket.App.ViewModels;
 using QSPacket.Core.Bbs;
 using QSPacket.Core.Config;
@@ -27,6 +28,12 @@ public partial class MainWindow : Window
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
+
+        // From here, a line that arrives while the console is off screen is
+        // counted for the Console badge. Lines from before the window opened
+        // are on screen already, so they are not.
+        if (DataContext is MainWindowViewModel shown) shown.NoteWindowShown();
+        Dispatcher.UIThread.Post(HookConsoleScroll, DispatcherPriority.Background);
 
         var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
         if (screen is null) return;
@@ -396,7 +403,7 @@ public partial class MainWindow : Window
         // Both traces follow their newest row. Watching the collections rather
         // than a display string means nothing has to be rebuilt to notice.
         vm.Monitor.Lines.CollectionChanged += (_, _) => ScrollMonitorToEnd();
-        vm.Console.Lines.CollectionChanged += (_, _) => ScrollConsoleToEnd();
+        vm.Console.Lines.CollectionChanged += (_, _) => OnConsoleLinesChanged(vm);
 
         vm.Monitor.RequestSavePathAsync = PickMonitorSavePathAsync;
 
@@ -447,6 +454,7 @@ public partial class MainWindow : Window
         _consoleToolsHooked = true;
 
         vm.Console.ResumeScrollRequested += (_, _) => ScrollConsoleToEnd();
+        vm.Console.NewestRequested += (_, _) => ScrollConsoleToLast();
         vm.Console.FindMatchRequested += (_, index) => ScrollConsoleToLine(index);
 
         // Focus is given on the next pass: the bar has to be laid out before a
@@ -768,6 +776,26 @@ public partial class MainWindow : Window
         {
             if (e.PropertyName == nameof(MainWindowViewModel.IsPaletteOpen) && vm.IsPaletteOpen)
                 FocusPaletteBox();
+
+            // Coming back to the console, or to another tab, keeps the line it
+            // was left at. Only a console that was following the tail goes to
+            // the newest line.
+            if (e.PropertyName is nameof(MainWindowViewModel.IsConsoleWorkspace)
+                or nameof(MainWindowViewModel.SelectedTerminal))
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    HookConsoleScroll();
+
+                    // Coming back to a console that was scrolled up puts the
+                    // page where it was left. The tail follows itself.
+                    if (!ConsoleIsOnScreen(vm)) return;
+
+                    if (vm.Console.IsFollowingNewest) ScrollConsoleToLast();
+                    else if (_consoleScroll is not null)
+                        _consoleScroll.Offset = new Vector(_consoleScroll.Offset.X, _consoleOffset);
+                }, DispatcherPriority.Background);
+            }
         };
     }
 
@@ -1273,6 +1301,66 @@ public partial class MainWindow : Window
         if (ViewModel?.Console.IsConsolePaused == true) return;
 
         ScrollConsoleToLast();
+    }
+
+    /// <summary>
+    /// A new console line. At the bottom the view follows it; scrolled up it
+    /// stays where it is and the model counts the rows that are waiting.
+    /// </summary>
+    private void OnConsoleLinesChanged(MainWindowViewModel vm)
+    {
+        HookConsoleScroll();
+
+        // Pause is the sysop saying "do not move": the lines are counted for
+        // the tail control, and nothing scrolls.
+        if (vm.Console.IsConsolePaused) return;
+
+        if (vm.Console.IsFollowingNewest) ScrollConsoleToLast();
+    }
+
+    private ScrollViewer? _consoleScroll;
+
+    /// <summary>The page offset the console was left at, while it is off screen.</summary>
+    private double _consoleOffset;
+
+    /// <summary>True when the console's own output is the page on screen.</summary>
+    private bool ConsoleIsOnScreen(MainWindowViewModel vm) =>
+        vm.IsConsoleWorkspace && vm.SelectedTerminal is { IsConsole: true };
+
+    /// <summary>
+    /// Watches the page's scroll viewer. The console output grows the page, so
+    /// that is the position the sysop scrolls: the list itself never shrinks to
+    /// a fixed height. The position is the only record of whether the tail is
+    /// on screen, so the view reads it rather than deciding from a click.
+    /// </summary>
+    private void HookConsoleScroll()
+    {
+        var scroll = this.FindControl<ScrollViewer>("RootScroll");
+
+        if (scroll is null || ReferenceEquals(scroll, _consoleScroll)) return;
+
+        if (_consoleScroll is not null) _consoleScroll.ScrollChanged -= OnConsoleScrollChanged;
+
+        _consoleScroll = scroll;
+        scroll.ScrollChanged += OnConsoleScrollChanged;
+    }
+
+    private void OnConsoleScrollChanged(object? sender, ScrollChangedEventArgs e)
+    {
+        if (ViewModel is not MainWindowViewModel vm || _consoleScroll is null) return;
+
+        // The page is shared by the three workspaces. Only a console on screen
+        // says anything about where the console was left.
+        if (!ConsoleIsOnScreen(vm)) return;
+
+        double fromBottom = _consoleScroll.Extent.Height
+                            - _consoleScroll.Viewport.Height
+                            - _consoleScroll.Offset.Y;
+
+        _consoleOffset = _consoleScroll.Offset.Y;
+
+        if (fromBottom <= 24) vm.Console.NoteAtBottom();
+        else vm.Console.IsFollowingNewest = false;
     }
 
     /// <summary>

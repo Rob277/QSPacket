@@ -291,6 +291,83 @@ public sealed class CaptureTests
     });
 
     /// <summary>
+    /// The Console with a line nobody has read: a badge on the sidebar item, an
+    /// unread session tab, and the control back to the newest line after the
+    /// sysop scrolled up.
+    /// </summary>
+    [Fact]
+    public Task CaptureConsoleUnread() => RunUi(() =>
+    {
+        string folder = CaptureFolder();
+        Directory.CreateDirectory(folder);
+
+        MainWindowViewModel.ConfigPathOverride =
+            Path.Combine(Path.GetTempPath(), "qspacket-capture-" + Guid.NewGuid().ToString("N"), "qspacket.cfg");
+
+        var vm = new MainWindowViewModel();
+        var window = new MainWindow
+        {
+            DataContext = vm,
+            Width = vm.StartWindowWidth,
+            Height = vm.StartWindowHeight,
+        };
+
+        window.Show();
+        Settle(window);
+        FillSamplePorts(vm);
+
+        // A session tab with two lines nobody has read. It is not selected, so
+        // the tab carries its dot and the Console item carries the count.
+        var tab = new TerminalTabViewModel(2, "W1ABC-7", isConsole: false)
+        {
+            State = TerminalState.Connected,
+            IsConnected = true,
+            RemoteCall = "W1ABC-7",
+            PortLabel = "1 VHF",
+            Application = "BBS",
+        };
+
+        tab.Append("*** Connected to W1ABC-7 on 1 VHF ***\n");
+        tab.Append("Hello from the BBS. You have 2 messages.\n");
+        vm.Terminals.Add(tab);
+
+        vm.ShowConsoleCommand.Execute(null);
+        vm.SelectedTerminal = vm.Terminals[0];
+        Settle(window);
+
+        for (int i = 0; i < 60; i++) vm.AppendLine(ConsoleLineKind.Info, $"link check line {i}");
+        Settle(window);
+
+        // Scrolled up, as a sysop would: the next three lines wait behind the
+        // tail control. The position is set on the list, not on a flag, so the
+        // picture is the state the view really produces.
+        var root = window.FindControl<ScrollViewer>("RootScroll");
+        Assert.NotNull(root);
+
+        root!.Offset = new Avalonia.Vector(0, 0);
+        Settle(window);
+
+        Assert.False(
+            vm.Console.IsFollowingNewest,
+            $"the console did not notice the scroll: offset {root.Offset.Y:0.#}, extent {root.Extent.Height:0.#}, viewport {root.Viewport.Height:0.#}");
+
+        for (int i = 0; i < 3; i++) vm.AppendLine(ConsoleLineKind.Info, $"new line {i}");
+        Settle(window);
+
+        Assert.True(
+            vm.Console.HasNewLines,
+            $"the three waiting lines are not behind the tail control: following {vm.Console.IsFollowingNewest}, count {vm.Console.NewLineCount}");
+
+        Shot(window, folder, "console-unread");
+
+        window.Close();
+        vm.DisposeAsync().AsTask().Wait();
+        MainWindowViewModel.ConfigPathOverride = null;
+
+        return Task.CompletedTask;
+    });
+
+    /// <summary>
     /// The selected surfaces next to a healthy marker, in the three presets
     /// where the accent tint is most likely to be confused with one.
     /// <para>

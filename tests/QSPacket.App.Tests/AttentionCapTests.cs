@@ -81,6 +81,65 @@ public class AttentionCapTests
         Assert.Equal("and 1 more", dashboard.MoreFaultsText);
     }
 
+    /// <summary>
+    /// The hidden rows are warnings, so each one is a row in the Warnings
+    /// table: the overflow line opens that table.
+    /// </summary>
+    [Fact]
+    public void HiddenWarningsLinkToTheWarningsTable()
+    {
+        int warnings = 0, log = 0;
+        var dashboard = new DashboardViewModel(() => warnings++, () => log++);
+
+        dashboard.Refresh(
+            DashboardSnapshot.Empty,
+            [],
+            [
+                Row("w1", ActivityEntry.Warning, "warning"),
+                Row("w2", ActivityEntry.Warning, "warning"),
+                Row("w3", ActivityEntry.Warning, "warning"),
+                Row("w4", ActivityEntry.Warning, "warning"),
+            ]);
+
+        Assert.True(dashboard.MoreFaultsAreWarnings);
+        Assert.Contains("Warnings", dashboard.MoreFaultsTarget);
+
+        dashboard.ShowMoreCommand.Execute(null);
+
+        Assert.Equal(1, warnings);
+        Assert.Equal(0, log);
+    }
+
+    /// <summary>
+    /// A runtime fault is not a row in the Warnings table, so a remainder with
+    /// one in it is read in the log instead.
+    /// </summary>
+    [Fact]
+    public void HiddenFaultsLinkToTheLog()
+    {
+        int warnings = 0, log = 0;
+        var dashboard = new DashboardViewModel(() => warnings++, () => log++);
+
+        dashboard.Refresh(
+            DashboardSnapshot.Empty,
+            [],
+            [
+                Row("f1", ActivityEntry.Error, "error"),
+                Row("f2", ActivityEntry.Error, "error"),
+                Row("f3", ActivityEntry.Error, "error"),
+                Row("f4", ActivityEntry.Error, "error"),
+                Row("f5", ActivityEntry.Warning, "warning"),
+            ]);
+
+        Assert.False(dashboard.MoreFaultsAreWarnings);
+        Assert.Equal("log", dashboard.MoreFaultsTarget);
+
+        dashboard.ShowMoreCommand.Execute(null);
+
+        Assert.Equal(0, warnings);
+        Assert.Equal(1, log);
+    }
+
     [Fact]
     public void EveryRowCarriesAtMostOneAction()
     {
