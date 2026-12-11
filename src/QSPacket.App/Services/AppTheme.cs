@@ -82,11 +82,126 @@ public sealed class ThemePalette
 
             // Text on an accent button has to stay readable whatever the
             // accent is, so it takes the opposite of the accent's brightness.
-            ["AccentTextBrush"] = AtLeast(
-                Luminance(accent) > 0.5
-                    ? Mix(accent, Colors.Black, 0.85)
-                    : Mix(accent, Colors.White, 0.85),
-                accent, 4.5),
+            // 5:1, not 4.5: the accent is a fill, and a fill that is only just
+            // readable is the one thing a primary button cannot be.
+            ["AccentTextBrush"] = TextOn(accent),
+        };
+    }
+
+    /// <summary>
+    /// The shared interface tokens: the names the views ask for, whatever the
+    /// palette is called.
+    /// <para>
+    /// A token is a name for a job, not an extra colour to set. Every preset
+    /// gets all of them, worked out from the nine colours the sysop can edit,
+    /// so a light, red or high-contrast theme cannot be missing one and fall
+    /// back to a dark shade.
+    /// </para>
+    /// </summary>
+    public static IReadOnlyList<string> TokenKeys { get; } =
+    [
+        "AppBackground", "NavSurface", "PrimarySurface", "RaisedSurface",
+        "SubtleSeparator", "ControlBorder", "MainText", "MutedText",
+        "AccentTeal", "OnPrimaryText", "SelectionIndicator", "FocusRing",
+        "InfoBlue", "WarningAmber", "FaultRed",
+    ];
+
+    /// <summary>
+    /// Raises a colour until it reads on every background it can be drawn on.
+    /// <para>
+    /// A field edge sits on the canvas, on a card and on a raised row, and a
+    /// shade that passes on the darkest of them can still vanish on the
+    /// lightest. The hardest background decides, so one call covers all three.
+    /// </para>
+    /// </summary>
+    private static Color AtLeastOn(Color colour, double target, params Color[] backgrounds)
+    {
+        for (int step = 0; step < 30; step++)
+        {
+            Color hardest = backgrounds.OrderBy(b => Contrast(colour, b)).First();
+            if (Contrast(colour, hardest) >= target) break;
+
+            colour = Mix(colour, Luminance(hardest) > 0.5 ? Colors.Black : Colors.White, 0.04);
+        }
+
+        return colour;
+    }
+
+    /// <summary>
+    /// Text drawn on a filled accent: 85% of the way to the opposite brightness,
+    /// then further only when that is not enough.
+    /// <para>
+    /// A light blue accent needs near-white text, and stepping 2% at a time never
+    /// quite gets there because of rounding, so the last stretch is solved. The
+    /// accent itself does not move.
+    /// </para>
+    /// </summary>
+    private static Color TextOn(Color accent, double target = 5.0)
+    {
+        Color away = Luminance(accent) > 0.5 ? Colors.Black : Colors.White;
+        Color start = Mix(accent, away, 0.85);
+        if (Contrast(start, accent) >= target) return start;
+
+        double low = 0.85, high = 1.0;
+        for (int step = 0; step < 24; step++)
+        {
+            double middle = (low + high) / 2;
+            if (Contrast(Mix(accent, away, middle), accent) >= target) high = middle;
+            else low = middle;
+        }
+
+        return Mix(accent, away, high);
+    }
+
+    /// <summary>The information blue the focus ring and links are built from.</summary>
+    private static readonly Color InformationBlue = Color.Parse("#78AEE8");
+
+    /// <summary>The selected-row bar in the shipped dark palette.</summary>
+    private static readonly Color SelectionStart = Color.Parse("#8A98A6");
+
+    /// <summary>
+    /// Every shared token for this palette, with the contrast each one needs.
+    /// <para>
+    /// Text and links are raised to 4.5:1 on the background; the border of a
+    /// field, the focus ring and the selected-row bar are raised to 3:1 on the
+    /// surface they sit on. The selection bar is then kept clearly dimmer than
+    /// the accent, so a selected row can never read as a healthy marker.
+    /// </para>
+    /// </summary>
+    public IReadOnlyDictionary<string, Color> Tokens()
+    {
+        Color surface = Parse(Surface, "#14191F");
+        Color panel = Parse(Panel, "#191F26");
+        Color border = Parse(Border, "#303C47");
+        Color text = Parse(Text, "#E8EEF3");
+        Color muted = Parse(Muted, "#A3AFBA");
+        Color accent = Parse(Accent, "#55C7AD");
+
+        Color card = Mix(surface, panel, 0.5);
+        Color raised = Mix(panel, text, 0.08);
+
+        Color selection = AtLeast(SelectionStart, raised, 3.0);
+        double limiter = Contrast(accent, raised) * 0.9;
+        for (int step = 0; step < 12 && Contrast(selection, raised) >= limiter; step++)
+            selection = Mix(selection, raised, 0.05);
+
+        return new Dictionary<string, Color>
+        {
+            ["AppBackground"] = surface,
+            ["NavSurface"] = panel,
+            ["PrimarySurface"] = card,
+            ["RaisedSurface"] = raised,
+            ["SubtleSeparator"] = Mix(surface, border, 0.55),
+            ["ControlBorder"] = AtLeastOn(Mix(border, text, 0.35), 3.0, surface, card, raised),
+            ["MainText"] = text,
+            ["MutedText"] = AtLeast(muted, surface, 4.5),
+            ["AccentTeal"] = accent,
+            ["OnPrimaryText"] = TextOn(accent),
+            ["SelectionIndicator"] = selection,
+            ["FocusRing"] = AtLeast(InformationBlue, surface, 3.5),
+            ["InfoBlue"] = AtLeast(InformationBlue, surface, 4.5),
+            ["WarningAmber"] = Parse(Warn, "#E6B45D"),
+            ["FaultRed"] = Parse(Down, "#E47777"),
         };
     }
 
@@ -220,6 +335,14 @@ public static class AppTheme
         {
             application.Resources[key] = new SolidColorBrush(colour);
             application.Resources[key.Replace("Brush", "Color")] = colour;
+        }
+
+        // The shared tokens land under their own names, so a view asks for a
+        // job ("the edge of a field") and every theme answers it.
+        foreach (var (key, colour) in palette.Tokens())
+        {
+            application.Resources[key + "Brush"] = new SolidColorBrush(colour);
+            application.Resources[key + "Color"] = colour;
         }
     }
 }

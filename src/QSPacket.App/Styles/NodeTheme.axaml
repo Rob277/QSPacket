@@ -51,6 +51,41 @@
         <SolidColorBrush x:Key="DisabledBrush" Color="{StaticResource DisabledColor}" />
         <SolidColorBrush x:Key="AccentTextBrush" Color="{StaticResource AccentTextColor}" />
 
+        <!-- The shared interface tokens. A view asks for a job by name and every
+             palette answers it; AppTheme works the same list out from the nine
+             colours above, so these values are the shipped dark palette's. -->
+        <Color x:Key="AppBackgroundColor">#14191F</Color>
+        <Color x:Key="NavSurfaceColor">#191F26</Color>
+        <Color x:Key="PrimarySurfaceColor">#171C22</Color>
+        <Color x:Key="RaisedSurfaceColor">#2A3036</Color>
+        <Color x:Key="SubtleSeparatorColor">#232C35</Color>
+        <Color x:Key="ControlBorderColor">#707A83</Color>
+        <Color x:Key="MainTextColor">#E8EEF3</Color>
+        <Color x:Key="MutedTextColor">#A3AFBA</Color>
+        <Color x:Key="AccentTealColor">#55C7AD</Color>
+        <Color x:Key="OnPrimaryTextColor">#0D1E1A</Color>
+        <Color x:Key="SelectionIndicatorColor">#8A98A6</Color>
+        <Color x:Key="FocusRingColor">#78AEE8</Color>
+        <Color x:Key="InfoBlueColor">#78AEE8</Color>
+        <Color x:Key="WarningAmberColor">#E6B45D</Color>
+        <Color x:Key="FaultRedColor">#E47777</Color>
+
+        <SolidColorBrush x:Key="AppBackgroundBrush" Color="{StaticResource AppBackgroundColor}" />
+        <SolidColorBrush x:Key="NavSurfaceBrush" Color="{StaticResource NavSurfaceColor}" />
+        <SolidColorBrush x:Key="PrimarySurfaceBrush" Color="{StaticResource PrimarySurfaceColor}" />
+        <SolidColorBrush x:Key="RaisedSurfaceBrush" Color="{StaticResource RaisedSurfaceColor}" />
+        <SolidColorBrush x:Key="SubtleSeparatorBrush" Color="{StaticResource SubtleSeparatorColor}" />
+        <SolidColorBrush x:Key="ControlBorderBrush" Color="{StaticResource ControlBorderColor}" />
+        <SolidColorBrush x:Key="MainTextBrush" Color="{StaticResource MainTextColor}" />
+        <SolidColorBrush x:Key="MutedTextBrush" Color="{StaticResource MutedTextColor}" />
+        <SolidColorBrush x:Key="AccentTealBrush" Color="{StaticResource AccentTealColor}" />
+        <SolidColorBrush x:Key="OnPrimaryTextBrush" Color="{StaticResource OnPrimaryTextColor}" />
+        <SolidColorBrush x:Key="SelectionIndicatorBrush" Color="{StaticResource SelectionIndicatorColor}" />
+        <SolidColorBrush x:Key="FocusRingBrush" Color="{StaticResource FocusRingColor}" />
+        <SolidColorBrush x:Key="InfoBlueBrush" Color="{StaticResource InfoBlueColor}" />
+        <SolidColorBrush x:Key="WarningAmberBrush" Color="{StaticResource WarningAmberColor}" />
+        <SolidColorBrush x:Key="FaultRedBrush" Color="{StaticResource FaultRedColor}" />
+
         <!-- The theme draws a bar along the selected tab, filled from the system
              accent colour (which on some machines is a stray red line). Selected
              tabs are highlighted instead, so the bar is filled with nothing. -->
@@ -354,8 +389,13 @@
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     </Style>
 
+    <!-- The selected workspace keeps its tint and gains a leading bar in the
+         selection shade: a bar says "you are here", which is a different fact
+         from "this is healthy". -->
     <Style Selector="Button.nav.active">
         <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SelectionIndicatorBrush}" />
+        <Setter Property="BorderThickness" Value="3,0,0,0" />
     </Style>
 
     <Style Selector="Button.nav.active /template/ ContentPresenter#PART_ContentPresenter">
@@ -411,6 +451,29 @@
         <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="4" />
+    </Style>
+
+    <!-- Fields and the command box say where they are: the edge of anything a
+         sysop can type into is drawn in ControlBorder, which is measured to
+         3:1 against the surface it sits on. SubtleSeparator is for dividers. -->
+    <Style Selector="TextBox">
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
+    </Style>
+
+    <Style Selector="ComboBox">
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
+    </Style>
+
+    <!-- Keyboard focus is its own state, drawn in the focus ring shade with a
+         gap around it, so it is never mistaken for hover or for selection. -->
+    <Style Selector="TextBox:focus-within /template/ Border#PART_BorderElement">
+        <Setter Property="BorderBrush" Value="{DynamicResource FocusRingBrush}" />
+        <Setter Property="BorderThickness" Value="2" />
+    </Style>
+
+    <Style Selector="Button:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="BorderBrush" Value="{DynamicResource FocusRingBrush}" />
+        <Setter Property="BorderThickness" Value="2" />
     </Style>
 
     <!-- DataGrid defaults that suit a dense status table.

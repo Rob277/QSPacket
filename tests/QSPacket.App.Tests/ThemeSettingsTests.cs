@@ -72,6 +72,61 @@ public class ThemeSettingsTests
         Assert.Equal("#FF0000", accent.Hex);
     }
 
+    /// <summary>
+    /// Every preset must answer every token name, at the contrast that job
+    /// needs. A theme that skipped a token would fall back to a dark shade on a
+    /// light page, which is the one thing a light theme is for.
+    /// </summary>
+    [Fact]
+    public void EveryThemeDefinesEveryToken_AtTheContrastItNeeds()
+    {
+        foreach (var theme in ThemePresets.All)
+        {
+            IReadOnlyDictionary<string, Color> tokens = theme.Palette.Tokens();
+
+            foreach (string key in ThemePalette.TokenKeys)
+                Assert.True(tokens.ContainsKey(key), $"{theme.Name} has no {key}");
+
+            double Text(Color a, Color b) => ThemePalette.Contrast(a, b);
+
+            Color surface = tokens["AppBackground"];
+            Color card = tokens["PrimarySurface"];
+            Color nav = tokens["NavSurface"];
+            Color raised = tokens["RaisedSurface"];
+
+            foreach (Color behind in new[] { surface, card, nav })
+            {
+                Assert.True(Text(tokens["MainText"], behind) >= 4.5,
+                    $"{theme.Name}: MainText on a surface is {Text(tokens["MainText"], behind):F2}");
+                Assert.True(Text(tokens["MutedText"], behind) >= 4.5,
+                    $"{theme.Name}: MutedText on a surface is {Text(tokens["MutedText"], behind):F2}");
+            }
+
+            Assert.True(Text(tokens["InfoBlue"], surface) >= 4.5,
+                $"{theme.Name}: InfoBlue is {Text(tokens["InfoBlue"], surface):F2}");
+            Assert.True(Text(tokens["OnPrimaryText"], tokens["AccentTeal"]) >= 4.5,
+                $"{theme.Name}: OnPrimaryText on the accent is {Text(tokens["OnPrimaryText"], tokens["AccentTeal"]):F2}");
+
+            foreach (Color behind in new[] { surface, card })
+            {
+                Assert.True(Text(tokens["ControlBorder"], behind) >= 3.0,
+                    $"{theme.Name}: ControlBorder on a surface is {Text(tokens["ControlBorder"], behind):F2}");
+                Assert.True(Text(tokens["FocusRing"], behind) >= 3.0,
+                    $"{theme.Name}: FocusRing on a surface is {Text(tokens["FocusRing"], behind):F2}");
+            }
+
+            Assert.True(Text(tokens["ControlBorder"], raised) >= 3.0,
+                $"{theme.Name}: ControlBorder on RaisedSurface is {Text(tokens["ControlBorder"], raised):F2}");
+
+            // Present, visible, and quieter than the healthy marker.
+            double bar = Text(tokens["SelectionIndicator"], raised);
+            double accent = Text(tokens["AccentTeal"], raised);
+            Assert.True(bar >= 3.0, $"{theme.Name}: SelectionIndicator on RaisedSurface is {bar:F2}");
+            Assert.True(bar < accent,
+                $"{theme.Name}: SelectionIndicator {bar:F2} is not dimmer than the accent {accent:F2}");
+        }
+    }
+
     [Fact]
     public void TheShippedThemesAreOffered()
     {
