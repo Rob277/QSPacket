@@ -217,6 +217,37 @@ public sealed class ScaleDivideConverter : IMultiValueConverter
         throw new NotSupportedException();
 }
 
+/// <summary>
+/// The room a scaled layout has, in its own units, but never less than the
+/// design's floor: viewport divided by scale, held at or above the floor.
+/// <para>
+/// The page takes exactly the window's height, so a workspace with its own
+/// scroll pane (the console) is bounded and scrolls inside itself instead of
+/// growing the page. Below the floor there is not enough room to lay the design
+/// out, and the page keeps the floor so the window's scroll viewer takes over.
+/// </para>
+/// </summary>
+public sealed class ScaleFloorConverter : IMultiValueConverter
+{
+    public object? Convert(IList<object?> values, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (values.Count < 3
+            || values[0] is not double size
+            || values[1] is not double scale
+            || values[2] is not double floor
+            || scale <= 0
+            || double.IsNaN(size))
+        {
+            return double.PositiveInfinity;
+        }
+
+        return Math.Max(size / scale, floor);
+    }
+
+    public object[] ConvertBack(object? value, Type[] targetTypes, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
 /// <summary>True when the value is a warning or an error.</summary>
 public sealed class IsProblemConverter : IValueConverter
 {

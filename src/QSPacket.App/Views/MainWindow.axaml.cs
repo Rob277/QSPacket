@@ -1320,22 +1320,26 @@ public partial class MainWindow : Window
 
     private ScrollViewer? _consoleScroll;
 
-    /// <summary>The page offset the console was left at, while it is off screen.</summary>
+    /// <summary>The pane offset the console was left at, while it is off screen.</summary>
     private double _consoleOffset;
 
-    /// <summary>True when the console's own output is the page on screen.</summary>
+    /// <summary>True when the console's own output is the pane on screen.</summary>
     private bool ConsoleIsOnScreen(MainWindowViewModel vm) =>
         vm.IsConsoleWorkspace && vm.SelectedTerminal is { IsConsole: true };
 
     /// <summary>
-    /// Watches the page's scroll viewer. The console output grows the page, so
-    /// that is the position the sysop scrolls: the list itself never shrinks to
-    /// a fixed height. The position is the only record of whether the tail is
-    /// on screen, so the view reads it rather than deciding from a click.
+    /// Watches the console's own scroll viewer, inside the output pane. The
+    /// pane is the position the sysop scrolls, and the position is the only
+    /// record of whether the tail is on screen, so the view reads it rather
+    /// than deciding from a click.
     /// </summary>
     private void HookConsoleScroll()
     {
-        var scroll = this.FindControl<ScrollViewer>("RootScroll");
+        var output = this.FindControl<ListBox>("ConsoleOutput");
+
+        var scroll = output is null
+            ? null
+            : output.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
 
         if (scroll is null || ReferenceEquals(scroll, _consoleScroll)) return;
 

@@ -339,12 +339,14 @@ public sealed class CaptureTests
         Settle(window);
 
         // Scrolled up, as a sysop would: the next three lines wait behind the
-        // tail control. The position is set on the list, not on a flag, so the
-        // picture is the state the view really produces.
-        var root = window.FindControl<ScrollViewer>("RootScroll");
-        Assert.NotNull(root);
+        // tail control. The position is set on the output pane, not on a flag,
+        // so the picture is the state the view really produces.
+        var output = window.FindControl<ListBox>("ConsoleOutput");
+        Assert.NotNull(output);
 
-        root!.Offset = new Avalonia.Vector(0, 0);
+        var root = output!.GetVisualDescendants().OfType<ScrollViewer>().First();
+
+        root.Offset = new Avalonia.Vector(0, 0);
         Settle(window);
 
         Assert.False(

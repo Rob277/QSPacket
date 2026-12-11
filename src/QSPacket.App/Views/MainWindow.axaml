@@ -33,6 +33,7 @@
         <conv:MarkerShapeConverter x:Key="MarkerShape" />
         <conv:PaletteBrushConverter x:Key="PaletteBrush" />
         <conv:ScaleDivideConverter x:Key="ScaleDivide" />
+        <conv:ScaleFloorConverter x:Key="ScaleFloor" />
     </Window.Resources>
 
     <!-- Keyboard: the tabs and the console, without the mouse. A sysop with a
@@ -94,6 +95,17 @@
                 <Binding Path="UiScale" />
             </MultiBinding>
         </DockPanel.MaxWidth>
+        <!--  The page is exactly the window's height, so the Console workspace
+              is bounded and its output scrolls in its own pane. Below the
+              design floor the page keeps the floor and the window's scroll
+              viewer takes over, which is the only case it is here for.  -->
+        <DockPanel.MaxHeight>
+            <MultiBinding Converter="{StaticResource ScaleFloor}">
+                <Binding ElementName="RootScroll" Path="Bounds.Height" />
+                <Binding Path="UiScale" />
+                <Binding Path="BaseWindowHeight" />
+            </MultiBinding>
+        </DockPanel.MaxHeight>
 
         <!--   menu: File is the files the node reads, writes or is set up from;
                Node is what you do with the running node; Setup is every setting,
@@ -1324,41 +1336,6 @@
                         </ItemsControl>
                     </Border>
 
-                    <!-- One row per line, in a virtualised list: a busy node
-                         adds rows, and only the visible ones are drawn. Each
-                         line is selectable, so a diagnostic can be copied. -->
-                    <ListBox x:Name="ConsoleOutput"
-                             AutomationProperties.Name="Console output"
-                             ToolTip.Tip="Right-click a line for the stations and ports it names"
-                             PointerPressed="OnConsoleOutputPointerPressed"
-                             Classes="trace"
-                             IsVisible="{Binding SelectedTerminal.IsConsole}"
-                             ItemsSource="{Binding Console.Lines}"
-                             Padding="6,4"
-                             ScrollViewer.VerticalScrollBarVisibility="Auto"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate x:DataType="vm:ConsoleLine">
-                                <!--  The list measures a row at the length of its
-                                      longest line, so a wrapped row needs the
-                                      console's own width as a cap.  -->
-                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8"
-                                      MaxWidth="{Binding $parent[ListBox].Bounds.Width}"
-                                      Margin="0,0,14,0">
-                                    <TextBlock Classes="console timestamp" Text="{Binding Time}" />
-                                    <SelectableTextBlock Grid.Column="1"
-                                                         Classes="console"
-                                                         Classes.info="{Binding IsInfo}"
-                                                         Classes.command="{Binding IsCommand}"
-                                                         Classes.warning="{Binding IsWarning}"
-                                                         Classes.error="{Binding IsError}"
-                                                         Text="{Binding Text}"
-                                                         TextWrapping="Wrap" />
-                                </Grid>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-
                     <!-- What the open session is attached to, in one line. The same
                          words as the tab tooltip, so there is one answer. -->
                     <Border DockPanel.Dock="Top"
@@ -1372,6 +1349,57 @@
                                    Foreground="{DynamicResource MutedBrush}" />
                     </Border>
 
+                    <!-- The pane holds whichever conversation is open: the
+                         console's list or a station's text. It is the panel's
+                         one filling child, so the output takes the height left
+                         over and scrolls inside it. -->
+                    <Grid>
+                    <Grid IsVisible="{Binding SelectedTerminal.IsConsole}">
+                        <ListBox x:Name="ConsoleOutput"
+                                 AutomationProperties.Name="Console output"
+                                 ToolTip.Tip="Right-click a line for the stations and ports it names"
+                                 PointerPressed="OnConsoleOutputPointerPressed"
+                                 Classes="trace"
+                                 IsVisible="{Binding SelectedTerminal.IsConsole}"
+                                 ItemsSource="{Binding Console.Lines}"
+                                 Padding="6,4"
+                                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ConsoleLine">
+                                    <!--  The list measures a row at the length of its
+                                          longest line, so a wrapped row needs the
+                                          console's own width as a cap.  -->
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8"
+                                          MaxWidth="{Binding $parent[ListBox].Bounds.Width}"
+                                          Margin="0,0,14,0">
+                                        <TextBlock Classes="console timestamp" Text="{Binding Time}" />
+                                        <SelectableTextBlock Grid.Column="1"
+                                                             Classes="console"
+                                                             Classes.info="{Binding IsInfo}"
+                                                             Classes.command="{Binding IsCommand}"
+                                                             Classes.warning="{Binding IsWarning}"
+                                                             Classes.error="{Binding IsError}"
+                                                             Text="{Binding Text}"
+                                                             TextWrapping="Wrap" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+
+                        <!--  Scrolled up: the wait is counted in the pane, just
+                              above the tabs, where the newest line is missing. -->
+                        <Button Classes="tab"
+                                Content="{Binding Console.NewLinesText}"
+                                IsVisible="{Binding ShowsNewLines}"
+                                Command="{Binding Console.JumpToNewestCommand}"
+                                HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                Margin="0,0,14,10"
+                                FontSize="12"
+                                AutomationProperties.Name="{Binding Console.NewLinesText}"
+                                ToolTip.Tip="Go to the newest line. The console stays where you put it until you press this." />
+                    </Grid>
+
                     <TextBox x:Name="SessionOutput"
                              AutomationProperties.Name="Session output"
                              IsVisible="{Binding !SelectedTerminal.IsConsole}"
@@ -1383,6 +1411,7 @@
                              Padding="10"
                              ScrollViewer.VerticalScrollBarVisibility="Auto"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+                    </Grid>
                 </DockPanel>
             </Border>
 
@@ -1998,19 +2027,6 @@
     </DockPanel>
     </LayoutTransformControl>
     </ScrollViewer>
-
-    <!--  The console's tail control, drawn over the page rather than inside
-          it: the page is what scrolled, so a control in the page would be
-          above the fold exactly when it is needed.  -->
-    <Button Classes="tab"
-            Content="{Binding Console.NewLinesText}"
-            IsVisible="{Binding ShowsNewLines}"
-            Command="{Binding Console.JumpToNewestCommand}"
-            HorizontalAlignment="Right" VerticalAlignment="Bottom"
-            Margin="0,0,26,18"
-            FontSize="12"
-            AutomationProperties.Name="{Binding Console.NewLinesText}"
-            ToolTip.Tip="Go to the newest line. The console stays where you put it until you press this." />
 
     <!--  Notices: the four things worth a glance while the console keeps
           scrolling. Dismissed one by one, newest on top.  -->
