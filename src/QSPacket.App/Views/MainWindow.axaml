@@ -10,7 +10,7 @@
         x:DataType="vm:MainWindowViewModel"
         Title="QSPacket"
         Width="1200" Height="780"
-        MinWidth="960" MinHeight="600"
+        MinWidth="{Binding MinWindowWidth}" MinHeight="{Binding MinWindowHeight}"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource SurfaceBrush}">
 
@@ -676,9 +676,7 @@
                                         Classes="tab"
                                         ToolTip.Tip="Send or receive a file over this session (YAPP)" />
                             </StackPanel>
-                            <Border Grid.Column="2" Width="1" Margin="8,3"
-                                    Background="{DynamicResource BorderBrush}" />
-                            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4">
+                            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" Margin="4,0,0,0">
                                 <Button Content="{Binding Console.PauseButtonText}"
                                         Command="{Binding Console.TogglePauseCommand}"
                                         Classes="tab"
@@ -1140,6 +1138,7 @@
                                              Text="{Binding State.VisibleTable.Search, Mode=TwoWay}"
                                              PlaceholderText="Find a call, alias or port"
  MinHeight="26"
+                                             ClipToBounds="True"
                                              ToolTip.Tip="Narrow the rows to those that match" />
                                     <Button Grid.Column="1" Content="Clear" MinWidth="58"
                                             Command="{Binding State.ClearTableSearchCommand}" />

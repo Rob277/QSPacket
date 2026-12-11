@@ -929,6 +929,53 @@ public class NodeCommandServerTests : IAsyncDisposable
 
 
     /// <summary>
+    /// A sysop types C at the console for a port that has no AX.25 listener.
+    /// The node must say the connect failed, and the assistant's rule must see
+    /// it: the count is kept in the session layer, not in the desktop window.
+    /// </summary>
+    [Fact]
+    public async Task Console_C_on_a_port_with_no_listener_counts_a_failed_connect()
+    {
+        await ConnectStationAsync();
+
+        var spare = new PortConfig
+        {
+            PortNum = 2, Id = "spare", Type = "INTERNAL", Band = PortBand.NonRadio,
+        };
+
+        _config.Ports.Add(spare);
+        _runtime.ApplyPortConfig([_port!, spare]);
+
+        // Port 2 runs, but no session listener is attached to it.
+        await using var pair = new CrossedPairTransport();
+        await using var manager = new PortManager(_runtime, _ => pair.StationB);
+        _server.Ports = manager;
+        await manager.OpenPortAsync(spare);
+
+        int before = _runtime.RecentConnectFailures.Count;
+
+        await SendAsync("C 2 W1ABC");
+
+        // The connect runs in the background, so wait for its failure line.
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        string reply;
+
+        do
+        {
+            reply = Reply();
+            if (reply.Contains("Connect failed", StringComparison.Ordinal)) break;
+            await Task.Delay(25);
+        }
+        while (DateTime.UtcNow < deadline);
+
+        Assert.Contains("Connect failed", reply);
+        Assert.Contains("No AX.25 listener", reply);
+        Assert.True(
+            _runtime.RecentConnectFailures.Count > before,
+            "typing C must add to the failed-connect count");
+    }
+
+    /// <summary>
     /// The command list is the node's own words, so the test asserts on what it
     /// actually says rather than on command names it happens to mention.
     /// </summary>

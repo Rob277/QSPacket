@@ -17,6 +17,35 @@ public partial class MainWindow : Window
 {
     private SetupWizardWindow? _wizard;
     private SetupMenuWindow? _setup;
+
+    /// <summary>
+    /// Fits the window to the screen it opens on. At 125% display scaling a
+    /// 1366x768 laptop has about 1093x614 layout units, which is smaller than
+    /// the default 1200x780: without this the bottom of the window sits under
+    /// the task bar and the status line cannot be read.
+    /// </summary>
+    protected override void OnOpened(EventArgs e)
+    {
+        base.OnOpened(e);
+
+        var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+        if (screen is null) return;
+
+        double scaling = screen.Scaling <= 0 ? 1 : screen.Scaling;
+        double roomWidth = screen.WorkingArea.Width / scaling - 16;
+        double roomHeight = screen.WorkingArea.Height / scaling - 16;
+
+        if (roomWidth <= 0 || roomHeight <= 0) return;
+
+        // A text size above 100% makes the layout larger, and the floor with it.
+        // The floor is lowered to the screen, or the window could not be sized
+        // to fit at all; the content still scales and can scroll in its panels.
+        if (MinWidth > roomWidth) MinWidth = roomWidth;
+        if (MinHeight > roomHeight) MinHeight = roomHeight;
+
+        if (Width > roomWidth) Width = roomWidth;
+        if (Height > roomHeight) Height = roomHeight;
+    }
     private ApplicationsWindow? _applications;
     private LogWindow? _log;
     private ForwardingWindow? _forwarding;

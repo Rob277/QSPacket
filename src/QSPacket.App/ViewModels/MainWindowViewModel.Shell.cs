@@ -95,6 +95,16 @@ public sealed partial class MainWindowViewModel
     /// </summary>
     public ITransform UiTransform => new ScaleTransform(UiScale, UiScale);
 
+    /// <summary>
+    /// The smallest window that still fits the layout at this text size. The
+    /// window's floor is 960x600 at 100%, so at 125% the floor is 1200x750.
+    /// Without this the content is scaled but the window is not, and the bottom
+    /// and right edges are clipped.
+    /// </summary>
+    public double MinWindowWidth => 960 * UiScale;
+
+    public double MinWindowHeight => 600 * UiScale;
+
     public string TextScaleLabel => $"Text size: {_shell.TextScalePercent}%";
 
     [RelayCommand]
@@ -112,6 +122,8 @@ public sealed partial class MainWindowViewModel
 
         OnPropertyChanged(nameof(UiScale));
         OnPropertyChanged(nameof(UiTransform));
+        OnPropertyChanged(nameof(MinWindowWidth));
+        OnPropertyChanged(nameof(MinWindowHeight));
         OnPropertyChanged(nameof(TextScaleLabel));
 
         SaveShell();
@@ -135,6 +147,8 @@ public sealed partial class MainWindowViewModel
 
         OnPropertyChanged(nameof(UiScale));
         OnPropertyChanged(nameof(UiTransform));
+        OnPropertyChanged(nameof(MinWindowWidth));
+        OnPropertyChanged(nameof(MinWindowHeight));
         OnPropertyChanged(nameof(TextScaleLabel));
     }
 

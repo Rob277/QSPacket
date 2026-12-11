@@ -514,7 +514,9 @@ Deviations from the steps, all deliberate:
   RF caller's `C`, NET/ROM and forwarding all add to the same fact. A call that is
   cancelled (the operator typed BYE) or that times out is not counted: a station that
   would not answer and an operator who changed their mind are different events. A third
-  test proves a live outbound call counts nothing.
+  test proves a live outbound call counts nothing, and a fourth types `C 2 W1ABC` at a
+  real station console, on a running port with no listener, and checks both the
+  "Connect failed: No AX.25 listener..." reply and the count.
 - **Only one change is proposed, and only one value can be proven.** `TXDELAY` 0 is
   wrong for every mode: the modem starts data before it is on the air. The rule names the
   one value the packet standard uses at 1200 baud and nothing else. No other fact the node
@@ -616,10 +618,23 @@ and **History** past the panel edge, where they could not be clicked. The toolba
 a docked title with a wrapping button row, so those two fall to a second line at 960 px;
 a new screenshot after the change shows all six buttons.
 
-What the pictures did not cover: DPI is fixed at 1.0 headless, so **125% scaling is still
-unchecked**; a port card with real ports was not captured, because the card list is a
-snapshot taken when the window is built and the harness could not start ports without
-touching audio devices; window chrome, dialogs and popups are not captured.
+**125% scaling, checked 11 December 2026.** Headless DPI is fixed at 1.0, so the check
+copied what a 125% screen leaves rather than the DPI itself: the main window at 1200x750
+(the smallest area a 1366x768 laptop has at 125%), Setup at 700x560, the wizard at
+640x520, and the main window again at the app's own 130% text size. Two real faults came
+out of it. The window's floor stayed 960x600 while the layout grew, so the bottom and
+right edges were clipped at a large text size; the floor now grows with the text size
+(1248x780 at 130%) and the window is fitted to the screen's work area when it opens, so
+it cannot open taller than the desktop. The console toolbar also left a stray separator
+tick at the start of its wrapped second line; it is gone. Setup and the wizard were
+looked at at their smallest sizes and needed no change: their body scrolls, and the
+footer buttons stay whole.
+
+What the pictures still do not cover: DPI is fixed at 1.0 headless, so true OS scaling is
+approximated by the smaller layout area; a port card with real ports was not captured,
+because the card list is a snapshot taken when the window is built and the harness could
+not start ports without touching audio devices; window chrome, dialogs and popups are not
+captured.
 
 Where each fact is reported, after N8, N11 and N13, so nothing is said twice by accident:
 
