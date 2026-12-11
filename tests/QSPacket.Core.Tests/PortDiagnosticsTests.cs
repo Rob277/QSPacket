@@ -185,6 +185,108 @@ public class PortDiagnosticsTests
         Assert.Equal("none", diagnostics.LastError);
     }
 
+    // ------------------------------------------------------------ fault chain
+
+    private static PortStatus Serial(bool up, PortFailureStage stage, string reason = "") => new()
+    {
+        PortNum = 2,
+        Id = "vhf",
+        Type = "ASYNC",
+        IsActive = up,
+        StatusMessage = reason,
+        FailedStage = stage,
+    };
+
+    private static PortConfig SerialConfig() => new()
+    {
+        PortNum = 2,
+        Id = "vhf",
+        Type = "ASYNC",
+        ComPort = "COM3",
+        BaudRate = 9600,
+    };
+
+    [Fact]
+    public void A_serial_fault_names_the_COM_port_as_the_link_that_failed()
+    {
+        var chain = PortFaultChain.Build(
+            Serial(up: false, PortFailureStage.Device, "Access to the port 'COM3' is denied."),
+            SerialConfig());
+
+        Assert.True(chain.HasFailedLink);
+        Assert.Equal("COM3", chain.FailedLink!.Name);
+        Assert.Contains("Port vhf down", chain.LinkLine);
+        Assert.Contains("Serial link not checked", chain.LinkLine);
+        Assert.Contains("COM3 failed", chain.LinkLine);
+    }
+
+    [Fact]
+    public void A_link_fault_names_the_modem_program_and_leaves_the_device_unchecked()
+    {
+        var status = new PortStatus
+        {
+            PortNum = 3,
+            Id = "hf",
+            IsActive = false,
+            StatusMessage = "No connection could be made because the target machine actively refused it.",
+            FailedStage = PortFailureStage.Transport,
+        };
+
+        var chain = PortFaultChain.Build(
+            status,
+            new PortConfig { PortNum = 3, Id = "hf", Type = "ASYNC", TcpPort = 8001 });
+
+        Assert.Equal("Modem at 127.0.0.1:8001", chain.FailedLink!.Name);
+        Assert.Single(chain.Links, link => link.HasFailed);
+    }
+
+    [Fact]
+    public void An_up_port_has_no_failed_link()
+    {
+        var chain = PortFaultChain.Build(
+            Serial(up: true, PortFailureStage.Device), SerialConfig());
+
+        Assert.False(chain.HasFailedLink);
+        Assert.All(chain.Links, link => Assert.Equal(PortFaultChain.Up, link.State));
+    }
+
+    /// <summary>
+    /// A port that is down for a reason outside the chain — an AXUDP link the
+    /// sysop switched off, or a node that has not started — says so at the port
+    /// and never marks a cable as failed.
+    /// </summary>
+    [Fact]
+    public void A_port_down_with_no_recorded_stage_names_no_faulty_link()
+    {
+        var chain = PortFaultChain.Build(
+            Serial(up: false, PortFailureStage.None, "AXIPUDP is off in Setup, so this AXUDP link was not opened."),
+            SerialConfig());
+
+        Assert.False(chain.HasFailedLink);
+        Assert.Contains("AXIPUDP is off", chain.Links[1].Detail);
+        Assert.Contains("not checked", chain.LinkLine);
+    }
+
+    [Fact]
+    public void A_soundcard_fault_shows_the_Dire_Wolf_link_and_its_audio_device()
+    {
+        var status = new PortStatus
+        {
+            PortNum = 1,
+            Id = "vhf",
+            IsActive = false,
+            StatusMessage = "Dire Wolf did not open its KISS port.",
+            FailedStage = PortFailureStage.Transport,
+        };
+
+        var chain = PortFaultChain.Build(
+            status,
+            new PortConfig { PortNum = 1, Id = "vhf", Type = "SOUNDCARD", AudioDevice = "0.0.0.0" });
+
+        Assert.Equal("Dire Wolf", chain.FailedLink!.Name);
+        Assert.Contains("0.0.0.0", chain.LinkLine);
+    }
+
     [Fact]
     public void BadFramesAreCountedInWords()
     {

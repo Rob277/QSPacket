@@ -34,7 +34,8 @@ public sealed record PortDiagnostics(
     string AudioDevice,
     string Ptt,
     string BadFrames,
-    string LastError)
+    string LastError,
+    PortFaultChain? Chain = null)
 {
     /// <summary>How many error events the log keeps for matching, newest first.</summary>
     public const int ErrorScanLimit = 200;
@@ -65,7 +66,8 @@ public sealed record PortDiagnostics(
             status.FramesBad == 0
                 ? "none"
                 : status.FramesBad == 1 ? "1 bad frame" : $"{status.FramesBad} bad frames",
-            LastErrorFor(status, config, events));
+            LastErrorFor(status, config, events),
+            PortFaultChain.Build(status, config));
     }
 
     /// <summary>The rows the details panel shows, in the order a fault is read.</summary>

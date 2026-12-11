@@ -127,6 +127,10 @@ public sealed class NodeRuntime
 
             port.IsActive = active;
             port.StatusMessage = active ? null : reason ?? "Inactive";
+
+            // A working port has no failed link, and a reason set from outside
+            // the open path carries no stage: both are cleared here.
+            if (active) port.FailedStage = PortFailureStage.None;
         }
 
         RaiseStateChanged();

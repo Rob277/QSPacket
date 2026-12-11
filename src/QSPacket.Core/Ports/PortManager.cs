@@ -233,7 +233,9 @@ public sealed class PortManager : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            Fail(config.PortNum, ex.Message);
+            // Making the transport failed: the modem program or the peer named
+            // in the config is the link that did not answer.
+            Fail(config.PortNum, ex.Message, PortFailureStage.Transport);
             throw;
         }
 
@@ -246,7 +248,14 @@ public sealed class PortManager : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            Fail(config.PortNum, ex.Message);
+            // Opening it failed. A serial port has a COM port behind the link,
+            // so the device is the honest place to point; a TCP or Dire Wolf
+            // link has no separate device and fails on the link itself.
+            PortFailureStage stage = config.ComPort.Trim().Length > 0
+                ? PortFailureStage.Device
+                : PortFailureStage.Transport;
+
+            Fail(config.PortNum, ex.Message, stage);
             await managed.DisposeAsync();
             _ports.Remove(config.PortNum);
             throw;
@@ -582,8 +591,10 @@ public sealed class PortManager : IAsyncDisposable
         });
     }
 
-    private void Fail(int portNum, string reason)
+    private void Fail(int portNum, string reason, PortFailureStage stage = PortFailureStage.None)
     {
+        if (_runtime.FindPort(portNum) is { } status) status.FailedStage = stage;
+
         _runtime.SetPortState(portNum, active: false, reason: reason);
         PortStateChanged?.Invoke(this, new PortStateChangedEventArgs
         {

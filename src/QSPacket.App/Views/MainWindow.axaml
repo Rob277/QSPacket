@@ -464,6 +464,20 @@
                                                            AutomationProperties.Name="Traffic for the last minute on this port"
                                                            ToolTip.Tip="Frames in and out on this port, second by second, for the last minute. A flat line means no traffic." />
 
+                                                <!-- a down port names the link that failed, so
+                                                     the cable, the modem program and the config
+                                                     are not all suspects at once -->
+                                                <TextBlock Classes="caption" Text="{Binding FaultChainLine}"
+                                                           IsVisible="{Binding HasFaultChain}"
+                                                           Foreground="{DynamicResource MutedBrush}"
+                                                           TextWrapping="Wrap" Margin="15,2,0,0"
+                                                           AutomationProperties.Name="Port fault chain"
+                                                           ToolTip.Tip="The path this port's traffic takes, from the program to the radio. The failed link is the one to look at first." />
+                                                <TextBlock Classes="caption" Text="{Binding FaultChainReason}"
+                                                           IsVisible="{Binding HasFaultChainReason}"
+                                                           Foreground="{DynamicResource WarnBrush}"
+                                                           TextWrapping="Wrap" Margin="15,0,0,0" />
+
                                                 <!-- port actions: details, the traffic for this
                                                      port alone, and a restart that asks first -->
                                                 <StackPanel Orientation="Horizontal" Spacing="5" Margin="15,3,0,0">

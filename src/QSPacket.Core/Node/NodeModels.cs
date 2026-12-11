@@ -200,6 +200,25 @@ public sealed class RoutingTable
 }
 
 /// <summary>
+/// Which link in a port's chain failed, when that is known.
+/// <para>
+/// Set where the failure happened rather than worked out from the message
+/// afterwards, because a guessed fault is worse than an unnamed one.
+/// </para>
+/// </summary>
+public enum PortFailureStage
+{
+    /// <summary>Not known: the port is down for a reason outside its chain.</summary>
+    None,
+
+    /// <summary>The link to the modem program, the TNC or the peer.</summary>
+    Transport,
+
+    /// <summary>The COM port or the soundcard the link sits on.</summary>
+    Device,
+}
+
+/// <summary>
 /// Live status of one port. This is what the PORTS table displays, and what the
 /// node reports over RF when a user asks.
 /// </summary>
@@ -232,6 +251,12 @@ public sealed class PortStatus
     /// false so the UI can explain the problem rather than just showing "down".
     /// </summary>
     public string? StatusMessage { get; set; }
+
+    /// <summary>
+    /// Which link failed, when the open attempt knew. Cleared when the port
+    /// comes up, so an old fault cannot be shown on a working port.
+    /// </summary>
+    public PortFailureStage FailedStage { get; set; } = PortFailureStage.None;
 
     public DateTimeOffset? LastActivity { get; set; }
 

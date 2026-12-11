@@ -1038,6 +1038,23 @@ public sealed record PortRow(
     /// <summary>What the details panel shows, or null when the window has none.</summary>
     public PortDiagnostics? Diagnostics { get; init; }
 
+    /// <summary>
+    /// The chain a down port's traffic follows, in one line, with the failed
+    /// link named when the open attempt knew which one it was. Empty for a port
+    /// that is up: a working port needs no fault to read.
+    /// </summary>
+    public string FaultChainLine => IsActive ? "" : Diagnostics?.Chain?.LinkLine ?? "";
+
+    public bool HasFaultChain => FaultChainLine.Length > 0;
+
+    /// <summary>The failed link's reason, or the plain reason when none was named.</summary>
+    public string FaultChainReason =>
+        IsActive ? ""
+        : Diagnostics?.Chain?.FailedLink?.Detail
+          ?? (StatusMessage.Length > 0 ? StatusMessage : "");
+
+    public bool HasFaultChainReason => FaultChainReason.Length > 0;
+
     public bool HasDiagnostics => Diagnostics is not null;
 
     public string SummaryText => Diagnostics?.Summary ?? StatusMessage;

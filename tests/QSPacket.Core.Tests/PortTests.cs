@@ -249,6 +249,31 @@ public class PortManagerTests
         Assert.Contains("COM9999", ex.Message);
         Assert.False(runtime.FindPort(1)!.IsActive);
         Assert.NotNull(runtime.FindPort(1)!.StatusMessage);
+
+        // The port card points at the COM port, not at the config: that is the
+        // link the open attempt failed on.
+        Assert.Equal(PortFailureStage.Device, runtime.FindPort(1)!.FailedStage);
+    }
+
+    [Fact]
+    public async Task OpenPort_WithAClosedTcpPort_RecordsTheLinkAsTheFailure()
+    {
+        var runtime = new NodeRuntime();
+        var config = new PortConfig
+        {
+            PortNum = 1,
+            Id = "hf",
+            Type = "ASYNC",
+            IpAddr = "127.0.0.1",
+            TcpPort = 1,
+        };
+        runtime.ApplyPortConfig([config]);
+
+        await using var manager = new PortManager(runtime);
+
+        await Assert.ThrowsAnyAsync<Exception>(() => manager.OpenPortAsync(config));
+
+        Assert.Equal(PortFailureStage.Transport, runtime.FindPort(1)!.FailedStage);
     }
 
     [Fact]

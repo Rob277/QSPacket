@@ -1,6 +1,6 @@
 # Plan 4 — The new sysop experience
 
-**Status:** started — N1 to N7 done, N8 to N12 remain (N9 dropped). **Owner:** Rob. **Last updated:** 11 December 2026.
+**Status:** started — N1 to N8 done, N10 to N12 remain (N9 dropped). **Owner:** Rob. **Last updated:** 11 December 2026.
 
 **Where this came from:** an outside review of the program as a first-time sysop sees it.
 Its main point is right: QSPacket already does most of what a node needs, but it says
@@ -14,7 +14,7 @@ tell what is wrong when it is not working, without reading hex or a manual.
 
 ## Chunk checklist
 
-N1 to N7 are done. The "size" column is the order of work, smallest first. The "have" column
+N1 to N8 are done. The "size" column is the order of work, smallest first. The "have" column
 says what the program already does today, so no chunk builds a second copy of
 something that exists.
 
@@ -27,7 +27,7 @@ something that exists.
 | N5 | **Plain-English notes on port timing** | medium | Config notes explain some directives; TXDelay, TXTail, Persist and Slot had none | **done** — see the note under N5 |
 | N6 | **"What did you buy?" hardware picker** | medium | Four start presets by radio set, and a per-port kind list; no picker by hardware | **done** — see the note under N6 |
 | N7 | **Traffic sparkline on each port card** | medium | The dashboard has minute rates, tiles and a fault list; no per-port history | **done** — see the note under N7 |
-| N8 | **Port fault chain** | medium–large | A down port shows one sentence of reason | not started |
+| N8 | **Port fault chain** | medium–large | A down port showed one sentence of reason | **done** — see the note under N8 |
 | N9 | **Forwarding board** | — | The Forwarding window has per-peer cards, why each item waits, retry and transcript | **dropped** — the list stays |
 | N10 | **VU meter and RX audio monitor** | large, needs research | No audio level is measured anywhere in the program | not started — kept, waits on a decision and a test machine |
 | N11 | **Assistant that suggests, not just answers** | large, needs care | `ASK` answers questions, and `CONFIRM` applies a proposal; nothing watches the log | not started |
@@ -361,6 +361,25 @@ sysop cannot tell whether to check the cable, the modem program or the configura
 
 **Done when:** a down port names the link that failed, and no state is shown that the
 node did not observe.
+
+**Done, 11 December 2026.** The failure stage is recorded where it happens, not guessed
+from the message afterwards: `PortManager` marks the link as failed when the transport
+could not be made, and the device when a serial open fails, so the recorded stage is a
+fact of the attempt. `PortStatus.FailedStage` carries it and is cleared when the port
+comes up. `PortFaultChain` then builds the chain for the port card: **Node**, the
+**port**, the **link** named in the config (Dire Wolf, the modem at `host:port`, the
+serial link or the peer) and the **device** when there is one (the COM port or the audio
+device). A down port shows one line, for example `Node up · Port vhf down · Serial link
+not checked · COM3 failed`, with the failed link's reason under it in the warning
+colour. A port that is down for a reason outside the chain, such as an AXUDP link
+switched off in Setup, shows the port as down and every later link as "not checked":
+nothing is called failed unless the open attempt said so. Seven tests: serial failure at
+the device, a closed TCP port failing at the link, a soundcard failure naming Dire Wolf
+and its audio device, an up port with no failure, a down port with no recorded stage,
+and two through `PortManager` that check the recorded stage. Not verified: the line was
+not looked at on a screen. The App suite failed once during this chunk and then passed
+583 of 583 three runs in a row; the failure was not named in the output, and it is the
+same headless flake seen before.
 
 ---
 
