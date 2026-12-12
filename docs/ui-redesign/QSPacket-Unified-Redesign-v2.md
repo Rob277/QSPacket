@@ -4,7 +4,7 @@
 **Scope:** Main shell, Dashboard, Console and Network workspaces  
 **Working branch:** `ui/visual-appeal` (frozen snapshot: `ui/control-room-redesign` at `13b7841`; do not commit to it)  
 **Companion plan (separate project):** `QSPacket-Setup-Modem-Plan-v2.md`  
-**Status:** Specification aligned to the code as built. Phases 1–5 are built; Phase 5's two open tests are done (`122c351`); Phase 6 is complete (6g keeps the rail letters; 6h was skipped); Phase 7 is in preparation.
+**Status:** Specification aligned to the code as built. **Phases 0–6 are done.** Phase 7 is pending: the step-by-step script is `docs/ui-redesign/phase7-real-node-script.md`, and the owner runs it on real hardware.
 
 ---
 
@@ -303,10 +303,10 @@ Unchanged. Mailbox, Forwarding, Statistics, Map, Log, User Directory, Topology, 
 | 3 — Console | **Built** | Own-pane scroll, unread badges, focus rules, pinning |
 | 4 — Network | **Built** | Tabs with counts, full width, traffic detail placement |
 | 5 — Navigation completion | **Built** | ↗ marks done. Ctrl+1/2/3 and menu/palette reachability have headless tests (`122c351`); About joined the palette in that commit |
-| 6 — Refinement | **In progress** | Items below |
-| 7 — Validation | **Not started** | Items below |
+| 6 — Refinement | **Done** | 6a–6f built, 6g keeps the letters, 6h skipped |
+| 7 — Validation | **Pending the script** | `phase7-real-node-script.md`, run by the owner on real hardware |
 
-### Phase 6 (one commit per item; gate after each)
+### Phase 6 — done (one commit per item; gate after each)
 
 - **a. Notices:** report how they work now; propose status-bar placement and the banner/Attention duplication (`docs/ui-redesign/phase6-notes.md`) before building.
 - **b. Announcements:** report what Avalonia 12.2.1 offers; build only if supported.
@@ -331,7 +331,7 @@ Unchanged. Mailbox, Forwarding, Statistics, Map, Log, User Directory, Topology, 
 - **Screen reader on Windows:** NVDA and Narrator. Do the state events speak (node start, a port up/down, an incoming session, a new notice)? Do the ticking counters stay silent? The first reading is silent by design: read the window once, then let a port change. If a reader stays silent, first try a larger element, or opacity 1 with text in the background colour: a 1x1, 0.01-opacity element may be skipped as off-screen by UIA.
 - **Notices list by hand, Windows and Linux:** Escape closes it and returns focus to the Notices item; Tab walks the entries; a click outside closes it.
 - Keyboard-only pass in all seven presets, especially Paper.
-- **Real keyboard on Windows and Linux:** Tab order in the three workspaces, every window and every dialog; a focus ring on every control (buttons, text boxes, drop-downs, tick boxes and radio buttons); DataGrid cells take the keyboard and the arrow keys move the selected row. Headless checks cover reachability and the ring, not the real desktop.
+- **Real keyboard on Windows and Linux:** Tab order in the three workspaces, every window and every dialog; a focus ring on every control (buttons, text boxes, drop-downs, tick boxes and radio buttons); the table shows the ring when it holds the keyboard, and the arrow keys move the selected row. Headless checks cover reachability and the ring, not the real desktop.
 - Used against a **real running node**, side by side with the current release UI on `main`.
 - A settings file saved by this branch loads on `main`, and vice versa.
 
@@ -346,8 +346,8 @@ Use SDK 10.0.404 from `global.json` (it lives in `~/.dotnet`):
 ```bash
 export PATH="$HOME/.dotnet:$PATH"
 dotnet build QSPacket.sln -c Release --nologo
-dotnet test tests/QSPacket.Core.Tests/QSPacket.Core.Tests.csproj -c Release --no-build --logger "trx;LogFileName=TestResults/core.trx"
-dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-build --filter "Category!=Captures" --logger "trx;LogFileName=TestResults/app.trx"
+dotnet test tests/QSPacket.Core.Tests/QSPacket.Core.Tests.csproj -c Release --no-build --results-directory TestResults --logger "trx;LogFileName=core.trx"
+dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-build --filter "Category!=Captures" --results-directory TestResults --logger "trx;LogFileName=app.trx"
 ```
 
 A red run is read from its `.trx` before anything else. `TestResults/` is
@@ -398,7 +398,7 @@ dotnet test tests/QSPacket.App.Tests -c Release --no-build --filter "Category=Ca
 
 ## 14. Open decisions for the owner
 
-1. Rail: keep letters or move to icons (Phase 6g).
-2. Node Start/Stop: separate change on `main` using the written proposal?
-3. `.gitattributes` LF rules: apply on `main`?
-4. Should Notices move into the status bar now, or stay an overlay with the duplication fixed (Phase 6a)?
+1. Node Start/Stop: separate change on `main` using the written proposal?
+2. `.gitattributes` LF rules: apply on `main`?
+
+Decided already: the rail keeps the letters D, C and N (6g); Notices live in the status bar (6a).

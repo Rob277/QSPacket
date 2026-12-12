@@ -16,6 +16,16 @@ redesign, and they are **not** fixed on `ui/visual-appeal`.
 - **Effect:** timing. It passes when run alone, and it passed in the other two
   runs of the same suite.
 
+## `VaraLinkTests.AFaultyLengthIsReportedRatherThanDelivered`
+
+- **Count:** 1 failure, on the 6f+1 gate (December 2026, commit `592ee6f`).
+- **Message:** `System.InvalidOperationException : The data socket is not connected.`,
+  at `VaraLinkTests.cs:489`, called from the test at line 204.
+- **Shape:** a stub VARA link is still connecting when the test sends a bad
+  length. The known report for `VaraLinkTests.AnInboundSessionRaisesTheFramesItCarries`
+  has the same message, so this is the same family. It passed on the rerun and
+  on the three runs before it.
+
 ## Reported but not reproduced
 
 Two more tests failed once each earlier in the redesign work:
