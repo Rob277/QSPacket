@@ -1923,6 +1923,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
                 "", "warning", check.Sentence, ActivityEntry.Warning,
                 check.FixLabel, check.FixKey)));
 
+        // The exposure and model warnings are one row, not six: they are read in
+        // the Warnings table, and one row cannot push a fault off the cap.
+        if (ReviewWarnings.Row(Notes) is { } review) rows.Add(review);
+
         return rows;
     }
 
@@ -2082,35 +2086,19 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     }
 
 
-    /// <summary>
-    /// The note the banner shows: the worst one that has not been dismissed.
-    /// Null when there is nothing to say, which is most of the time.
-    /// </summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasNote))]
-    [NotifyPropertyChangedFor(nameof(NoteText))]
-    private ConfigNote? _currentNote;
-
-    /// <summary>Every note still to be read, worst first. For a test or a count.</summary>
+    /// <summary>Every current note, worst first. For a test or a count.</summary>
     public IReadOnlyList<ConfigNote> Notes { get; private set; } = [];
 
-    public bool HasNote => CurrentNote is not null;
-
-    public string NoteText => CurrentNote?.Text ?? "";
-
     /// <summary>
-    /// Re-reads the notes for the configuration now running. Called at start,
-    /// after a reload and after a dismissal; the notes are conditions, so they
-    /// are worked out again rather than remembered.
+    /// Re-reads the notes for the configuration now running. Called at start
+    /// and after a reload; the notes are conditions, so they are worked out
+    /// again rather than remembered, and a condition that is still true cannot
+    /// be dismissed away.
     /// </summary>
     public void RefreshNotes()
     {
-        var notes = ConfigNotes.Build(
+        Notes = ConfigNotes.Build(
             Config, _safeMode, ModelFileMissing(), Licenses?.DatabaseAsOf, DateTimeOffset.UtcNow);
-        var dismissed = new ConfigNoteStore(DataDirectory).Dismissed();
-
-        Notes = notes.Where(note => !dismissed.Contains(note.Id)).ToList();
-        CurrentNote = Notes.FirstOrDefault();
     }
 
     /// <summary>
@@ -2183,16 +2171,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     {
         string path = Config.LlmModelPath.Trim();
         return Config.LlmEnabled && path.Length > 0 && !File.Exists(path);
-    }
-
-    /// <summary>Hides the note on screen; the next start keeps it hidden.</summary>
-    [RelayCommand]
-    private void DismissNote()
-    {
-        if (CurrentNote is not { } note) return;
-
-        new ConfigNoteStore(DataDirectory).Dismiss(note.Id);
-        RefreshNotes();
     }
 
     /// <summary>

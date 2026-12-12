@@ -54,23 +54,23 @@ public class SafeModeTests
         Assert.Equal("table:5", row.ActionKey);
     }
 
+    /// <summary>
+    /// Safe mode is true for the whole run, so its note and its row stay while
+    /// the run lasts. Nothing on screen can dismiss a condition.
+    /// </summary>
     [Fact]
-    public async Task DismissingTheBannerKeepsTheAttentionRow()
+    public async Task TheSafeModeNoteAndRowStayWhileTheRunIsInSafeMode()
     {
         await using var main = new MainWindowViewModel { ConfigPath = WriteConfigAndLeaveMarker() };
 
         await main.StartAsync();
         main.RefreshDashboard();
 
-        Assert.Contains("did not stop cleanly", main.NoteText);
+        Assert.Contains("did not stop cleanly",
+            main.Notes.Single(note => note.Id == "safe-mode").Text);
 
-        main.DismissNoteCommand.Execute(null);
         main.RefreshDashboard();
 
-        // The banner no longer carries the safe-mode note. Another note may
-        // take its place, which is the banner's own queue. Safe mode is still
-        // on, so its Attention row is still there.
-        Assert.DoesNotContain("did not stop cleanly", main.NoteText);
         Assert.True(main.IsSafeMode);
         SafeModeRow(main);
     }

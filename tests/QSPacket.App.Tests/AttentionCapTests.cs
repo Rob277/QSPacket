@@ -1,4 +1,5 @@
 using QSPacket.App.ViewModels;
+using QSPacket.Core.Config;
 using QSPacket.Core.Node;
 using Xunit;
 
@@ -154,6 +155,27 @@ public class AttentionCapTests
         Assert.True(shown.HasAction);
         Assert.Equal("Open Setup", shown.ActionLabel);
         Assert.Equal("setup:Network", shown.ActionKey);
+    }
+
+    /// <summary>
+    /// The grouped configuration-warning row is a warning, so a fault still
+    /// comes first: six exposure notes cannot push a fault off the list.
+    /// </summary>
+    [Fact]
+    public void TheGroupedWarningRowNeverDisplacesAFault()
+    {
+        ActivityRow review = ReviewWarnings.Row(
+            [new ConfigNote("no-model", NoteSeverity.Warning, "the model is missing")])!;
+
+        DashboardViewModel dashboard = Filled(
+            review,
+            Row("a fault", ActivityEntry.Error, "error"),
+            Row("w1", ActivityEntry.Warning, "warning"),
+            Row("w2", ActivityEntry.Warning, "warning"));
+
+        Assert.Equal("a fault", dashboard.Faults[0].Text);
+        Assert.Contains(dashboard.Faults, row => row.Text == review.Text);
+        Assert.Equal(3, dashboard.Faults.Count);
     }
 
     [Fact]

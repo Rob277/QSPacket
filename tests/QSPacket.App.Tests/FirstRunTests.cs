@@ -283,7 +283,7 @@ public class FirstRunTests : IDisposable
     }
 
     [Fact]
-    public void The_banner_shows_the_worst_note_first()
+    public void The_worst_note_comes_first()
     {
         var main = Build(config =>
         {
@@ -293,13 +293,13 @@ public class FirstRunTests : IDisposable
 
         main.RefreshNotes();
 
-        Assert.True(main.HasNote);
-        Assert.Contains("callsign", main.NoteText);
+        Assert.NotEmpty(main.Notes);
+        Assert.Contains("callsign", main.Notes[0].Text);
         Assert.Equal("no-callsign", main.Notes[0].Id);
     }
 
     [Fact]
-    public void A_healthy_node_shows_no_banner()
+    public void A_healthy_node_has_no_notes()
     {
         var main = Build(config =>
         {
@@ -309,35 +309,29 @@ public class FirstRunTests : IDisposable
 
         main.RefreshNotes();
 
-        Assert.False(main.HasNote);
         Assert.Empty(main.Notes);
     }
 
+    /// <summary>
+    /// A condition that is still true cannot be dismissed away. The banner and
+    /// its Dismiss are gone, so the note is read in the Warnings table until
+    /// somebody fixes the condition.
+    /// </summary>
     [Fact]
-    public void A_dismissed_note_comes_back_only_for_a_new_condition()
+    public void A_condition_that_is_still_true_keeps_its_note()
     {
         var main = Build(config =>
         {
             config.NodeCall = "";
             config.Ports.Clear();
         });
+
         main.RefreshNotes();
-        Assert.Equal("no-callsign", main.CurrentNote?.Id);
+        Assert.Equal("no-callsign", main.Notes[0].Id);
 
-        main.DismissNoteCommand.Execute(null);
-        Assert.True(main.HasNote);
-        Assert.Equal("no-ports", main.CurrentNote?.Id);
+        main.RefreshNotes();
 
-        main.DismissNoteCommand.Execute(null);
-        Assert.False(main.HasNote);
-
-        // A new run of the same node still has both notes dismissed.
-        var again = Build(config =>
-        {
-            config.NodeCall = "";
-            config.Ports.Clear();
-        });
-        again.RefreshNotes();
-        Assert.False(again.HasNote);
+        Assert.Contains(main.Notes, note => note.Id == "no-callsign");
+        Assert.Contains(main.Notes, note => note.Id == "no-ports");
     }
 }
