@@ -319,7 +319,14 @@ public sealed partial class NodeStateViewModel : ObservableObject
         // One place for the empty state: whatever writes the port list, the
         // page is told when the list becomes empty or stops being empty. The
         // refresh path is not the only writer, so it cannot be the only teller.
-        Ports.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasPorts));
+        Ports.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(HasPorts));
+
+            // Six ports are cards, seven are rows. The list can change without
+            // the refresh path, and the page must follow either way.
+            OnPropertyChanged(nameof(ManyPorts));
+        };
 
         Refresh();
 

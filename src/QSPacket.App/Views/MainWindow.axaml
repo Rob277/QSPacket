@@ -544,19 +544,24 @@
                                                 VerticalAlignment="Center"
                                                 Margin="0,8,12,0" />
                                         <StackPanel Grid.Column="1" Spacing="3">
+                                            <!--  A long call sign or alias wraps. It is the
+                                                  identity of the node: it is never cut off.  -->
                                             <TextBlock Text="{Binding State.NodeCallText}"
                                                        FontSize="26" FontWeight="Bold"
                                                        Foreground="{DynamicResource TextBrush}"
-                                                       TextTrimming="CharacterEllipsis" />
-                                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                                       TextWrapping="Wrap" />
+                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
                                                 <TextBlock Classes="body" Text="{Binding State.NodeAlias}"
-                                                           Foreground="{DynamicResource MutedBrush}" />
-                                                <TextBlock Classes="body" Text="{Binding State.Locator}"
-                                                           Foreground="{DynamicResource GhostBrush}" />
-                                                <TextBlock Classes="body"
+                                                           Foreground="{DynamicResource MutedBrush}"
+                                                           TextWrapping="Wrap" />
+                                                <TextBlock Grid.Column="1" Classes="body" Text="{Binding State.Locator}"
+                                                           Foreground="{DynamicResource GhostBrush}"
+                                                           VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="2" Classes="body"
                                                            Text="{Binding State.Uptime, StringFormat='up {0}'}"
-                                                           Foreground="{DynamicResource GhostBrush}" />
-                                            </StackPanel>
+                                                           Foreground="{DynamicResource GhostBrush}"
+                                                           VerticalAlignment="Center" />
+                                            </Grid>
                                         </StackPanel>
                                         <Border Grid.Column="2"
                                                 Background="{DynamicResource InsetBrush}"
@@ -783,7 +788,7 @@
                                                                FontFamily="Cascadia Mono,Consolas,monospace"
                                                                FontWeight="SemiBold"
                                                                Foreground="{DynamicResource TextBrush}"
-                                                               TextTrimming="CharacterEllipsis"
+                                                               TextWrapping="Wrap"
                                                                VerticalAlignment="Center" />
                                                     <Border Grid.Column="2"
                                                             Background="{DynamicResource InsetBrush}"
@@ -926,6 +931,7 @@
                                                            FontFamily="Cascadia Mono,Consolas,monospace"
                                                            FontWeight="SemiBold"
                                                            Foreground="{DynamicResource TextBrush}"
+                                                           TextWrapping="Wrap"
                                                            VerticalAlignment="Center" />
                                                 <TextBlock Grid.Column="2" Classes="caption"
                                                            Text="{Binding StateWord}"
@@ -960,10 +966,12 @@
                                                             CommandParameter="{Binding PortNum}"
                                                             ToolTip.Tip="Close and reopen this port now. It is down, so no station is dropped." />
                                                 </StackPanel>
+                                                <!--  A failure sentence is meaning: it wraps
+                                                      rather than being cut at the column edge.  -->
                                                 <TextBlock Grid.Column="5" Classes="caption"
                                                            Text="{Binding SummaryText}"
                                                            Foreground="{DynamicResource MutedBrush}"
-                                                           TextTrimming="CharacterEllipsis"
+                                                           TextWrapping="Wrap"
                                                            VerticalAlignment="Center" />
                                             </Grid>
                                         </Border>
@@ -987,16 +995,18 @@
                                                 ToolTip.Tip="Open Setup on Network and services: Winlink, ARDOP and the other bridges" />
                                     </Grid>
 
+                                    <!--  One service per line: a long failure sentence
+                                          wraps under it instead of running past the card.  -->
                                     <ItemsControl ItemsSource="{Binding GatewayServices}">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate>
-                                                <WrapPanel Orientation="Horizontal" />
+                                                <StackPanel Orientation="Vertical" />
                                             </ItemsPanelTemplate>
                                         </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <StackPanel Orientation="Horizontal" Spacing="6"
-                                                            Margin="0,0,18,4">
+                                                <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="6"
+                                                      Margin="0,0,0,4">
                                                     <!--  A fault is a square, every other
                                                           state a round dot: the shape says
                                                           it where the palette cannot.  -->
@@ -1006,13 +1016,15 @@
                                                             BorderBrush="{Binding Lamp, Converter={StaticResource StateBrush}}"
                                                             BorderThickness="1.5"
                                                             VerticalAlignment="Center" />
-                                                    <TextBlock Classes="body" Text="{Binding Name}"
+                                                    <TextBlock Grid.Column="1" Classes="body" Text="{Binding Name}"
                                                                Foreground="{DynamicResource TextBrush}"
+                                                               TextWrapping="Wrap"
                                                                VerticalAlignment="Center" />
-                                                    <TextBlock Classes="body" Text="{Binding StateWord}"
+                                                    <TextBlock Grid.Column="2" Classes="body" Text="{Binding StateWord}"
                                                                Foreground="{DynamicResource MutedBrush}"
+                                                               TextWrapping="Wrap"
                                                                VerticalAlignment="Center" />
-                                                </StackPanel>
+                                                </Grid>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>

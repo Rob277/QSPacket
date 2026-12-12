@@ -649,6 +649,150 @@ public sealed class CaptureTests
     });
 
     /// <summary>
+    /// Long words at 150%: a long call sign, alias, port name, failure sentence
+    /// and service failure. Nothing that carries meaning may be cut off, so the
+    /// blocks that hold the words are checked for the room their text needs
+    /// before each picture is taken.
+    /// </summary>
+    [Fact]
+    public Task CaptureLongTextAt150() => RunUi(() =>
+    {
+        string folder = CaptureFolder();
+        Directory.CreateDirectory(folder);
+
+        MainWindowViewModel.ConfigPathOverride =
+            Path.Combine(Path.GetTempPath(), "qspacket-capture-long-" + Guid.NewGuid().ToString("N"), "qspacket.cfg");
+
+        var vm = new MainWindowViewModel();
+        var window = new MainWindow
+        {
+            DataContext = vm,
+            Width = vm.StartWindowWidth,
+            Height = vm.StartWindowHeight,
+        };
+
+        window.Show();
+        Settle(window);
+        FillLongTextPorts(vm);
+
+        // A service that failed with a long sentence. It joins Attention as the
+        // same fact, so both places are checked in one picture.
+        vm.Config.ArdopEnabled = true;
+        vm.Config.ArdopCallsign = "W1ABC-7";
+        vm.RmsStatus = "running";
+        vm.HfState = "Failed: ARDOPCALL is empty, so the ARDOP modem program was never started";
+        vm.RefreshServices(force: true);
+
+        vm.ShowDashboardCommand.Execute(null);
+        vm.RefreshDashboard();
+
+        while (vm.UiScale < 1.5) vm.ZoomInCommand.Execute(null);
+
+        // Tall enough that the card, Attention, the port cards and the
+        // Services line are all in the one picture.
+        window.Width = vm.MinWindowWidth;
+        window.Height = 1560;
+        Settle(window);
+
+        AssertWholeText(window, "G4VERYLONG-15");
+        AssertWholeText(window, "THE LONG ASH VALLEY RELAY STATION");
+        AssertWholeText(window, "VHF-PACKET-NORTH-REPEATER");
+        AssertWholeText(
+            window,
+            "Port is down: HF-ARDOP-GATEWAY-NORTH (COM254 could not be opened: the device is in use by another program)");
+        AssertWholeText(
+            window,
+            "Failed: ARDOPCALL is empty, so the ARDOP modem program was never started");
+
+        Shot(window, folder, "dashboard-longtext-150pct");
+
+        // Eight ports: the compact rows, with a long name and a long reason.
+        for (int n = 4; n <= 9; n++)
+        {
+            vm.State.Ports.Add(new PortRow(
+                n, $"PORT-{n}-VERY-LONG-NAME", "Dire Wolf", "AX.25", "DOWN",
+                "audio device not found, so Dire Wolf cannot open the soundcard",
+                0, 0, 0, 0, 0, 0, []));
+        }
+
+        vm.RefreshDashboard();
+
+        // Taller again: the compact rows come after three cards at this width.
+        window.Height = 1800;
+        Settle(window);
+
+        AssertWholeText(window, "PORT-9-VERY-LONG-NAME");
+        AssertWholeText(window, "audio device not found, so Dire Wolf cannot open the soundcard");
+
+        Shot(window, folder, "dashboard-longtext-rows-150pct");
+
+        window.Close();
+        vm.DisposeAsync().AsTask().Wait();
+        MainWindowViewModel.ConfigPathOverride = null;
+
+        return Task.CompletedTask;
+    });
+
+    /// <summary>The long words: a call sign, an alias and three port names.</summary>
+    private static void FillLongTextPorts(MainWindowViewModel vm)
+    {
+        vm.State.NodeCall = "G4VERYLONG-15";
+        vm.State.NodeAlias = "THE LONG ASH VALLEY RELAY STATION";
+        vm.State.Locator = "IO92AB";
+
+        vm.State.Ports.Add(new PortRow(
+            1, "VHF-PACKET-NORTH-REPEATER", "Dire Wolf", "AX.25", "UP",
+            "1200 baud, 8 data bits, 1 stop bit, no parity", 0, 1245, 3891, 12, 0, 0, ["G7LONGSTATION"])
+        {
+            LastFrameLine = "last frame 4 s ago",
+            Spark = " ▁▂▅▂▁▁▃▆▇▂▁",
+        });
+
+        vm.State.Ports.Add(new PortRow(
+            2, "HF-ARDOP-GATEWAY-SOUTH", "Dire Wolf", "AX.25", "UP",
+            "ARDOP 500 Hz, the modem is running and the audio level is low", 0, 194, 820, 3, 0, 0, []));
+
+        vm.State.Ports.Add(new PortRow(
+            3, "HF-ARDOP-GATEWAY-NORTH", "Serial KISS", "AX.25", "DOWN",
+            "COM254 could not be opened: the device is in use by another program", 0, 0, 0, 0, 0, 0, []));
+    }
+
+    /// <summary>
+    /// Checks that a block with this text has room for all of it: one line for a
+    /// block that does not wrap, and the height its wrapped text needs for one
+    /// that does.
+    /// </summary>
+    private static void AssertWholeText(Window window, string text)
+    {
+        var block = window.GetVisualDescendants().OfType<TextBlock>()
+            .FirstOrDefault(candidate => candidate.Text == text && candidate.IsEffectivelyVisible);
+
+        Assert.True(block is not null, $"no visible text block holds \"{text}\"");
+
+        var measure = new Avalonia.Media.FormattedText(
+            text,
+            System.Globalization.CultureInfo.CurrentCulture,
+            Avalonia.Media.FlowDirection.LeftToRight,
+            new Avalonia.Media.Typeface(block!.FontFamily.Name, block.FontStyle, block.FontWeight),
+            block.FontSize,
+            Avalonia.Media.Brushes.Black);
+
+        if (block.TextWrapping == Avalonia.Media.TextWrapping.NoWrap)
+        {
+            Assert.True(
+                measure.Width <= block.Bounds.Width + 1,
+                $"\"{text}\" needs {measure.Width:0.#} wide but has {block.Bounds.Width:0.#}");
+            return;
+        }
+
+        measure.MaxTextWidth = Math.Max(1, block.Bounds.Width);
+
+        Assert.True(
+            block.Bounds.Height + 1.5 >= measure.Height,
+            $"\"{text}\" needs {measure.Height:0.#} tall but has {block.Bounds.Height:0.#}");
+    }
+
+    /// <summary>
     /// Saves one picture and refuses to accept a blank one.
     /// <para>
     /// A headless render that fails halfway still returns a frame, so the test
