@@ -209,7 +209,7 @@ public class ConfigNotesTests : IDisposable
 
         var note = Assert.Single(notes, n => n.Id == "licence-db-old");
         Assert.Contains("45 day(s) ago", note.Text);
-        Assert.Contains("Callsigns tab", note.Text);
+        Assert.Contains("Setup -> Callsigns", note.Text);
         Assert.Contains("will not do it on its own", note.Text);
     }
 
