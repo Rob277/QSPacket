@@ -65,6 +65,7 @@
         <Color x:Key="AccentTealColor">#55C7AD</Color>
         <Color x:Key="OnPrimaryTextColor">#0D1E1A</Color>
         <Color x:Key="SelectionIndicatorColor">#8A98A6</Color>
+        <Color x:Key="SelectedSurfaceColor">#2B5651</Color>
         <Color x:Key="FocusRingColor">#78AEE8</Color>
         <Color x:Key="InfoBlueColor">#78AEE8</Color>
         <Color x:Key="WarningAmberColor">#E6B45D</Color>
@@ -81,6 +82,7 @@
         <SolidColorBrush x:Key="AccentTealBrush" Color="{StaticResource AccentTealColor}" />
         <SolidColorBrush x:Key="OnPrimaryTextBrush" Color="{StaticResource OnPrimaryTextColor}" />
         <SolidColorBrush x:Key="SelectionIndicatorBrush" Color="{StaticResource SelectionIndicatorColor}" />
+        <SolidColorBrush x:Key="SelectedSurfaceBrush" Color="{StaticResource SelectedSurfaceColor}" />
         <SolidColorBrush x:Key="FocusRingBrush" Color="{StaticResource FocusRingColor}" />
         <SolidColorBrush x:Key="InfoBlueBrush" Color="{StaticResource InfoBlueColor}" />
         <SolidColorBrush x:Key="WarningAmberBrush" Color="{StaticResource WarningAmberColor}" />
@@ -576,6 +578,32 @@
     <Style Selector="DataGridCell">
         <Setter Property="Padding" Value="6,3" />
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+
+    <!-- A selected row is a selected place, not a healthy one: it takes the
+         selection shade, its words the main text, and a bar at its leading
+         edge. The framework's own accent is not used anywhere here. The
+         rectangle and the edge are named in the row template, so the setting
+         lands on the parts that draw them. -->
+    <Style Selector="DataGridRow:selected /template/ Rectangle#BackgroundRectangle">
+        <Setter Property="Fill" Value="{DynamicResource SelectedSurfaceBrush}" />
+        <!--  The framework draws this fill at 60% opacity; a selected row is a
+              flat shade here, so the floor it was measured against holds.  -->
+        <Setter Property="Opacity" Value="1" />
+    </Style>
+
+    <Style Selector="DataGridRow:selected:pointerover /template/ Rectangle#BackgroundRectangle">
+        <Setter Property="Fill" Value="{DynamicResource SelectedHoverBrush}" />
+        <Setter Property="Opacity" Value="1" />
+    </Style>
+
+    <Style Selector="DataGridRow:selected /template/ Border#RowBorder">
+        <Setter Property="BorderBrush" Value="{DynamicResource SelectionIndicatorBrush}" />
+        <Setter Property="BorderThickness" Value="3,0,0,0" />
+    </Style>
+
+    <Style Selector="DataGridRow:selected DataGridCell">
+        <Setter Property="Foreground" Value="{DynamicResource MainTextBrush}" />
     </Style>
 
     <Style Selector="DataGridColumnHeader">
