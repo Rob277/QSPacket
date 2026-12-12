@@ -67,6 +67,15 @@ them fails again on `main`, add it above with the message and the line.
 - **Rule from here:** a gate failure is never closed without the test name. The
   next Core run that fails must be read from its `.trx` before anything else.
 
+## Gate rule since 6f (December 2026)
+
+- Every gate run writes a `.trx` into `TestResults/`, which is git-ignored:
+  `--logger "trx;LogFileName=TestResults/core.trx"` for Core and
+  `TestResults/app.trx` for App. A red run is read from that file first.
+- A named failure is added here with its count. If a **third** unnamed Core
+  failure happens, stop the gate and run Core ten times with `--blame`, so the
+  blame file names the test.
+
 ## How this was measured
 
 `dotnet test tests/QSPacket.Core.Tests -c Release --no-build`, three times in a

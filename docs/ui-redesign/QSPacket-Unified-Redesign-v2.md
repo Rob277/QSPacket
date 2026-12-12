@@ -4,7 +4,7 @@
 **Scope:** Main shell, Dashboard, Console and Network workspaces  
 **Working branch:** `ui/visual-appeal` (frozen snapshot: `ui/control-room-redesign` at `13b7841`; do not commit to it)  
 **Companion plan (separate project):** `QSPacket-Setup-Modem-Plan-v2.md`  
-**Status:** Specification aligned to the code as built. Phases 1–5 are built; Phase 5's two open tests are done (`122c351`); Phase 6 is in progress; Phase 7 has not started.
+**Status:** Specification aligned to the code as built. Phases 1–5 are built; Phase 5's two open tests are done (`122c351`); Phase 6 is complete (6g keeps the rail letters; 6h was skipped); Phase 7 is in preparation.
 
 ---
 
@@ -344,9 +344,14 @@ Use SDK 10.0.404 from `global.json` (it lives in `~/.dotnet`):
 ```bash
 export PATH="$HOME/.dotnet:$PATH"
 dotnet build QSPacket.sln -c Release --nologo
-dotnet test tests/QSPacket.Core.Tests/QSPacket.Core.Tests.csproj -c Release --no-build
-dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-build --filter "Category!=Captures"
+dotnet test tests/QSPacket.Core.Tests/QSPacket.Core.Tests.csproj -c Release --no-build --logger "trx;LogFileName=TestResults/core.trx"
+dotnet test tests/QSPacket.App.Tests/QSPacket.App.Tests.csproj -c Release --no-build --filter "Category!=Captures" --logger "trx;LogFileName=TestResults/app.trx"
 ```
+
+A red run is read from its `.trx` before anything else. `TestResults/` is
+git-ignored, so the file never enters a commit. A named failure goes into
+`known-flakes.md` with its count; a third unnamed Core failure stops the gate
+and runs Core ten times with `--blame`.
 
 Run Core and App sequentially, never in parallel. Captures run on demand:
 
