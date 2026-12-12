@@ -46,6 +46,51 @@ public sealed class NoticesStatusBarTests
         Assert.Equal(2, notices.Items.Count);
     }
 
+    /// <summary>The screen reader hears the count before it opens the list.</summary>
+    [Fact]
+    public void The_accessible_name_carries_the_unread_count()
+    {
+        var notices = New(new NoticeSettings());
+
+        Assert.Equal("Notices. Opens the list", notices.AccessibleName);
+
+        notices.Sample(NoticeSample.Empty, Start);
+        notices.Sample(Mail(1, "W1ABC"), Start.AddSeconds(1));
+
+        Assert.Equal("Notices, 1 unread. Opens the list", notices.AccessibleName);
+
+        notices.Sample(Mail(2, "K2DEF"), Start.AddSeconds(2));
+
+        Assert.Equal("Notices, 2 unread. Opens the list", notices.AccessibleName);
+    }
+
+    /// <summary>
+    /// The fourth-limit rule is the old overlay's: a new notice drops the
+    /// oldest, read or not. That includes an unread suggestion, so the count
+    /// can fall without anything being read.
+    /// </summary>
+    [Fact]
+    public void The_fifth_notice_drops_the_oldest_unread_one()
+    {
+        var notices = New(new NoticeSettings());
+
+        notices.Sample(NoticeSample.Empty, Start);
+        notices.SampleAssistant(
+            [new AssistantPortFact(1, "vhf", true, "", "", TxDelay: 0)],
+            new AssistantNodeFact(TimeSpan.Zero, 1),
+            Start);
+
+        Assert.Equal(NoticeKind.Assistant, Assert.Single(notices.Items).Notice.Kind);
+        Assert.True(notices.HasUnread);
+
+        for (int n = 1; n <= 4; n++)
+            notices.Sample(Mail(n, $"W{n}ABC"), Start.AddSeconds(n));
+
+        Assert.Equal(4, notices.Items.Count);
+        Assert.DoesNotContain(notices.Items, item => item.Notice.Kind == NoticeKind.Assistant);
+        Assert.Equal(4, notices.UnreadCount);
+    }
+
     [Fact]
     public void The_second_click_closes_the_list()
     {

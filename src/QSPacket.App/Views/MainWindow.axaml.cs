@@ -479,7 +479,63 @@ public partial class MainWindow : Window
         // Handled on the way down, because the command box would otherwise take
         // the key first and type nothing.
         AddHandler(KeyDownEvent, OnConsoleShortcut, RoutingStrategies.Tunnel);
+        AddHandler(KeyDownEvent, OnNoticesEscape, RoutingStrategies.Tunnel);
     }
+
+    /// <summary>
+    /// Escape closes the notices list wherever the keyboard is, because the list
+    /// sits over the window. The keyboard goes back to the item that opened it.
+    /// </summary>
+    private void OnNoticesEscape(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape) return;
+        if (ViewModel is not { Notices.IsOpen: true } vm) return;
+
+        e.Handled = true;
+        vm.Notices.CloseListCommand.Execute(null);
+        this.FindControl<Button>("NoticesButton")?.Focus();
+    }
+
+    /// <summary>
+    /// A click anywhere but the list or its item closes the list. The click is
+    /// not consumed: it still reaches the control it was aimed at.
+    /// </summary>
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+
+        if (ViewModel is not { Notices.IsOpen: true } vm) return;
+        if (InsideNotices(e.Source)) return;
+
+        vm.Notices.CloseListCommand.Execute(null);
+    }
+
+    private bool InsideNotices(object? source)
+    {
+        Border? panel = this.FindControl<Border>("NoticesPanel");
+        Button? item = this.FindControl<Button>("NoticesButton");
+
+        for (var visual = source as Visual; visual is not null; visual = visual.GetVisualParent())
+        {
+            if (ReferenceEquals(visual, panel) || ReferenceEquals(visual, item)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Gives the keyboard to the first button of the newest notice, so Tab walks
+    /// the entries instead of the window behind them.
+    /// </summary>
+    private void FocusFirstNotice() => Dispatcher.UIThread.Post(() =>
+    {
+        Button? first = this.FindControl<ItemsControl>("NoticesItems")
+            ?.GetVisualDescendants()
+            .OfType<Button>()
+            .FirstOrDefault(button => button.IsEffectivelyVisible);
+
+        (first ?? this.FindControl<Button>("NoticesButton"))?.Focus();
+    }, DispatcherPriority.Input);
 
     /// <summary>
     /// Ctrl+F opens the find bar, Ctrl+R the history search. The window handles
@@ -779,6 +835,13 @@ public partial class MainWindow : Window
         {
             if (e.PropertyName == nameof(MainWindowViewModel.IsPaletteOpen) && vm.IsPaletteOpen)
                 FocusPaletteBox();
+
+            // An open list takes the keyboard, or Tab would walk the window
+            // behind it. Escape gives the keyboard back to the item.
+            if (e.PropertyName == nameof(NoticesViewModel.IsOpen))
+            {
+                if (vm.Notices.IsOpen) FocusFirstNotice();
+            }
 
             // Coming back to the console, or to another tab, keeps the line it
             // was left at. Only a console that was following the tail goes to

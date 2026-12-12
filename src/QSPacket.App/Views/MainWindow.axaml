@@ -299,7 +299,8 @@
 
                     <!--  Everything that happened since the node started, in
                           one place. The count is steps since it was last read.  -->
-                    <Button Content="{Binding Notices.Label}"
+                    <Button x:Name="NoticesButton"
+                            Content="{Binding Notices.Label}"
                             Command="{Binding Notices.ToggleListCommand}"
                             AutomationProperties.Name="{Binding Notices.AccessibleName}"
                             Padding="6,1" MinWidth="0" Margin="0,0,4,0"
@@ -2035,7 +2036,8 @@
     <!--  Notices: the list the status-bar item opens. The newest is on top,
           each one carries its own action and its own Dismiss, and the four
           most recent are kept.  -->
-    <Border IsVisible="{Binding Notices.IsOpen}"
+    <Border x:Name="NoticesPanel"
+            IsVisible="{Binding Notices.IsOpen}"
             HorizontalAlignment="Right" VerticalAlignment="Bottom"
             Margin="0,0,20,40" Width="460"
             Background="{DynamicResource PrimarySurfaceBrush}"
@@ -2051,7 +2053,7 @@
                         Command="{Binding Notices.CloseListCommand}"
                         ToolTip.Tip="Close the list. The status-bar item opens it again." />
             </Grid>
-            <ItemsControl ItemsSource="{Binding Notices.Items}">
+            <ItemsControl x:Name="NoticesItems" ItemsSource="{Binding Notices.Items}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:NoticeItem">
                         <Border BorderBrush="{DynamicResource SubtleSeparatorBrush}"
