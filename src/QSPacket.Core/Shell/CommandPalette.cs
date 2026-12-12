@@ -92,6 +92,7 @@ public static class CommandPalette
         PaletteItem.Screen("Map", "Stations with a locator, their distance and bearing", "map"),
         PaletteItem.Screen("Statistics", "Frames, stations and messages for each day", "statistics"),
         PaletteItem.Screen("Status page", "The read-only web page, if a port is set", "webpage"),
+        PaletteItem.Screen("About", "This build, its licence and the people who made it", "about"),
 
         PaletteItem.Command("INFO", "Node information", "I"),
         PaletteItem.Command("NODES", "List NET/ROM nodes", "N"),
