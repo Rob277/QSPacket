@@ -52,6 +52,21 @@ them fails again on `main`, add it above with the message and the line.
   timing issue, not saved state.
 - **Status:** observed once, not reproduced. Not fixed.
 
+## Unidentified Core failure on `ui/visual-appeal` (Phase 6a gate)
+
+- **Seen:** once, on one Core run after commit `2eb7acb` on this branch. The
+  test name was **not recorded**, so it cannot be named here. Two reruns of the
+  same suite passed 1562/1562 the same hour.
+- **Reproduction attempt:** five sequential Core runs on `ui/visual-appeal`
+  (`954ec8e`) and five on `main`, each with a `.trx` logger and a console logger
+  at normal verbosity, nothing else running: **0 failures in 10 runs**
+  (branch 1562/1562 each time, `main` 1552/1552 each time).
+- **Status:** cannot be reproduced and cannot be attributed. Not fixed. It is
+  not shown to involve `ReviewWarnings` or `ConfigNotes`: neither test class
+  failed in the ten runs, and the gate run that failed did not record a name.
+- **Rule from here:** a gate failure is never closed without the test name. The
+  next Core run that fails must be read from its `.trx` before anything else.
+
 ## How this was measured
 
 `dotnet test tests/QSPacket.Core.Tests -c Release --no-build`, three times in a
@@ -62,3 +77,14 @@ with nothing else running on the machine.
 |---|---|---|---|
 | `main` (`bb71d69`) | pass (1552) | **fail** (1551/1552) | pass (1552) |
 | `ui/visual-appeal` (`612c767`) | pass | pass | pass |
+
+### Second measurement (Phase 6a gate flake, December 2026)
+
+Same suite, five sequential runs per branch, each with
+`--logger "trx"` and `--logger "console;verbosity=normal"`, in a worktree of
+`main` and in the branch checkout, nothing else running.
+
+| Suite | Run 1 | Run 2 | Run 3 | Run 4 | Run 5 |
+|---|---|---|---|---|---|
+| `ui/visual-appeal` (`954ec8e`) | pass (1562) | pass | pass | pass | pass |
+| `main` | pass (1552) | pass | pass | pass | pass |
