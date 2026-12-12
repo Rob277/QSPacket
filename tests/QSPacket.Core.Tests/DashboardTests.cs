@@ -63,6 +63,26 @@ public class DashboardTests
         Assert.Equal(["third", "second", "first"], rows.Select(r => r.Text));
     }
 
+    /// <summary>
+    /// The displayed time is HH:mm:ss, so "23:59:00" sorts above "00:00:30"
+    /// as text. The list must follow the date, not that text.
+    /// </summary>
+    [Fact]
+    public void Activity_AcrossMidnight_StaysNewestFirst()
+    {
+        var beforeMidnight = new DateTime(2026, 12, 9, 23, 59, 0, DateTimeKind.Utc);
+        var afterMidnight = new DateTime(2026, 12, 10, 0, 0, 30, DateTimeKind.Utc);
+
+        List<ActivityRow> rows = [.. RecentActivity.Render(
+        [
+            new ActivityEntry(beforeMidnight, ActivityEntry.Info, "before midnight"),
+            new ActivityEntry(afterMidnight, ActivityEntry.Info, "after midnight"),
+        ])];
+
+        Assert.Equal(["after midnight", "before midnight"], rows.Select(r => r.Text));
+        Assert.Equal(["00:00:30", "23:59:00"], rows.Select(r => r.Time));
+    }
+
     [Fact]
     public void Activity_IsCapped()
     {
