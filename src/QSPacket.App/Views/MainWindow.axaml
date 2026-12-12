@@ -260,6 +260,19 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
+                <!--  The one live element. A screen reader hears a change of
+                      state here: the node starting, a port, a station, a
+                      notice. It stays in the tree and is never collapsed;
+                      only its automation name changes.  -->
+                <TextBlock x:Name="LiveAnnouncement"
+                           Width="1" Height="1"
+                           Opacity="0.01"
+                           ClipToBounds="True"
+                           IsHitTestVisible="False"
+                           VerticalAlignment="Center"
+                           AutomationProperties.LiveSetting="Polite"
+                           AutomationProperties.Name="{Binding StatusBar.LiveName}" />
+
                 <!--  A save or a reload answers here for a few seconds, then
                       the node's own summary comes back.  -->
                 <TextBlock Classes="body" Grid.Column="0"

@@ -98,6 +98,12 @@ public sealed partial class NoticesViewModel : ObservableObject
     /// <summary>The notices kept for this run, newest first, at most four.</summary>
     public ObservableCollection<NoticeItem> Items { get; } = [];
 
+    /// <summary>
+    /// A new notice that entered the list and stayed. Raised once per notice,
+    /// and never for one the four-item limit pushed out.
+    /// </summary>
+    public event Action<NoticeItem>? NoticeAdded;
+
     public bool HasNotices => Items.Count > 0;
 
     /// <summary>True while the list is drawn above the status bar.</summary>
@@ -203,14 +209,16 @@ public sealed partial class NoticesViewModel : ObservableObject
     /// </summary>
     public void Sample(NoticeSample sample, DateTimeOffset now)
     {
+        List<NoticeItem> added = [];
+
         foreach (var notice in _sampler.Sample(sample, _settings(), now))
         {
-            Items.Insert(0, new NoticeItem(notice, Open, Dismiss));
+            var item = new NoticeItem(notice, Open, Dismiss);
+            Items.Insert(0, item);
+            added.Add(item);
         }
 
-        while (Items.Count > 4) Items.RemoveAt(Items.Count - 1);
-
-        Raised();
+        Keep(added);
     }
 
     /// <summary>
@@ -223,16 +231,35 @@ public sealed partial class NoticesViewModel : ObservableObject
     {
         if (!_settings().Assistant) return;
 
+        List<NoticeItem> added = [];
+
         foreach (var suggestion in _rules.Evaluate(ports, node, now))
         {
             var notice = new Notice(NoticeKind.Assistant, suggestion.Id, suggestion.Text, now);
 
-            Items.Insert(0, new NoticeItem(
+            var item = new NoticeItem(
                 notice, Open, Dismiss, suggestion.ActionLabel,
-                _ => RunSuggestion?.Invoke(suggestion)));
+                _ => RunSuggestion?.Invoke(suggestion));
+
+            Items.Insert(0, item);
+            added.Add(item);
         }
 
+        Keep(added);
+    }
+
+    /// <summary>
+    /// Keeps the newest four, and tells the window about whatever stayed. A
+    /// notice the limit pushed out is not announced: it was never on screen.
+    /// </summary>
+    private void Keep(List<NoticeItem> added)
+    {
         while (Items.Count > 4) Items.RemoveAt(Items.Count - 1);
+
+        foreach (var item in added)
+        {
+            if (Items.Contains(item)) NoticeAdded?.Invoke(item);
+        }
 
         Raised();
     }

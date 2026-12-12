@@ -67,6 +67,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         State = new NodeStateViewModel(_runtime, statusBar: StatusBar);
         Notices = new NoticesViewModel(() => _shell.Notices, SaveShell, () => ShowMailbox());
 
+        // A notice that stayed in the list is said once, in its own words.
+        Notices.NoticeAdded += item => Live.Notice(item.Text, DateTimeOffset.Now);
+
         // A suggestion's one button opens the port it names, opens the log, or
         // puts a single change in the confirmation bar. A change still waits
         // for Enter: the rule proposes, the sysop confirms.
@@ -678,6 +681,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
         IsRunning = true;
         StatusMessage = "Running";
+        Live.NodeStarted(DateTimeOffset.Now);
         AppendLine(ConsoleLineKind.Info, "Type HELP for the command list.");
         RefreshNotes();
     }

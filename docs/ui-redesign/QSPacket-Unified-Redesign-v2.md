@@ -195,7 +195,10 @@ Do not move runtime errors into the Warnings table. "and N more" links by what i
 - Counters, rates and tab counts refresh at most once per second; no animated number changes.
 - Activity rows sort on the underlying `DateTime`, never the displayed `HH:mm:ss` text (tested across midnight).
 - Timestamps follow the existing convention; add no setting.
-- State announcements (node start, port up/down, new incoming session) use Avalonia live regions **only if the API in 12.2.1 supports it** (Phase 6b report first); never announce ticking counters; no workarounds.
+- State announcements use **one** always-present status-bar text element (`LiveAnnouncement`), `LiveSetting="Polite"`. It is never collapsed and only its automation Name changes; nothing else in the window sets a live setting. No Assertive.
+- Events: node start; port up/down; new incoming session; a new notice, once, as it enters the list. A notice dropped by the four-item limit does not announce. Ticking counters and the node summary never write the element.
+- Events that arrive within about 1 s are said as one message; an identical message repeated within a few seconds is dropped. Nothing announces until the first state refresh after launch has settled: ports already up at launch are the baseline, not news.
+- **Known limits:** identical consecutive messages may not re-announce. Windows only, and only after a screen reader has visited the window (Avalonia #22908: elements added later are not announced). Linux announces nothing: the FreeDesktop backend has no live-region support, so the Notices item's accessible name and the list are the fallback. No workaround and no new dependency.
 
 ### 5.3 Sessions and focus
 
@@ -323,7 +326,8 @@ Unchanged. Mailbox, Forwarding, Statistics, Map, Log, User Directory, Topology, 
 - Window **brings to front** when its sidebar entry is re-clicked (open it, switch away, click again) — Windows and Linux. Exact steps: `docs/ui-redesign/phase7-list.md`.
 - **Mailbox duplicate click** (needs a running BBS). Exact steps: `docs/ui-redesign/phase7-list.md`.
 - Real DPI scaling at 125% and 150%; native menus and popup placement.
-- Screen-reader pass (where live regions are supported).
+- **Screen reader on Windows:** NVDA and Narrator. Do the state events speak (node start, a port up/down, an incoming session, a new notice)? Do the ticking counters stay silent? The first reading is silent by design: read the window once, then let a port change.
+- **Notices list by hand, Windows and Linux:** Escape closes it and returns focus to the Notices item; Tab walks the entries; a click outside closes it.
 - Keyboard-only pass in all seven presets, especially Paper.
 - Used against a **real running node**, side by side with the current release UI on `main`.
 - A settings file saved by this branch loads on `main`, and vice versa.

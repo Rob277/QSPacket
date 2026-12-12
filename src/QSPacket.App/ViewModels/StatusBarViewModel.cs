@@ -32,6 +32,12 @@ public sealed partial class StatusBarViewModel : ObservableObject
     /// <summary>The whole bar in one line, for a small window.</summary>
     [ObservableProperty] private string _statusLine = "";
 
+    /// <summary>
+    /// The automation name of the bar's one live element. It changes only when
+    /// something of state changes, so a screen reader is never read the clock.
+    /// </summary>
+    [ObservableProperty] private string _liveName = "";
+
     // ------------------------------------------------------- a message that ends
 
     /// <summary>How long a success line stays before the node summary returns.</summary>
