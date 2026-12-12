@@ -1671,11 +1671,12 @@
                             </StackPanel>
                         </Border>
 
-                        <!--  One station's story, over the table it was chosen from.  -->
+                        <!--  One station's story, over the table it was chosen from.
+                              A card, so it takes the card shade.  -->
                         <Border DockPanel.Dock="Bottom"
                                 IsVisible="{Binding State.StationPanel, Converter={x:Static ObjectConverters.IsNotNull}}"
                                 Margin="8,6,8,0" Padding="10,8"
-                                Background="{DynamicResource PanelBrush}"
+                                Background="{DynamicResource CardBrush}"
                                 BorderBrush="{DynamicResource AccentBrush}"
                                 BorderThickness="1">
                             <StackPanel Spacing="6" DataContext="{Binding State.StationPanel}">
@@ -2117,7 +2118,7 @@
     <Border IsVisible="{Binding IsPaletteOpen}"
             HorizontalAlignment="Center" VerticalAlignment="Top"
             Margin="0,70,0,0" Width="540"
-            Background="{DynamicResource PanelBrush}"
+            Background="{DynamicResource CardBrush}"
             BorderBrush="{DynamicResource AccentBrush}"
             BorderThickness="1"
             Padding="10">

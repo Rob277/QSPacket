@@ -481,8 +481,10 @@
         <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
     </Style>
 
+    <!--  A panel is a card: it sits on the surface, so it takes the card shade
+          (the PrimarySurface token). Only chrome keeps NavSurface.  -->
     <Style Selector="Border.panel">
-        <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+        <Setter Property="Background" Value="{DynamicResource CardBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="4" />
