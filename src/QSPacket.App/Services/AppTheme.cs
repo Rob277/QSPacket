@@ -58,13 +58,23 @@ public sealed class ThemePalette
         Color muted = Parse(Muted, "#8A9199");
         Color accent = Parse(Accent, "#4FA3D1");
 
+        Color card = Mix(surface, panel, 0.5);
+        Color inset = Mix(surface, Colors.Black, 0.25);
+        Color raised = Mix(panel, text, 0.08);
+
         return new Dictionary<string, Color>
         {
             // A card sits on the surface and has to read as distinct from it.
-            ["CardBrush"] = Mix(surface, panel, 0.5),
+            ["CardBrush"] = card,
 
             // Fields and headers are recessed into the panel they belong to.
-            ["InsetBrush"] = Mix(surface, Colors.Black, 0.25),
+            ["InsetBrush"] = inset,
+
+            // The edge of something that can be used, such as a field. It reads
+            // on the page, on a card, on a raised row and against the field's
+            // own fill, so a field does not become a hole or lose its edge.
+            ["ControlBorderBrush"] = AtLeastOn(
+                Mix(border, text, 0.35), 3.0, surface, card, raised, inset),
 
             // A selected tab is the surface tinted with the accent.
             ["SelectedBrush"] = Mix(surface, accent, 0.35),
@@ -139,6 +149,30 @@ public sealed class ThemePalette
 
         for (int step = 0; step < 12 && Contrast(colour, background) < target; step++)
             colour = Mix(colour, away, 0.08);
+
+        return colour;
+    }
+
+    /// <summary>
+    /// Raises a colour until it reads on every background it can be drawn on.
+    /// The hardest background decides, so one call covers them all.
+    /// </summary>
+    private static Color AtLeastOn(Color colour, double target, params Color[] backgrounds)
+    {
+        for (int step = 0; step < 12; step++)
+        {
+            Color worst = backgrounds[0];
+
+            foreach (Color background in backgrounds)
+            {
+                if (Contrast(colour, background) < Contrast(colour, worst)) worst = background;
+            }
+
+            if (Contrast(colour, worst) >= target) break;
+
+            Color away = Luminance(worst) > 0.5 ? Colors.Black : Colors.White;
+            colour = Mix(colour, away, 0.08);
+        }
 
         return colour;
     }

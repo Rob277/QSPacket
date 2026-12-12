@@ -318,7 +318,7 @@
                          FontFamily="Cascadia Mono,Consolas,monospace"
                          FontSize="13"
                          Background="{DynamicResource InsetBrush}"
-                         BorderBrush="{DynamicResource BorderBrush}"
+                         BorderBrush="{DynamicResource ControlBorderBrush}"
                          KeyDown="OnCommandKeyDown" />
 
                 <Button Grid.Column="2" Content="Send"

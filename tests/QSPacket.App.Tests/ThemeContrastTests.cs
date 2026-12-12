@@ -75,6 +75,29 @@ public sealed class ThemeContrastTests
     }
 
     /// <summary>
+    /// A field's edge has to read on the page behind it, on a card, on a raised
+    /// row and against the field's own fill. One shade, four backgrounds.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Presets))]
+    public void TheFieldEdgeReadsOnEverySurfaceItSitsOn(string name)
+    {
+        var palette = Palette(name);
+        var derived = palette.Derived();
+
+        var edge = derived["ControlBorderBrush"];
+
+        Check(name, ThemePalette.Contrast(edge, ParseHex(palette.Surface)), QuietText,
+            "the field edge on the canvas");
+        Check(name, ThemePalette.Contrast(edge, derived["CardBrush"]), QuietText,
+            "the field edge on a card");
+        Check(name, ThemePalette.Contrast(edge, derived["HoverBrush"]), QuietText,
+            "the field edge on a raised row");
+        Check(name, ThemePalette.Contrast(edge, derived["InsetBrush"]), QuietText,
+            "the field edge on the field's own fill");
+    }
+
+    /// <summary>
     /// The themes added for the shack: one for a dark room, one for a bright
     /// one. Named here so a rename cannot quietly drop them from the list.
     /// </summary>
