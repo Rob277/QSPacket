@@ -112,6 +112,65 @@ public sealed class TableSelectionTests
     });
 
     /// <summary>
+    /// The table shows the keyboard is inside it: the grid's own edge turns to
+    /// the focus ring. Checked in every preset, as the other rings are.
+    /// </summary>
+    [Fact]
+    public Task A_focused_table_draws_the_focus_ring_in_every_preset() => RunUi(() =>
+    {
+        MainWindowViewModel.ConfigPathOverride = Path.Combine(
+            Path.GetTempPath(), "qspacket-selection-" + Guid.NewGuid().ToString("N"), "qspacket.cfg");
+
+        var vm = new MainWindowViewModel();
+        var window = new MainWindow
+        {
+            DataContext = vm,
+            Width = vm.StartWindowWidth,
+            Height = vm.StartWindowHeight,
+        };
+
+        window.Show();
+        Settle(window);
+
+        vm.State.NodeTable.SetSource([
+            new NodeRow("W1ABC", "GREEN HILL", 1, 2),
+            new NodeRow("K2DEF", "RIVER", 2, 1),
+        ]);
+        vm.ShowNetworkCommand.Execute(null);
+        Settle(window);
+
+        try
+        {
+            DataGrid grid = ReachTable(window);
+
+            foreach (var preset in ThemePresets.All)
+            {
+                AppTheme.Apply(Application.Current!, preset.Palette);
+                Settle(window);
+
+                Border edge = grid.GetVisualDescendants().OfType<Border>()
+                    .First(candidate => candidate.Name == "DataGridBorder");
+
+                var expected = (window.FindResource("FocusRingBrush") as ISolidColorBrush)?.Color;
+                var actual = (edge.BorderBrush as ISolidColorBrush)?.Color;
+
+                Assert.NotNull(expected);
+                Assert.Equal(expected, actual);
+                Assert.Equal(1, edge.BorderThickness.Left);
+            }
+        }
+        finally
+        {
+            AppTheme.Apply(Application.Current!, ThemePresets.All.First(theme => theme.Name == "Default").Palette);
+            window.Close();
+            vm.DisposeAsync().AsTask().Wait();
+            MainWindowViewModel.ConfigPathOverride = null;
+        }
+
+        return Task.CompletedTask;
+    });
+
+    /// <summary>
     /// The other half of the check: with the keyboard in the table and nothing
     /// chosen yet, no row may look chosen.
     /// </summary>

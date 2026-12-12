@@ -580,6 +580,25 @@
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     </Style>
 
+    <!-- The table takes the keyboard like any other control, so it says so:
+         the edge of the grid turns to the focus ring while the keyboard is
+         inside it. Once an arrow key lands on a row, the selected-row style
+         above is the cue. -->
+    <Style Selector="DataGrid:focus /template/ Border#DataGridBorder">
+        <Setter Property="BorderBrush" Value="{DynamicResource FocusRingBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+
+    <Style Selector="DataGrid:focus-within /template/ Border#DataGridBorder">
+        <Setter Property="BorderBrush" Value="{DynamicResource FocusRingBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+
+    <Style Selector="DataGrid:focus-visible /template/ Border#DataGridBorder">
+        <Setter Property="BorderBrush" Value="{DynamicResource FocusRingBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+
     <!-- A selected row is a selected place, not a healthy one: it takes the
          selection shade, its words the main text, and a bar at its leading
          edge. The framework's own accent is not used anywhere here. The

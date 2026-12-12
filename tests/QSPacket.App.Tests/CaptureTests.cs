@@ -583,6 +583,70 @@ public sealed class CaptureTests
     });
 
     /// <summary>
+    /// The Network table with the keyboard in it and no row chosen: the grid's
+    /// edge carries the focus ring and no row looks selected.
+    /// </summary>
+    [Fact]
+    public Task CaptureNetworkTableFocus() => RunUi(() =>
+    {
+        string folder = CaptureFolder();
+        Directory.CreateDirectory(folder);
+
+        MainWindowViewModel.ConfigPathOverride =
+            Path.Combine(Path.GetTempPath(), "qspacket-capture-focus-" + Guid.NewGuid().ToString("N"), "qspacket.cfg");
+
+        var vm = new MainWindowViewModel();
+        var window = new MainWindow
+        {
+            DataContext = vm,
+            Width = vm.StartWindowWidth,
+            Height = vm.StartWindowHeight,
+        };
+
+        window.Show();
+        Settle(window);
+
+        vm.State.NodeTable.SetSource([
+            new NodeRow("W1ABC-7", "GREEN HILL", 1, 3),
+            new NodeRow("K2DEF-9", "RIVER", 2, 2),
+            new NodeRow("N3GHI", "HILLTOP", 3, 1),
+        ]);
+
+        vm.ShowNetworkCommand.Execute(null);
+        vm.State.ShowTable(0);
+        Settle(window);
+
+        TextBox box = window.GetVisualDescendants().OfType<TextBox>()
+            .First(candidate => candidate.IsEffectivelyVisible && candidate.Name == "TableSearchBox");
+        box.Focus(Avalonia.Input.NavigationMethod.Tab);
+        Settle(window);
+
+        for (int step = 0; step < 10; step++)
+        {
+            window.KeyPress(
+                Avalonia.Input.Key.Tab,
+                Avalonia.Input.RawInputModifiers.None,
+                Avalonia.Input.PhysicalKey.Tab,
+                null);
+            Settle(window);
+
+            if (window.FocusManager?.GetFocusedElement() is DataGrid) break;
+        }
+
+        ApplyTheme("Default");
+        Settle(window);
+
+        Assert.Null(vm.State.NodeTable.Selected);
+        Shot(window, folder, "network-focus");
+
+        window.Close();
+        vm.DisposeAsync().AsTask().Wait();
+        MainWindowViewModel.ConfigPathOverride = null;
+
+        return Task.CompletedTask;
+    });
+
+    /// <summary>
     /// The selected frame's detail: a column beside the traffic table at the
     /// design width, and under the table on a narrow window.
     /// </summary>
