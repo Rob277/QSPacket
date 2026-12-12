@@ -326,7 +326,7 @@ Unchanged. Mailbox, Forwarding, Statistics, Map, Log, User Directory, Topology, 
 - Window **brings to front** when its sidebar entry is re-clicked (open it, switch away, click again) — Windows and Linux. Exact steps: `docs/ui-redesign/phase7-list.md`.
 - **Mailbox duplicate click** (needs a running BBS). Exact steps: `docs/ui-redesign/phase7-list.md`.
 - Real DPI scaling at 125% and 150%; native menus and popup placement.
-- **Screen reader on Windows:** NVDA and Narrator. Do the state events speak (node start, a port up/down, an incoming session, a new notice)? Do the ticking counters stay silent? The first reading is silent by design: read the window once, then let a port change.
+- **Screen reader on Windows:** NVDA and Narrator. Do the state events speak (node start, a port up/down, an incoming session, a new notice)? Do the ticking counters stay silent? The first reading is silent by design: read the window once, then let a port change. If a reader stays silent, first try a larger element, or opacity 1 with text in the background colour: a 1x1, 0.01-opacity element may be skipped as off-screen by UIA.
 - **Notices list by hand, Windows and Linux:** Escape closes it and returns focus to the Notices item; Tab walks the entries; a click outside closes it.
 - Keyboard-only pass in all seven presets, especially Paper.
 - Used against a **real running node**, side by side with the current release UI on `main`.
