@@ -311,7 +311,7 @@ Unchanged. Mailbox, Forwarding, Statistics, Map, Log, User Directory, Topology, 
 - **d. Long-text pass:** long callsigns, aliases, port names and failure sentences at 150% in Attention, cards, rows and the Services line.
 - **e. Move PanelBrush card uses to `PrimarySurface`** (list from the F1b audit).
 - **f. Keyboard-only pass** through all three workspaces and every Dashboard dialog; report anything unreachable or without a visible focus ring.
-- **g. Rail icons:** decision for the owner (letters vs icons).
+- **g. Rail icons:** decided 12 December 2026 — **keep the letters** (D, C, N), with their tooltips and accessible names. No icon set is added.
 - **h. Migrate view brush names to tokens** gradually (optional).
 
 ### Phase 7 — validation checklist
