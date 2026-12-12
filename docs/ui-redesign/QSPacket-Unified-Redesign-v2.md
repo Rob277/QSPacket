@@ -329,6 +329,7 @@ Unchanged. Mailbox, Forwarding, Statistics, Map, Log, User Directory, Topology, 
 - **Screen reader on Windows:** NVDA and Narrator. Do the state events speak (node start, a port up/down, an incoming session, a new notice)? Do the ticking counters stay silent? The first reading is silent by design: read the window once, then let a port change. If a reader stays silent, first try a larger element, or opacity 1 with text in the background colour: a 1x1, 0.01-opacity element may be skipped as off-screen by UIA.
 - **Notices list by hand, Windows and Linux:** Escape closes it and returns focus to the Notices item; Tab walks the entries; a click outside closes it.
 - Keyboard-only pass in all seven presets, especially Paper.
+- **Real keyboard on Windows and Linux:** Tab order in the three workspaces, every window and every dialog; a focus ring on every control (buttons, text boxes, drop-downs, tick boxes and radio buttons); DataGrid cells take the keyboard and the arrow keys move the selected row. Headless checks cover reachability and the ring, not the real desktop.
 - Used against a **real running node**, side by side with the current release UI on `main`.
 - A settings file saved by this branch loads on `main`, and vice versa.
 
