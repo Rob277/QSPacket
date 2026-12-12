@@ -37,6 +37,9 @@ public sealed class NoticeItem
 
     public Notice Notice { get; }
 
+    /// <summary>True once the list has been opened over it.</summary>
+    public bool IsRead { get; set; }
+
     public string Text => Notice.Text;
 
     public string Time => Notice.At.LocalDateTime.ToString("HH:mm:ss");
@@ -92,10 +95,57 @@ public sealed partial class NoticesViewModel : ObservableObject
         _openMailbox = openMailbox;
     }
 
-    /// <summary>The notices still on screen, newest first, at most four.</summary>
+    /// <summary>The notices kept for this run, newest first, at most four.</summary>
     public ObservableCollection<NoticeItem> Items { get; } = [];
 
     public bool HasNotices => Items.Count > 0;
+
+    /// <summary>True while the list is drawn above the status bar.</summary>
+    [ObservableProperty] private bool _isOpen;
+
+    /// <summary>How many have arrived since the list was last opened.</summary>
+    public int UnreadCount => Items.Count(item => !item.IsRead);
+
+    public bool HasUnread => UnreadCount > 0;
+
+    /// <summary>The status-bar word: the count is there only when there is one.</summary>
+    public string Label => UnreadCount > 0 ? $"Notices {UnreadCount}" : "Notices";
+
+    public string AccessibleName => UnreadCount > 0
+        ? $"Notices, {UnreadCount} unread. Opens the list"
+        : "Notices. Opens the list";
+
+    /// <summary>
+    /// Opens the list above the status bar. Opening it is reading it, so the
+    /// count goes back to zero until something new arrives.
+    /// </summary>
+    [RelayCommand]
+    private void ToggleList()
+    {
+        if (IsOpen)
+        {
+            IsOpen = false;
+            return;
+        }
+
+        foreach (var item in Items) item.IsRead = true;
+
+        IsOpen = true;
+        Raised();
+    }
+
+    [RelayCommand]
+    private void CloseList() => IsOpen = false;
+
+    /// <summary>Everything that reads the list at once: count, word and name.</summary>
+    private void Raised()
+    {
+        OnPropertyChanged(nameof(HasNotices));
+        OnPropertyChanged(nameof(UnreadCount));
+        OnPropertyChanged(nameof(HasUnread));
+        OnPropertyChanged(nameof(Label));
+        OnPropertyChanged(nameof(AccessibleName));
+    }
 
     public string NewMailMenuText => MenuText("New mail", _settings().NewMail);
 
@@ -160,7 +210,7 @@ public sealed partial class NoticesViewModel : ObservableObject
 
         while (Items.Count > 4) Items.RemoveAt(Items.Count - 1);
 
-        OnPropertyChanged(nameof(HasNotices));
+        Raised();
     }
 
     /// <summary>
@@ -184,13 +234,16 @@ public sealed partial class NoticesViewModel : ObservableObject
 
         while (Items.Count > 4) Items.RemoveAt(Items.Count - 1);
 
-        OnPropertyChanged(nameof(HasNotices));
+        Raised();
     }
 
     private void Dismiss(NoticeItem item)
     {
         Items.Remove(item);
-        OnPropertyChanged(nameof(HasNotices));
+
+        if (Items.Count == 0) IsOpen = false;
+
+        Raised();
     }
 
     /// <summary>A new-mail notice is the one worth a click.</summary>

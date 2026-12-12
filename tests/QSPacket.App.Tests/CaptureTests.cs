@@ -10,6 +10,7 @@ using QSPacket.App.ViewModels;
 using QSPacket.App.Views;
 using QSPacket.Core.Config;
 using QSPacket.Core.Node;
+using QSPacket.Core.Notice;
 using Xunit;
 
 namespace QSPacket.App.Tests;
@@ -576,6 +577,69 @@ public sealed class CaptureTests
         window.Width = 880;
         Settle(window);
         Shot(window, folder, "traffic-detail-narrow");
+
+        window.Close();
+        vm.DisposeAsync().AsTask().Wait();
+        MainWindowViewModel.ConfigPathOverride = null;
+
+        return Task.CompletedTask;
+    });
+
+    /// <summary>
+    /// Notices after the move into the status bar: the item with its unread
+    /// count, the list it opens with a mail notice and a suggestion, and the
+    /// grouped configuration-warning row in Attention.
+    /// </summary>
+    [Fact]
+    public Task CaptureNoticesInTheStatusBar() => RunUi(() =>
+    {
+        string folder = CaptureFolder();
+        Directory.CreateDirectory(folder);
+
+        MainWindowViewModel.ConfigPathOverride =
+            Path.Combine(Path.GetTempPath(), "qspacket-capture-notices-" + Guid.NewGuid().ToString("N"), "qspacket.cfg");
+
+        var vm = new MainWindowViewModel();
+        var window = new MainWindow
+        {
+            DataContext = vm,
+            Width = vm.StartWindowWidth,
+            Height = vm.StartWindowHeight,
+        };
+
+        window.Show();
+        Settle(window);
+        FillSamplePorts(vm);
+        vm.ShowDashboardCommand.Execute(null);
+
+        // One notice that just happened, and one suggestion carrying the
+        // Propose change button. The first reading is a baseline, as in a run.
+        DateTimeOffset now = DateTimeOffset.Now;
+
+        vm.Notices.Sample(NoticeSample.Empty, now);
+        vm.Notices.Sample(new NoticeSample(1, "W1ABC-7", [], [], []), now.AddSeconds(1));
+        vm.Notices.SampleAssistant(
+            [new AssistantPortFact(1, "VHF", true, "", "", TxDelay: 0)],
+            new AssistantNodeFact(TimeSpan.Zero, 1),
+            now.AddSeconds(2));
+
+        vm.RefreshDashboard();
+        Shot(window, folder, "status-bar-notices");
+
+        vm.Notices.ToggleListCommand.Execute(null);
+        Shot(window, folder, "notices-list");
+
+        // The exposure notes Attention does not carry one by one: one row.
+        vm.Notices.CloseListCommand.Execute(null);
+        vm.IsFirstRun = false;
+        vm.Config.NodeCall = "W1ABC-7";
+        vm.Config.Ports.Add(new PortConfig { PortNum = 1, Id = "VHF" });
+        vm.Config.TelnetEnabled = true;
+        vm.Config.TelnetBind = "0.0.0.0";
+        vm.Config.TelnetPort = 8010;
+        vm.RefreshNotes();
+        vm.RefreshDashboard();
+        Shot(window, folder, "dashboard-warning-review");
 
         window.Close();
         vm.DisposeAsync().AsTask().Wait();

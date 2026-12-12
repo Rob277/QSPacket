@@ -265,6 +265,8 @@
                 <TextBlock Classes="body" Grid.Column="0"
                            Text="{Binding StatusBar.DisplayLine}"
                            Foreground="{DynamicResource MutedBrush}"
+                           TextTrimming="CharacterEllipsis"
+                           ToolTip.Tip="{Binding StatusBar.DisplayLine}"
                            VerticalAlignment="Center" />
 
                 <!-- chips: the three facts a sysop checks across the room,
@@ -294,6 +296,17 @@
                                    Foreground="{DynamicResource AccentBrush}"
                                    VerticalAlignment="Center" />
                     </StackPanel>
+
+                    <!--  Everything that happened since the node started, in
+                          one place. The count is steps since it was last read.  -->
+                    <Button Content="{Binding Notices.Label}"
+                            Command="{Binding Notices.ToggleListCommand}"
+                            AutomationProperties.Name="{Binding Notices.AccessibleName}"
+                            Padding="6,1" MinWidth="0" Margin="0,0,4,0"
+                            VerticalAlignment="Center"
+                            Background="Transparent" BorderThickness="0"
+                            Foreground="{DynamicResource MutedTextBrush}"
+                            ToolTip.Tip="Open the list of notices above this bar" />
                 </StackPanel>
             </Grid>
         </Border>
@@ -2019,43 +2032,58 @@
     </LayoutTransformControl>
     </ScrollViewer>
 
-    <!--  Notices: the four things worth a glance while the console keeps
-          scrolling. Dismissed one by one, newest on top.  -->
-    <ItemsControl ItemsSource="{Binding Notices.Items}"
-                  IsVisible="{Binding Notices.HasNotices}"
-                  HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                  Margin="0,0,20,56" MaxWidth="380">
-        <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:NoticeItem">
-                <Border Background="{DynamicResource PanelBrush}"
-                        BorderBrush="{DynamicResource AccentBrush}"
-                        BorderThickness="1"
-                        Padding="10,7" Margin="0,6,0,0">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                        <StackPanel Grid.Column="0" Spacing="1">
-                            <TextBlock Classes="body" Text="{Binding Text}" TextWrapping="Wrap"
-                                       Foreground="{DynamicResource TextBrush}" />
-                            <TextBlock Classes="caption" Text="{Binding Time}"
-                                       Foreground="{DynamicResource MutedBrush}" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4"
-                                    VerticalAlignment="Top">
-                            <Button Content="Mailbox" MinWidth="56"
-                                    IsVisible="{Binding OpensMailbox}"
-                                    Command="{Binding Open}"
-                                    ToolTip.Tip="Open the mailbox" />
-                            <Button Content="{Binding ActionLabel}" MinWidth="56"
-                                    IsVisible="{Binding HasAction}"
-                                    Command="{Binding Run}"
-                                    ToolTip.Tip="Show what the suggestion is about" />
-                            <Button Content="Dismiss" MinWidth="56"
-                                    Command="{Binding Dismiss}" />
-                        </StackPanel>
-                    </Grid>
-                </Border>
-            </DataTemplate>
-        </ItemsControl.ItemTemplate>
-    </ItemsControl>
+    <!--  Notices: the list the status-bar item opens. The newest is on top,
+          each one carries its own action and its own Dismiss, and the four
+          most recent are kept.  -->
+    <Border IsVisible="{Binding Notices.IsOpen}"
+            HorizontalAlignment="Right" VerticalAlignment="Bottom"
+            Margin="0,0,20,40" Width="460"
+            Background="{DynamicResource PrimarySurfaceBrush}"
+            BorderBrush="{DynamicResource ControlBorderBrush}"
+            BorderThickness="1"
+            Padding="10,8">
+        <StackPanel Spacing="2">
+            <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,4">
+                <TextBlock Classes="subhead" Grid.Column="0" Text="Notices"
+                           Foreground="{DynamicResource MainTextBrush}"
+                           VerticalAlignment="Center" />
+                <Button Grid.Column="1" Content="Close" MinWidth="0" Padding="8,2"
+                        Command="{Binding Notices.CloseListCommand}"
+                        ToolTip.Tip="Close the list. The status-bar item opens it again." />
+            </Grid>
+            <ItemsControl ItemsSource="{Binding Notices.Items}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:NoticeItem">
+                        <Border BorderBrush="{DynamicResource SubtleSeparatorBrush}"
+                                BorderThickness="0,1,0,0"
+                                Padding="0,6">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <StackPanel Grid.Column="0" Spacing="1">
+                                    <TextBlock Classes="body" Text="{Binding Text}" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource MainTextBrush}" />
+                                    <TextBlock Classes="caption" Text="{Binding Time}"
+                                               Foreground="{DynamicResource MutedTextBrush}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4"
+                                            VerticalAlignment="Top">
+                                    <Button Content="Mailbox" MinWidth="56"
+                                            IsVisible="{Binding OpensMailbox}"
+                                            Command="{Binding Open}"
+                                            ToolTip.Tip="Open the mailbox" />
+                                    <Button Content="{Binding ActionLabel}" MinWidth="56"
+                                            IsVisible="{Binding HasAction}"
+                                            Command="{Binding Run}"
+                                            ToolTip.Tip="Show what the suggestion is about" />
+                                    <Button Content="Dismiss" MinWidth="56"
+                                            Command="{Binding Dismiss}" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </Border>
 
     <!--  Ctrl+K. A plain panel over the window rather than a separate
           window: the sysop keeps the console in sight while choosing.  -->
