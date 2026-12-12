@@ -286,6 +286,9 @@ public partial class MainWindow : Window
         // the same counters, so the table and the file cannot disagree.
         _dashboardTimer.Tick += (_, _) =>
         {
+            // The bar's own success line ends on this tick, so the node summary
+            // comes back on its own after about eight seconds.
+            ViewModel?.StatusBar.Expire(DateTimeOffset.Now);
             ViewModel?.RefreshDashboard();
             ViewModel?.TickStatistics();
         };

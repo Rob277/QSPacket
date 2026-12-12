@@ -1635,15 +1635,23 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         {
             var files = NodeBackup.Create(DataDirectory, destination);
 
+            string text = files.Count == 0
+                ? "Backup: there is nothing to save yet."
+                : $"Backup written to {destination}";
+
             AppendLine(ConsoleLineKind.Info, files.Count == 0
                 ? "Backup: there is nothing to save yet."
                 : $"Backup: {files.Count} file(s) written to {destination}.");
 
+            StatusBar.Say(text, DateTimeOffset.Now);
             return files;
         }
         catch (Exception ex)
         {
-            AppendLine(ConsoleLineKind.Error, $"Could not write the backup: {ex.Message}");
+            string text = $"Could not write the backup: {ex.Message}";
+
+            AppendLine(ConsoleLineKind.Error, text);
+            StatusBar.SayFailure(text);
             return null;
         }
     }
@@ -1700,7 +1708,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     private void ShowAbout() => WindowRequested?.Invoke(this, "about");
 
     [RelayCommand]
-    private async Task SaveConfig() => await SaveConfigAsync();
+    private async Task SaveConfig()
+    {
+        try
+        {
+            await SaveConfigAsync();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            string text = $"Could not save the configuration: {ex.Message}";
+
+            AppendLine(ConsoleLineKind.Error, text);
+            StatusBar.SayFailure(text);
+        }
+    }
 
     /// <summary>
     /// Writes a diagnostics file beside the configuration, for a support
@@ -1846,6 +1867,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         Readiness = NodeReadiness.Build(Config);
 
         AppendLine(ConsoleLineKind.Info, "Configuration reloaded.");
+        StatusBar.Say("Reloaded.", DateTimeOffset.Now);
 
         // The database mode may have changed, so rebuild it before ports start.
         await LoadLicenseDatabaseAsync();
@@ -2208,6 +2230,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         AppendLine(ConsoleLineKind.Info,
             $"Configuration saved to {ConfigPath}" +
             (copy is null ? "" : $"; the previous file is kept as {Path.GetFileName(copy)}"));
+
+        StatusBar.Say($"Saved to {ConfigPath}", DateTimeOffset.Now);
     }
 
     // ------------------------------------------------------- web status page

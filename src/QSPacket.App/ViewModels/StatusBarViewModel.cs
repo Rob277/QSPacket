@@ -32,6 +32,58 @@ public sealed partial class StatusBarViewModel : ObservableObject
     /// <summary>The whole bar in one line, for a small window.</summary>
     [ObservableProperty] private string _statusLine = "";
 
+    // ------------------------------------------------------- a message that ends
+
+    /// <summary>How long a success line stays before the node summary returns.</summary>
+    public static readonly TimeSpan MessageDuration = TimeSpan.FromSeconds(8);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DisplayLine))]
+    [NotifyPropertyChangedFor(nameof(HasMessage))]
+    private string _message = "";
+
+    /// <summary>When the message goes, or null for a failure, which stays.</summary>
+    private DateTimeOffset? _messageUntil;
+
+    public bool HasMessage => Message.Length > 0;
+
+    /// <summary>
+    /// The line the bar draws. A message replaces the summary while it is up,
+    /// so a save on the Dashboard is answered where the sysop is looking.
+    /// </summary>
+    public string DisplayLine => HasMessage ? Message : StatusLine;
+
+    partial void OnStatusLineChanged(string value) => OnPropertyChanged(nameof(DisplayLine));
+
+    partial void OnMessageChanged(string value) => OnPropertyChanged(nameof(DisplayLine));
+
+    /// <summary>A short "done" line: it gives the bar back to the summary.</summary>
+    public void Say(string text, DateTimeOffset now)
+    {
+        _messageUntil = now + MessageDuration;
+        Message = text;
+    }
+
+    /// <summary>
+    /// A failure. It stays until the next action says something else: a line
+    /// that vanishes is a line a sysop can miss.
+    /// </summary>
+    public void SayFailure(string text)
+    {
+        _messageUntil = null;
+        Message = text;
+    }
+
+    /// <summary>Called from the window's one-second tick; a success line ends here.</summary>
+    public void Expire(DateTimeOffset now)
+    {
+        if (!HasMessage || _messageUntil is not { } until) return;
+        if (now < until) return;
+
+        _messageUntil = null;
+        Message = "";
+    }
+
     partial void OnPendingMailChanged(int value) =>
         MailChip = StatusChips.Forwards(value).Text;
 

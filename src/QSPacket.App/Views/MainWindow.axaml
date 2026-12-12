@@ -284,8 +284,10 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
+                <!--  A save or a reload answers here for a few seconds, then
+                      the node's own summary comes back.  -->
                 <TextBlock Classes="body" Grid.Column="0"
-                           Text="{Binding StatusBar.StatusLine}"
+                           Text="{Binding StatusBar.DisplayLine}"
                            Foreground="{DynamicResource MutedBrush}"
                            VerticalAlignment="Center" />
 
