@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using QSPacket.App.Services;
 using QSPacket.App.ViewModels;
 using QSPacket.App.Views;
 using Xunit;
@@ -57,6 +58,63 @@ public sealed class FocusRingTests
         window.Close();
         vm.DisposeAsync().AsTask().Wait();
         MainWindowViewModel.ConfigPathOverride = null;
+        return Task.CompletedTask;
+    });
+
+    /// <summary>
+    /// A tick box draws its own box rather than a border on the control, so the
+    /// ring has to be on that box. Checked in every preset, because a theme
+    /// that misses the ring is exactly the case this guards.
+    /// </summary>
+    [Fact]
+    public Task TheFocusedTickBoxDrawsTheFocusRingInEveryPreset() => RunUi(() =>
+    {
+        MainWindowViewModel.ConfigPathOverride = Path.Combine(
+            Path.GetTempPath(), "qspacket-focus-" + Guid.NewGuid().ToString("N"), "qspacket.cfg");
+
+        var vm = new MainWindowViewModel();
+        var window = new MainWindow
+        {
+            DataContext = vm,
+            Width = vm.StartWindowWidth,
+            Height = vm.StartWindowHeight,
+        };
+
+        window.Show();
+        vm.ShowNetworkCommand.Execute(null);
+        Settle(window);
+
+        try
+        {
+            foreach (var preset in ThemePresets.All)
+            {
+                AppTheme.Apply(Application.Current!, preset.Palette);
+                Settle(window);
+
+                CheckBox check = window.GetVisualDescendants().OfType<CheckBox>()
+                    .First(candidate => candidate.IsEffectivelyVisible);
+
+                Assert.True(check.Focus(NavigationMethod.Tab), preset.Name + ": the tick box did not take focus");
+                Settle(window);
+
+                Border box = check.GetVisualDescendants().OfType<Border>()
+                    .First(candidate => candidate.Name == "NormalRectangle");
+
+                var expected = (window.FindResource("FocusRingBrush") as ISolidColorBrush)?.Color;
+                var actual = (box.BorderBrush as ISolidColorBrush)?.Color;
+
+                Assert.NotNull(expected);
+                Assert.Equal(expected, actual);
+            }
+        }
+        finally
+        {
+            AppTheme.Apply(Application.Current!, ThemePresets.All.First(theme => theme.Name == "Default").Palette);
+            window.Close();
+            vm.DisposeAsync().AsTask().Wait();
+            MainWindowViewModel.ConfigPathOverride = null;
+        }
+
         return Task.CompletedTask;
     });
 

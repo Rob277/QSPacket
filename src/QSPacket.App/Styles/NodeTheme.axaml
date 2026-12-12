@@ -518,6 +518,29 @@
         <Setter Property="BorderThickness" Value="2" />
     </Style>
 
+    <!-- A tick box and a radio button draw their own box rather than a border
+         on the control, so the ring goes on that box. Written for the whole
+         control family, so a new tick box anywhere in the app gets it. -->
+    <Style Selector="CheckBox:focus /template/ Border#NormalRectangle">
+        <Setter Property="BorderBrush" Value="{DynamicResource FocusRingBrush}" />
+        <Setter Property="BorderThickness" Value="2" />
+    </Style>
+
+    <Style Selector="CheckBox:focus-visible /template/ Border#NormalRectangle">
+        <Setter Property="BorderBrush" Value="{DynamicResource FocusRingBrush}" />
+        <Setter Property="BorderThickness" Value="2" />
+    </Style>
+
+    <Style Selector="RadioButton:focus /template/ Ellipse#OuterEllipse">
+        <Setter Property="Stroke" Value="{DynamicResource FocusRingBrush}" />
+        <Setter Property="StrokeThickness" Value="2" />
+    </Style>
+
+    <Style Selector="RadioButton:focus-visible /template/ Ellipse#OuterEllipse">
+        <Setter Property="Stroke" Value="{DynamicResource FocusRingBrush}" />
+        <Setter Property="StrokeThickness" Value="2" />
+    </Style>
+
     <!-- DataGrid defaults that suit a dense status table.
          The clr-namespace declaration above registers the DataGrid assembly
          with the XAML compiler, which is what makes these type names resolvable
