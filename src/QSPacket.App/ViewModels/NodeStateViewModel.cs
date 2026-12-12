@@ -1103,10 +1103,14 @@ public sealed record PortRow(
         if (last is not { } at) return "no frame yet";
 
         TimeSpan age = now - at;
+        if (age < TimeSpan.Zero) age = TimeSpan.Zero;
 
-        return age.TotalSeconds < 60 ? $"last frame {(int)Math.Max(0, age.TotalSeconds)}s ago"
+        // §5.2: seconds under a minute, minutes under an hour, then the time
+        // itself. The minute and second readings change at most once a second,
+        // because the card is redrawn on the one-second tick.
+        return age.TotalSeconds < 60 ? $"last frame {(int)age.TotalSeconds} s ago"
             : age.TotalMinutes < 60 ? $"last frame {(int)age.TotalMinutes} min ago"
-            : $"last frame {(int)age.TotalHours} h ago";
+            : $"last frame {at.LocalDateTime:HH:mm:ss}";
     }
 
     public bool IsActive => State == "UP";

@@ -510,7 +510,7 @@ public sealed class CaptureTests
         vm.State.Ports.Add(new PortRow(1, "VHF", "Serial KISS", "AX.25", "UP", "1200 baud",
             0, 1245, 3891, 12, 0, 0, ["G7ABC"])
         {
-            LastFrameLine = "last frame 4s ago",
+            LastFrameLine = "last frame 4 s ago",
             Spark = " ▁▂▅▂▁▁▃▆▇▂▁",
         });
         vm.State.Ports.Add(new PortRow(2, "HF", "Dire Wolf", "AX.25", "DOWN", "audio device not found",
