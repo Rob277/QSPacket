@@ -1,4 +1,5 @@
 using QSPacket.App.ViewModels;
+using QSPacket.Core.Config;
 using QSPacket.Core.Node;
 using Xunit;
 
@@ -94,6 +95,42 @@ public class PortRowTests
 
         Assert.Equal("", row.LastFrameLine);
         Assert.False(row.HasLastFrame);
+    }
+
+    /// <summary>
+    /// A down port with real diagnostics shows the reason once: in the card's
+    /// summary. The chain line names the links, and its own line says what the
+    /// failed link is; the full chain waits in Details.
+    /// </summary>
+    [Fact]
+    public void A_down_port_with_diagnostics_shows_its_reason_once()
+    {
+        var status = new PortStatus
+        {
+            PortNum = 1,
+            Id = "hf",
+            IsActive = false,
+            StatusMessage = "COM254 could not be opened: the device is in use by another program",
+            FailedStage = PortFailureStage.Device,
+        };
+
+        var config = new PortConfig
+        {
+            PortNum = 1, Id = "hf", Type = "KISS", ComPort = "COM254", BaudRate = 9600,
+        };
+
+        var row = new PortRow(
+            1, "hf", "KISS", "AX.25", "DOWN", status.StatusMessage,
+            0, 0, 0, 0, 0, 0, [])
+        {
+            Diagnostics = PortDiagnostics.Build(status, config, [], 0, 0),
+        };
+
+        int shown = new[] { row.SummaryText, row.FaultChainLine, row.FaultChainReason, row.FaultAdvice }
+            .Count(text => text.Contains("could not be opened", StringComparison.Ordinal));
+
+        Assert.Equal(1, shown);
+        Assert.Contains("Port hf down", row.FaultChainLine);
     }
 
     private static PortStatus Up(DateTimeOffset? lastRx = null, DateTimeOffset? lastTx = null) => new()
