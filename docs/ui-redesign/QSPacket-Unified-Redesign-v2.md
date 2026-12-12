@@ -372,7 +372,7 @@ dotnet test tests/QSPacket.App.Tests -c Release --no-build --filter "Category=Ca
 
 ### 12.3 Known issues (do not fix on this branch unless stated)
 
-- `docs/ui-redesign/known-flakes.md`: `NetRomInp3ExchangeTests.TwoNodes_MeasureEachOtherAndExchangeRifMetrics` (also fails on `main`); `VaraLinkTests.AnInboundSessionRaisesTheFramesItCarries` and `PortRestartTests.AManualRestartDuringAPendingFaultRestartOpensThePortOnce` (reported, not confirmed); `MainWindowSmokeTests.The_preset_mode_buttons_are_one_choice` (fails only on this branch, once in a few runs; looks like binding timing); a Trace monitor null; a blank-capture frame under load.
+- `docs/ui-redesign/known-flakes.md`: `NetRomInp3ExchangeTests.TwoNodes_MeasureEachOtherAndExchangeRifMetrics` (also fails on `main`); `VaraLinkTests` as one flaky class (`AFaultyLengthIsReportedRatherThanDelivered` and `AnInboundSessionRaisesTheFramesItCarries`; 0 failures in 20 isolated runs) and `PortRestartTests.AManualRestartDuringAPendingFaultRestartOpensThePortOnce` (reported, not confirmed); `MainWindowSmokeTests.The_preset_mode_buttons_are_one_choice` (fails only on this branch, once in a few runs; looks like binding timing); a Trace monitor null; a blank-capture frame under load.
 - The top notice banner repeats Attention rows (pre-existing notice system; Phase 6a).
 - In Night, the healthy dot and a warning dot are both amber-family (palette property); fault vs healthy is still distinct by shape and word.
 - No clock abstraction reaches the tab-label publish, so its test starts one hour ahead of now.

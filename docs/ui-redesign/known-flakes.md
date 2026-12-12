@@ -16,22 +16,28 @@ redesign, and they are **not** fixed on `ui/visual-appeal`.
 - **Effect:** timing. It passes when run alone, and it passed in the other two
   runs of the same suite.
 
-## `VaraLinkTests.AFaultyLengthIsReportedRatherThanDelivered`
+## `VaraLinkTests` — one flaky class
 
-- **Count:** 1 failure, on the 6f+1 gate (December 2026, commit `592ee6f`).
-- **Message:** `System.InvalidOperationException : The data socket is not connected.`,
-  at `VaraLinkTests.cs:489`, called from the test at line 204.
-- **Shape:** a stub VARA link is still connecting when the test sends a bad
-  length. The known report for `VaraLinkTests.AnInboundSessionRaisesTheFramesItCarries`
-  has the same message, so this is the same family. It passed on the rerun and
-  on the three runs before it.
+Two tests in this class have failed once each, with the same message:
+
+- `AFaultyLengthIsReportedRatherThanDelivered` (1 failure, 6f+1 gate, commit
+  `592ee6f`), at `VaraLinkTests.cs:489`.
+- `AnInboundSessionRaisesTheFramesItCarries` (1 failure, earlier in the
+  redesign work).
+
+- **Message:** `System.InvalidOperationException : The data socket is not connected.`
+- **Shape:** a stub VARA link is still connecting when the test acts. They are
+  grouped as one class because the message and the stub are the same.
+- **Isolated runs (December 2026):** the class run alone ten times on `main` and
+  ten times on `ui/visual-appeal`, with a `.trx` per run: **0 failures in 20
+  runs** (14 tests each, 140 results a side). So it only failed under a full
+  suite, not on its own.
+- **Status:** not fixed; noted, not proven to be a timing fault.
 
 ## Reported but not reproduced
 
-Two more tests failed once each earlier in the redesign work:
+Four more tests failed once each earlier in the redesign work:
 
-- `VaraLinkTests.AnInboundSessionRaisesTheFramesItCarries`
-  ("The data socket is not connected.")
 - `KissTcpTransportTests.TcpTransport_ReportsACorruptFrameRatherThanDeliveringIt`
 - `PortRestartTests.AManualRestartDuringAPendingFaultRestartOpensThePortOnce`
   (3 opens against the expected 2)
@@ -42,7 +48,8 @@ Two more tests failed once each earlier in the redesign work:
   while the two suites ran back to back; it passed alone)
 
 They did not fail in six clean sequential runs (three on `main`, three on this
-branch), so they are noted rather than listed as confirmed flakes. If one of
+branch), so they are noted rather than listed as confirmed flakes. The
+`VaraLinkTests` pair is above, with its 20 isolated runs. If one of
 them fails again on `main`, add it above with the message and the line.
 
 ## `MainWindowSmokeTests.The_preset_mode_buttons_are_one_choice`

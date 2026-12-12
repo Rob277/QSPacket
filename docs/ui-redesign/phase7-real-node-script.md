@@ -48,9 +48,23 @@ or put two builds on one radio port.
    "$HOME/qspacket-new/QSPacket.exe" --config "C:\qspacket-trial\qspacket.cfg"
    ```
 
+   On Linux the binary has no `.exe`:
+
+   ```bash
+   "$HOME/qspacket-new/QSPacket" --config "/home/you/qspacket-trial/qspacket.cfg"
+   ```
+
    `--config <path>` and `--config=<path>` are the same. Everything the node
    writes (settings, themes, mailbox) sits beside that file, so the copy and its
    neighbours are the only files the test build writes.
+
+   **Where the settings live.** `qspacket.settings.json` (window layout, palette
+   and notes) and `themes.json` (the saved theme shelf) sit beside the
+   configuration file, not in the program folder. With `--config` they live in
+   the copy's folder, so the test build and the installed build do **not** share
+   them. The cross-build test in §7 copies those two files between the folders
+   on purpose. If you point `--config` at the live folder, both builds would
+   share them: do not do that.
 
 3. Start the installed build as usual, but not at the same time on the same
    ports. Close one before you start the other.
@@ -126,8 +140,9 @@ Do this if the new build misbehaves.
 
 | Step | Expected result | Pass/Fail | Evidence |
 |---|---|---|---|
-| Save the copied settings with the new build, then open that file in the old build on `main` | The old build starts, and its Setup shows the same values | | |
-| Save from the old build, then open that file in the new build | The new build starts, and its Setup shows the same values | | |
+| Back up `qspacket.settings.json` and `themes.json` in both folders, then save a copied setting with the new build | The new build writes `qspacket.settings.json` in the copy folder. The live folder is unchanged | | |
+| Copy the new build's `qspacket.settings.json` (and `themes.json`) into the old build's folder, then start the old build on `main` | The old build starts and its Setup and colours show the same values | | |
+| Change a setting in the old build, copy its `qspacket.settings.json` back into the copy folder, then start the new build | The new build starts and shows the old build's values | | |
 | Check the file by eye | The directives are the ones the old build writes. No new key was added for this work | | |
 
 ## 8. A real display at 125% and 150%
@@ -203,7 +218,7 @@ Mark this gate only when every line above is Pass or has a written reason.
 | Condition | Pass/Fail | Evidence |
 |---|---|---|
 | Every step in this script is Pass, or has a reason written in Evidence | | |
-| The gate is green: build, Core and App suites, one after the other | | |
+| The gate is green: build, Core and App suites, one after the other. A failure is acceptable **only** if it is a named entry in `known-flakes.md` **and** it passes on the rerun. Any new or unnamed failure blocks the merge | | |
 | The branch is rebased onto the current `main`, and the trial rebase showed no surprise | | |
 | `main` has no new guided-setup commit touching this branch's files since the rebase | | |
 | The inventory has no row pending except the manual checks this script covers | | |
