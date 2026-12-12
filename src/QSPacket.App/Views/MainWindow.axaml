@@ -281,9 +281,16 @@
                     <TextBlock Classes="body" Text="{Binding StatusBar.MailChip}"
                                Foreground="{DynamicResource MutedBrush}"
                                VerticalAlignment="Center" />
-                    <TextBlock Classes="body" Text="{Binding StatusMessage}"
-                               Foreground="{DynamicResource AccentBrush}"
-                               VerticalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                        <Ellipse x:Name="SafeModeLamp" Width="6" Height="6"
+                                 Fill="{DynamicResource WarnBrush}"
+                                 IsVisible="{Binding IsSafeMode}"
+                                 VerticalAlignment="Center"
+                                 ToolTip.Tip="The last run did not stop cleanly, so the network services are off until a reload." />
+                        <TextBlock x:Name="NodeStatusText" Classes="body" Text="{Binding NodeStatusWord}"
+                                   Foreground="{DynamicResource AccentBrush}"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
                 </StackPanel>
             </Grid>
         </Border>
@@ -401,7 +408,7 @@
                                     <Ellipse Width="9" Height="9"
                                              Fill="{Binding NodeLamp, Converter={StaticResource StateBrush}}"
                                              VerticalAlignment="Center" />
-                                    <TextBlock Classes="body" Text="{Binding StatusMessage}"
+                                    <TextBlock Classes="body" Text="{Binding NodeStatusWord}"
                                                Foreground="{DynamicResource TextBrush}"
                                                FontWeight="SemiBold"
                                                TextTrimming="CharacterEllipsis" />

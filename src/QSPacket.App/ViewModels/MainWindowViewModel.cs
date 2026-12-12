@@ -338,6 +338,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     public string OutputText => Console.OutputText;
     [ObservableProperty] private string _statusMessage = "Ready";
 
+    /// <summary>
+    /// The node's state as the badge shows it. Safe mode is a fact about this
+    /// run, not a note that can be dismissed, so it is part of the word.
+    /// </summary>
+    public string NodeStatusWord => IsSafeMode ? $"{StatusMessage} · Safe mode" : StatusMessage;
+
+    partial void OnStatusMessageChanged(string value) =>
+        OnPropertyChanged(nameof(NodeStatusWord));
+
     /// <summary>True once the config has been read and ports have been started.</summary>
     [ObservableProperty] private bool _isRunning;
 
@@ -525,10 +534,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         // A marker left on disk means the last run did not reach a clean stop.
         // This run starts with every network service off and says so, so a
         // fault that took the last run down is not repeated before it is seen.
-        _safeMode = SafeModeMarker.IsSet(DataDirectory);
+        IsSafeMode = SafeModeMarker.IsSet(DataDirectory);
         SafeModeMarker.Set(DataDirectory);
 
-        if (_safeMode)
+        if (IsSafeMode)
         {
             AppendLine(ConsoleLineKind.Warning,
                 "The last run did not stop cleanly, so this run started in safe mode: the telnet " +
@@ -697,7 +706,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
                 $"NET/ROM circuit {(e.IsInbound ? "from" : "to")} {e.OriginatingUser} on {e.PortId}");
         };
 
-        _host.SafeMode = _safeMode;
+        _host.SafeMode = IsSafeMode;
         await _host.StartAsync();
 
         Monitor.Attach(_host.Ports!);
@@ -1579,7 +1588,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// last run did not stop cleanly. A reload clears it: the sysop has now
     /// seen the warning and asked for the services again.
     /// </summary>
-    private bool _safeMode;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NodeStatusWord))]
+    private bool _isSafeMode;
 
     /// <summary>What the configuration file said when the node last read it.</summary>
     private string _configTextAsLoaded = "";
@@ -1617,7 +1628,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
         // A reload is the way out of safe mode: the operator has read the
         // warning, so the network services are allowed to start again.
-        _safeMode = false;
+        IsSafeMode = false;
 
         // Beacons and NET/ROM first: both send through the port manager, so
         // they must detach before the ports they depend on are torn down.
@@ -1852,7 +1863,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     public void RefreshNotes()
     {
         var notes = ConfigNotes.Build(
-            Config, _safeMode, ModelFileMissing(), Licenses?.DatabaseAsOf, DateTimeOffset.UtcNow);
+            Config, IsSafeMode, ModelFileMissing(), Licenses?.DatabaseAsOf, DateTimeOffset.UtcNow);
         var dismissed = new ConfigNoteStore(DataDirectory).Dismissed();
 
         Notes = notes.Where(note => !dismissed.Contains(note.Id)).ToList();
