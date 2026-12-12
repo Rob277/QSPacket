@@ -118,6 +118,96 @@ public sealed class FocusRingTests
         return Task.CompletedTask;
     });
 
+    /// <summary>
+    /// A combo box keeps its edge on the template's own border part. This
+    /// covers the one in the table toolbar and the Log window's severity box.
+    /// </summary>
+    [Fact]
+    public Task TheFocusedComboBoxDrawsTheFocusRing() => RunUi(() =>
+    {
+        MainWindowViewModel.ConfigPathOverride = Path.Combine(
+            Path.GetTempPath(), "qspacket-focus-" + Guid.NewGuid().ToString("N"), "qspacket.cfg");
+
+        var vm = new MainWindowViewModel();
+        var window = new MainWindow
+        {
+            DataContext = vm,
+            Width = vm.StartWindowWidth,
+            Height = vm.StartWindowHeight,
+        };
+
+        window.Show();
+        vm.ShowNetworkCommand.Execute(null);
+        Settle(window);
+
+        try
+        {
+            foreach (var preset in ThemePresets.All)
+            {
+                AppTheme.Apply(Application.Current!, preset.Palette);
+                Settle(window);
+
+                ComboBox combo = window.GetVisualDescendants().OfType<ComboBox>()
+                    .First(candidate => candidate.IsEffectivelyVisible);
+
+                Assert.True(combo.Focus(NavigationMethod.Tab), preset.Name + ": the combo box did not take focus");
+                Settle(window);
+
+                Border edge = combo.GetVisualDescendants().OfType<Border>()
+                    .First(candidate => candidate.Name == "Background");
+
+                var expected = (window.FindResource("FocusRingBrush") as ISolidColorBrush)?.Color;
+                var actual = (edge.BorderBrush as ISolidColorBrush)?.Color;
+
+                Assert.NotNull(expected);
+                Assert.Equal(expected, actual);
+            }
+        }
+        finally
+        {
+            AppTheme.Apply(Application.Current!, ThemePresets.All.First(theme => theme.Name == "Default").Palette);
+            window.Close();
+            vm.DisposeAsync().AsTask().Wait();
+            MainWindowViewModel.ConfigPathOverride = null;
+        }
+
+        return Task.CompletedTask;
+    });
+
+    /// <summary>
+    /// The Log window opens on its own in the app, so it is opened on its own
+    /// here: two live windows in one headless session hit a renderer fault.
+    /// </summary>
+    [Fact]
+    public Task TheLogWindowComboBoxDrawsTheFocusRing() => RunUi(() =>
+    {
+        string logPath = Path.Combine(
+            Path.GetTempPath(), "qspacket-focus-log-" + Guid.NewGuid().ToString("N"), "qspacket.cfg");
+        Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
+
+        var log = new LogWindow { DataContext = new LogWindowViewModel(logPath) };
+        log.Show();
+        Settle(log);
+
+        ComboBox severity = log.GetVisualDescendants().OfType<ComboBox>()
+            .First(candidate => candidate.IsEffectivelyVisible);
+
+        Assert.True(severity.Focus(NavigationMethod.Tab), "the Log severity box did not take focus");
+        Settle(log);
+
+        Border edge = severity.GetVisualDescendants().OfType<Border>()
+            .First(candidate => candidate.Name == "Background");
+
+        var expected = (log.FindResource("FocusRingBrush") as ISolidColorBrush)?.Color;
+        var actual = (edge.BorderBrush as ISolidColorBrush)?.Color;
+
+        Assert.NotNull(expected);
+        Assert.Equal(expected, actual);
+
+        log.Close();
+        return Task.CompletedTask;
+    });
+
     private static void Settle(Window window)
     {
         Dispatcher.UIThread.RunJobs();

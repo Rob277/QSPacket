@@ -88,3 +88,14 @@ Same suite, five sequential runs per branch, each with
 |---|---|---|---|---|---|
 | `ui/visual-appeal` (`954ec8e`) | pass (1562) | pass | pass | pass | pass |
 | `main` | pass (1552) | pass | pass | pass | pass |
+
+## Second unidentified Core failure (Phase 6f gate, December 2026)
+
+- **Seen:** once, on one Core run after commit `a715647` on this branch
+  (1561/1562). The run did not write a `.trx`, so the test name was **not
+  recorded**.
+- **Reruns:** seven sequential Core runs the same hour, three of them with a
+  `.trx` logger: **0 failures** (1562/1562 each time).
+- **Status:** cannot be reproduced and cannot be attributed. Not fixed. It is
+  the second unnamed failure of this suite, so every gate run from here writes
+  a `.trx` before it is read.

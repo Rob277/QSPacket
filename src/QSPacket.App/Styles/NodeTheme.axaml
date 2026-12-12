@@ -541,6 +541,24 @@
         <Setter Property="StrokeThickness" Value="2" />
     </Style>
 
+    <!-- The drop-down keeps its edge on the template's own border part. The
+         three focus states are written out, as they are for a button: which one
+         a given window reports depends on how the keyboard arrived. -->
+    <Style Selector="ComboBox:focus /template/ Border#Background">
+        <Setter Property="BorderBrush" Value="{DynamicResource FocusRingBrush}" />
+        <Setter Property="BorderThickness" Value="2" />
+    </Style>
+
+    <Style Selector="ComboBox:focus-within /template/ Border#Background">
+        <Setter Property="BorderBrush" Value="{DynamicResource FocusRingBrush}" />
+        <Setter Property="BorderThickness" Value="2" />
+    </Style>
+
+    <Style Selector="ComboBox:focus-visible /template/ Border#Background">
+        <Setter Property="BorderBrush" Value="{DynamicResource FocusRingBrush}" />
+        <Setter Property="BorderThickness" Value="2" />
+    </Style>
+
     <!-- DataGrid defaults that suit a dense status table.
          The clr-namespace declaration above registers the DataGrid assembly
          with the XAML compiler, which is what makes these type names resolvable
