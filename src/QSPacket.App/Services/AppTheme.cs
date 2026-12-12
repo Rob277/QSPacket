@@ -79,6 +79,12 @@ public sealed class ThemePalette
             ["ControlBorderBrush"] = AtLeastOn(
                 Mix(border, text, 0.35), 3.0, surface, card, raised, inset),
 
+            // Keyboard focus has its own shade, so it is never mistaken for a
+            // hover or for a selected row. It is a shape, not text: 3.5:1 on
+            // every surface a control can sit on is enough to see it.
+            ["FocusRingBrush"] = AtLeastOn(
+                Parse("#4C8DFF", "#4C8DFF"), 3.5, surface, card, raised),
+
             // A selected tab is the surface tinted with the accent.
             ["SelectedBrush"] = Mix(surface, accent, 0.35),
             ["SelectedHoverBrush"] = Mix(surface, accent, 0.48),
