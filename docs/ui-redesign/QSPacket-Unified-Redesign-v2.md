@@ -323,6 +323,8 @@ Unchanged. Mailbox, Forwarding, Statistics, Map, Log, User Directory, Topology, 
 
 **Manual (real desktops; headless tests cannot prove these):**
 
+> The full step-by-step script, with a Pass/Fail column, is `docs/ui-redesign/phase7-real-node-script.md`.
+
 - Window **brings to front** when its sidebar entry is re-clicked (open it, switch away, click again) — Windows and Linux. Exact steps: `docs/ui-redesign/phase7-list.md`.
 - **Mailbox duplicate click** (needs a running BBS). Exact steps: `docs/ui-redesign/phase7-list.md`.
 - Real DPI scaling at 125% and 150%; native menus and popup placement.
