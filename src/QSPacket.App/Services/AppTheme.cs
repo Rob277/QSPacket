@@ -71,7 +71,7 @@ public sealed class ThemePalette
             // Fields and headers are recessed into the panel they belong to.
             // A dark page can take a quarter of the way to black; a light one
             // takes far less, or the recess becomes a grey slab on white.
-            ["InsetBrush"] = IsLight ? Mix(surface, Colors.Black, 0.06) : inset,
+            ["InsetBrush"] = inset,
 
             // The edge of something that can be used, such as a field. It reads
             // on the page, on a card, on a raised row and against the field's
@@ -90,7 +90,7 @@ public sealed class ThemePalette
             ["SelectedHoverBrush"] = Mix(surface, accent, 0.48),
             ["ActiveTileBrush"] = Mix(panel, accent, 0.10),
 
-            ["HoverBrush"] = Mix(panel, text, 0.08),
+            ["HoverBrush"] = raised,
             ["LineBrush"] = Mix(surface, border, 0.55),
 
             // Quiet text is still text. The ghost and disabled shades are
@@ -124,8 +124,8 @@ public sealed class ThemePalette
     /// <summary>
     /// The framework's own controls ask their theme for their colours by name.
     /// These answer those names from this palette, so a plain button, field,
-    /// drop-down, tick box, scroll bar, table and colour picker belong to the
-    /// window instead of to the theme it shipped with.
+    /// drop-down, tick box, scroll bar and table belong to the window instead of
+    /// to the theme it shipped with.
     /// </summary>
     public IReadOnlyDictionary<string, Color> FrameworkBrushes()
     {
@@ -233,8 +233,6 @@ public sealed class ThemePalette
 
             // Tables: a header band, a hairline, and a selected row in the same
             // tint as a selected tab.
-            ["DataGridRowBackgroundBrush"] = Colors.Transparent,
-            ["DataGridCellBackgroundBrush"] = Colors.Transparent,
             ["DataGridColumnHeaderBackgroundBrush"] = panel,
             ["DataGridColumnHeaderForegroundBrush"] = muted,
             ["DataGridRowHoveredBackgroundColor"] = derived["HoverBrush"],
@@ -245,10 +243,6 @@ public sealed class ThemePalette
             ["DataGridGridLinesBrush"] = derived["LineBrush"],
             ["DataGridRowInvalidBrush"] = Parse(Down, "#D16B6B"),
             ["DataGridCellInvalidBrush"] = Parse(Down, "#D16B6B"),
-
-            // The colour picker's own field follows the palette as well.
-            ["ColorPickerBackground"] = derived["InsetBrush"],
-            ["ColorPickerBorderBrush"] = derived["ControlBorderBrush"],
         };
     }
 

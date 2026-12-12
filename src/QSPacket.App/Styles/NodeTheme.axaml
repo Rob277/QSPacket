@@ -303,11 +303,6 @@
         <Setter Property="BorderThickness" Value="2" />
     </Style>
 
-    <Style Selector="Button:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="BorderBrush" Value="{DynamicResource FocusRingBrush}" />
-        <Setter Property="BorderThickness" Value="2" />
-    </Style>
-
     <!--  A tick box and a radio button draw their own box, so the ring goes on
           that box rather than on the control's border.  -->
     <Style Selector="CheckBox:focus /template/ Border#NormalRectangle">
@@ -315,17 +310,7 @@
         <Setter Property="BorderThickness" Value="2" />
     </Style>
 
-    <Style Selector="CheckBox:focus-visible /template/ Border#NormalRectangle">
-        <Setter Property="BorderBrush" Value="{DynamicResource FocusRingBrush}" />
-        <Setter Property="BorderThickness" Value="2" />
-    </Style>
-
     <Style Selector="RadioButton:focus /template/ Ellipse#OuterEllipse">
-        <Setter Property="Stroke" Value="{DynamicResource FocusRingBrush}" />
-        <Setter Property="StrokeThickness" Value="2" />
-    </Style>
-
-    <Style Selector="RadioButton:focus-visible /template/ Ellipse#OuterEllipse">
         <Setter Property="Stroke" Value="{DynamicResource FocusRingBrush}" />
         <Setter Property="StrokeThickness" Value="2" />
     </Style>
@@ -341,11 +326,6 @@
         <Setter Property="BorderThickness" Value="2" />
     </Style>
 
-    <Style Selector="ComboBox:focus-visible /template/ Border#Background">
-        <Setter Property="BorderBrush" Value="{DynamicResource FocusRingBrush}" />
-        <Setter Property="BorderThickness" Value="2" />
-    </Style>
-
     <!--  The table takes the keyboard like any other control, so its edge says
           so while the keyboard is inside it.  -->
     <Style Selector="DataGrid:focus /template/ Border#DataGridBorder">
@@ -354,11 +334,6 @@
     </Style>
 
     <Style Selector="DataGrid:focus-within /template/ Border#DataGridBorder">
-        <Setter Property="BorderBrush" Value="{DynamicResource FocusRingBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
-    </Style>
-
-    <Style Selector="DataGrid:focus-visible /template/ Border#DataGridBorder">
         <Setter Property="BorderBrush" Value="{DynamicResource FocusRingBrush}" />
         <Setter Property="BorderThickness" Value="1" />
     </Style>
@@ -382,18 +357,16 @@
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     </Style>
 
-    <!--  A selected row is a selected place: it takes the theme's selection
-          shade, not the framework's system accent, and its words stay the main
-          text. The framework paints this fill at 60% opacity; a flat shade is
-          what the contrast number is measured against.  -->
+    <!--  A selected row is a selected place: its shade comes from the table's
+          own resource keys, not the framework's system accent, and its words
+          stay the main text. The framework paints that fill at 60% opacity; a
+          flat shade is what the contrast number is measured against.  -->
 
     <Style Selector="DataGridRow:selected /template/ Rectangle#BackgroundRectangle">
-        <Setter Property="Fill" Value="{DynamicResource SelectedBrush}" />
         <Setter Property="Opacity" Value="1" />
     </Style>
 
     <Style Selector="DataGridRow:selected:pointerover /template/ Rectangle#BackgroundRectangle">
-        <Setter Property="Fill" Value="{DynamicResource SelectedHoverBrush}" />
         <Setter Property="Opacity" Value="1" />
     </Style>
 
